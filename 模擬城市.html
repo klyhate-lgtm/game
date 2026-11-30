@@ -1,0 +1,536 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>迷你市長 — 模擬城市</title>
+<style>
+  :root{
+    --cell:30px;
+    --bg:#14171c;
+    --panel:#1e222a;
+    --panel2:#262b35;
+    --border:#333a47;
+    --text:#e6e9ef;
+    --muted:#8b93a3;
+    --accent:#4a9eff;
+    --green:#3ecf8e;
+    --red:#ff6b6b;
+    --yellow:#e8b923;
+  }
+  *{box-sizing:border-box;}
+  html,body{height:100%;}
+  body{
+    margin:0;padding:14px;background:radial-gradient(1200px 600px at 50% -10%,#1d2530,#0f1216 70%);
+    color:var(--text);
+    font-family:system-ui,-apple-system,"PingFang TC","Microsoft JhengHei",sans-serif;
+    min-height:100vh;
+  }
+  .wrap{max-width:1000px;margin:0 auto;}
+
+  /* ---------- HUD ---------- */
+  .hud{
+    display:flex;flex-wrap:wrap;gap:22px;align-items:center;
+    background:var(--panel);border:1px solid var(--border);
+    border-radius:12px;padding:12px 18px;margin-bottom:14px;
+    box-shadow:0 8px 24px rgba(0,0,0,.35);
+  }
+  .stat{display:flex;flex-direction:column;gap:2px;min-width:70px;}
+  .stat .label{font-size:11px;color:var(--muted);letter-spacing:.6px;}
+  .stat .value{font-size:19px;font-weight:700;font-variant-numeric:tabular-nums;}
+  .spacer{flex:1;}
+  .btn{
+    background:var(--panel2);color:var(--text);border:1px solid var(--border);
+    border-radius:8px;padding:8px 14px;cursor:pointer;font-size:13px;font-weight:600;
+    transition:.15s;
+  }
+  .btn:hover{background:#31384a;border-color:#4a5468;}
+  .btn.paused{background:#4a3a12;border-color:#a8821a;color:#ffd257;}
+
+  /* ---------- Layout ---------- */
+  .main{display:flex;gap:14px;align-items:flex-start;flex-wrap:wrap;}
+  .map-wrap{
+    flex:1 1 auto;overflow:auto;
+    background:var(--panel);border:1px solid var(--border);
+    border-radius:12px;padding:10px;box-shadow:0 8px 24px rgba(0,0,0,.35);
+  }
+  .sidebar{width:290px;flex:0 0 auto;display:flex;flex-direction:column;gap:12px;}
+  .card{
+    background:var(--panel);border:1px solid var(--border);
+    border-radius:12px;padding:12px 14px;
+  }
+  .card h3{
+    margin:0 0 10px;font-size:12px;font-weight:700;letter-spacing:1.2px;
+    color:var(--muted);text-transform:uppercase;
+  }
+
+  /* ---------- Grid ---------- */
+  .grid{
+    display:grid;
+    grid-template-columns:repeat(20,var(--cell));
+    grid-template-rows:repeat(20,var(--cell));
+    border-radius:6px;overflow:hidden;
+    touch-action:none;user-select:none;
+    outline:1px solid #3a4150;
+  }
+  .cell{
+    width:var(--cell);height:var(--cell);
+    display:flex;align-items:center;justify-content:center;
+    font-size:calc(var(--cell) * .62);line-height:1;
+    cursor:pointer;
+    box-shadow:inset 0 0 0 1px rgba(0,0,0,.10);
+    transition:filter .1s;
+  }
+  .cell:hover{filter:brightness(1.22);}
+  .cell.empty{background:#5b8c3e;}
+  .cell.road{background:#4a505c;}
+  .cell.res{background:#3d6fa8;}
+  .cell.com{background:#b8862b;}
+  .cell.ind{background:#7a5c46;}
+  .cell.park{background:#2e7d4f;}
+  .cell.disconnected{
+    opacity:.42;
+    box-shadow:inset 0 0 0 2px #ff6b6b;
+  }
+
+  /* ---------- Tools ---------- */
+  .tools{display:grid;grid-template-columns:1fr 1fr;gap:8px;}
+  .tool{
+    display:flex;flex-direction:column;align-items:flex-start;gap:1px;
+    background:var(--panel2);border:1px solid var(--border);border-radius:9px;
+    padding:8px 10px;cursor:pointer;color:var(--text);text-align:left;
+    transition:.15s;position:relative;
+  }
+  .tool:hover{background:#31384a;transform:translateY(-1px);}
+  .tool.active{
+    border-color:var(--accent);background:#1d3category;
+    background:linear-gradient(180deg,#22354f,#1b2839);
+    box-shadow:0 0 0 1px var(--accent),0 4px 14px rgba(74,158,255,.25);
+  }
+  .tool.poor{opacity:.42;}
+  .tool .ticon{font-size:16px;line-height:1.1;}
+  .tool .tname{font-size:12.5px;font-weight:700;}
+  .tool .tcost{font-size:11px;color:var(--muted);font-variant-numeric:tabular-nums;}
+
+  /* ---------- Tax ---------- */
+  input[type=range]{
+    width:100%;accent-color:var(--accent);cursor:pointer;margin:4px 0 2px;
+  }
+  .hint{font-size:11.5px;color:var(--muted);margin:4px 0 0;line-height:1.45;}
+
+  /* ---------- Info rows ---------- */
+  .row{display:flex;justify-content:space-between;font-size:13px;padding:3px 0;}
+  .row span:last-child{font-variant-numeric:tabular-nums;font-weight:600;}
+  .bar{height:7px;border-radius:99px;background:#2c3240;overflow:hidden;margin-top:6px;}
+  .bar > i{display:block;height:100%;width:55%;background:var(--green);border-radius:99px;transition:.4s;}
+
+  /* ---------- Toast ---------- */
+  #toast{
+    position:fixed;left:50%;bottom:34px;transform:translate(-50%,20px);
+    background:#2a1d1d;border:1px solid #6b3a3a;color:#ffb3b3;
+    padding:9px 20px;border-radius:99px;font-size:13px;font-weight:600;
+    opacity:0;pointer-events:none;transition:.25s;z-index:99;
+  }
+  #toast.show{opacity:1;transform:translate(-50%,0);}
+
+  @media (max-width:760px){
+    :root{--cell:26px;}
+    .sidebar{width:100%;}
+  }
+</style>
+</head>
+<body>
+<div class="wrap">
+
+  <div class="hud">
+    <div class="stat"><span class="label">資金</span><span class="value" id="money">$50,000</span></div>
+    <div class="stat"><span class="label">人口</span><span class="value" id="pop">0</span></div>
+    <div class="stat"><span class="label">就業機會</span><span class="value" id="jobs">0</span></div>
+    <div class="stat"><span class="label">幸福度</span><span class="value" id="happy">55</span></div>
+    <div class="spacer"></div>
+    <div class="stat"><span class="label">日期</span><span class="value" id="date">2025/01</span></div>
+    <button class="btn" id="pauseBtn">⏸ 暫停</button>
+  </div>
+
+  <div class="main">
+    <div class="map-wrap">
+      <div class="grid" id="grid"></div>
+    </div>
+
+    <aside class="sidebar">
+      <div class="card">
+        <h3>建設工具</h3>
+        <div class="tools" id="tools"></div>
+        <p class="hint">💡 住宅／商業／工業必須<b>緊鄰道路</b>才能運作（未連接會變暗並亮紅框）。</p>
+      </div>
+
+      <div class="card">
+        <h3>稅率 <span id="taxLabel" style="color:var(--accent);font-size:14px;">10%</span></h3>
+        <input type="range" id="tax" min="0" max="30" value="10">
+        <p class="hint" id="taxHint">稅率越高收入越多，但超過 12% 市民會開始不滿。</p>
+      </div>
+
+      <div class="card">
+        <h3>每月收支</h3>
+        <div class="row"><span>稅收</span><span id="income" style="color:var(--green)">+$0</span></div>
+        <div class="row"><span>維護費</span><span id="upkeep" style="color:var(--red)">-$0</span></div>
+        <div class="row" style="border-top:1px solid var(--border);margin-top:5px;padding-top:7px;">
+          <span>淨收入</span><span id="net">+$0</span>
+        </div>
+      </div>
+
+      <div class="card">
+        <h3>城市概況</h3>
+        <div class="row"><span>住宅容量</span><span id="capacity">0</span></div>
+        <div class="row"><span>公園數量</span><span id="parks">0</span></div>
+        <div class="row"><span>未連接建築</span><span id="disc">0</span></div>
+        <div class="bar"><i id="happyBar"></i></div>
+      </div>
+    </aside>
+  </div>
+</div>
+
+<div id="toast"></div>
+
+<script>
+(() => {
+'use strict';
+
+/* ============================================================
+   常數設定
+   ============================================================ */
+const SIZE = 20;
+const N = SIZE * SIZE;
+const TICK_MS = 2000;          // 每 2 秒 = 一個月
+const INCOME_PER_CAPITA = 60;  // 稅基係數
+
+const BUILDINGS = {
+  empty: { name:'空地', cost:0,    upkeep:0,  icon:'' },
+  road:  { name:'道路', cost:50,   upkeep:3,  icon:'' },
+  res:   { name:'住宅', cost:800,  upkeep:20, icon:'🏠', capacity:25 },
+  com:   { name:'商業', cost:1200, upkeep:30, icon:'🏬', jobs:15 },
+  ind:   { name:'工業', cost:1500, upkeep:40, icon:'🏭', jobs:25 },
+  park:  { name:'公園', cost:400,  upkeep:10, icon:'🌳' },
+};
+
+const TOOLS = [
+  { id:'road',     label:'道路', icon:'🛣️' },
+  { id:'res',      label:'住宅', icon:'🏠' },
+  { id:'com',      label:'商業', icon:'🏬' },
+  { id:'ind',      label:'工業', icon:'🏭' },
+  { id:'park',     label:'公園', icon:'🌳' },
+  { id:'demolish', label:'拆除', icon:'⛏️' },
+];
+
+const NEEDS_ROAD = new Set(['res','com','ind']);
+
+/* ============================================================
+   遊戲狀態
+   ============================================================ */
+const state = {
+  money: 50000,
+  taxRate: 10,
+  population: 0,
+  happiness: 55,
+  year: 2025,
+  month: 1,
+  grid: new Array(N).fill('empty'),
+  tool: 'road',
+  paused: false,
+  lastIncome: 0,
+  lastUpkeep: 0,
+};
+
+/* ============================================================
+   DOM 建立
+   ============================================================ */
+const $ = id => document.getElementById(id);
+const gridEl = $('grid');
+const cells = [];
+
+for (let i = 0; i < N; i++) {
+  const d = document.createElement('div');
+  d.className = 'cell empty';
+  d.dataset.i = i;
+  gridEl.appendChild(d);
+  cells.push(d);
+}
+
+/* 工具列 */
+const toolsEl = $('tools');
+TOOLS.forEach(t => {
+  const b = document.createElement('button');
+  b.className = 'tool';
+  b.dataset.tool = t.id;
+  const price = t.id === 'demolish' ? '退款 25%' : '$' + BUILDINGS[t.id].cost.toLocaleString();
+  b.innerHTML = `<span class="ticon">${t.icon}</span>
+                 <span class="tname">${t.label}</span>
+                 <span class="tcost">${price}</span>`;
+  b.addEventListener('click', () => selectTool(t.id));
+  toolsEl.appendChild(b);
+});
+
+/* ============================================================
+   格子邏輯
+   ============================================================ */
+function isConnected(i) {
+  const x = i % SIZE, y = (i / SIZE) | 0;
+  return (x > 0        && state.grid[i - 1]    === 'road')
+      || (x < SIZE - 1 && state.grid[i + 1]    === 'road')
+      || (y > 0        && state.grid[i - SIZE] === 'road')
+      || (y < SIZE - 1 && state.grid[i + SIZE] === 'road');
+}
+
+function paintCell(i) {
+  const t  = state.grid[i];
+  const el = cells[i];
+  let cls = 'cell ' + t;
+  if (NEEDS_ROAD.has(t) && !isConnected(i)) cls += ' disconnected';
+  el.className = cls;
+  el.textContent = BUILDINGS[t].icon;
+}
+
+function paintAround(i) {
+  const x = i % SIZE, y = (i / SIZE) | 0;
+  if (x > 0)        paintCell(i - 1);
+  if (x < SIZE - 1) paintCell(i + 1);
+  if (y > 0)        paintCell(i - SIZE);
+  if (y < SIZE - 1) paintCell(i + SIZE);
+}
+
+/* ============================================================
+   統計
+   ============================================================ */
+function stats() {
+  let res = 0, com = 0, ind = 0, park = 0, road = 0;
+  let capacity = 0, jobs = 0, upkeep = 0, disconnected = 0;
+
+  for (let i = 0; i < N; i++) {
+    const t = state.grid[i];
+    if (t === 'empty') continue;
+    upkeep += BUILDINGS[t].upkeep;
+    if (t === 'road') { road++; continue; }
+
+    const ok = !NEEDS_ROAD.has(t) || isConnected(i);
+    if (!ok) { disconnected++; continue; }
+
+    if (t === 'res')      { res++;  capacity += BUILDINGS.res.capacity; }
+    else if (t === 'com') { com++;  jobs += BUILDINGS.com.jobs; }
+    else if (t === 'ind') { ind++;  jobs += BUILDINGS.ind.jobs; }
+    else if (t === 'park'){ park++; }
+  }
+  return { res, com, ind, park, road, capacity, jobs, upkeep, disconnected };
+}
+
+/* ============================================================
+   建造 / 拆除
+   ============================================================ */
+let lastToastAt = 0;
+function toast(msg) {
+  const now = Date.now();
+  if (now - lastToastAt < 700) return;
+  lastToastAt = now;
+  const t = $('toast');
+  t.textContent = msg;
+  t.classList.add('show');
+  clearTimeout(toast._tm);
+  toast._tm = setTimeout(() => t.classList.remove('show'), 1300);
+}
+
+function buildAt(i) {
+  if (i == null || i < 0 || i >= N) return;
+  const cur = state.grid[i];
+
+  /* 拆除 */
+  if (state.tool === 'demolish') {
+    if (cur === 'empty') return;
+    const refund = Math.floor(BUILDINGS[cur].cost * 0.25);
+    state.money += refund;
+    state.grid[i] = 'empty';
+    paintCell(i);
+    paintAround(i);
+    updateUI();
+    return;
+  }
+
+  /* 建造 */
+  if (cur !== 'empty') return;
+  const cost = BUILDINGS[state.tool].cost;
+  if (state.money < cost) { toast('資金不足！'); return; }
+
+  state.money -= cost;
+  state.grid[i] = state.tool;
+  paintCell(i);
+  paintAround(i);
+  updateUI();
+}
+
+function selectTool(id) {
+  state.tool = id;
+  document.querySelectorAll('.tool').forEach(b =>
+    b.classList.toggle('active', b.dataset.tool === id));
+}
+
+/* ============================================================
+   輸入：點擊 + 拖曳連續建造
+   ============================================================ */
+let dragging = false;
+
+gridEl.addEventListener('pointerdown', e => {
+  const cell = e.target.closest('.cell');
+  if (!cell) return;
+  e.preventDefault();
+  dragging = true;
+  buildAt(+cell.dataset.i);
+});
+
+window.addEventListener('pointermove', e => {
+  if (!dragging) return;
+  const el = document.elementFromPoint(e.clientX, e.clientY);
+  if (el && el.classList && el.classList.contains('cell')) {
+    buildAt(+el.dataset.i);
+  }
+});
+
+window.addEventListener('pointerup',     () => dragging = false);
+window.addEventListener('pointercancel', () => dragging = false);
+window.addEventListener('blur',          () => dragging = false);
+
+/* 鍵盤快捷鍵 1~6 */
+window.addEventListener('keydown', e => {
+  const n = parseInt(e.key, 10);
+  if (n >= 1 && n <= TOOLS.length) selectTool(TOOLS[n - 1].id);
+  if (e.code === 'Space') { e.preventDefault(); togglePause(); }
+});
+
+/* ============================================================
+   模擬核心：一個月
+   ============================================================ */
+function tick() {
+  if (state.paused) return;
+  const s = stats();
+
+  /* ---------- 1. 幸福度 ---------- */
+  let h = 55;
+  h += Math.min(s.park * 6, 30);                    // 公園加分
+  h -= Math.max(0, state.taxRate - 12) * 3;         // 高稅率扣分
+  h += Math.max(0, 6 - state.taxRate) * 1.5;        // 低稅率加分
+
+  const neededJobs = state.population * 0.4;
+  if (neededJobs > 0 && s.jobs < neededJobs) {      // 失業扣分
+    h -= ((neededJobs - s.jobs) / neededJobs) * 45;
+  }
+  h -= Math.max(0, s.ind - s.park) * 2;             // 污染扣分
+  h = Math.max(0, Math.min(100, h));
+
+  /* ---------- 2. 人口 ---------- */
+  const target = Math.min(s.capacity, s.jobs * 2 + 10);
+  let pop = state.population;
+
+  if (pop < target) {
+    const rate = 0.12 + 0.30 * (h / 100);           // 最多 42%/月
+    pop += (target - pop) * rate;
+  } else if (pop > target) {
+    pop -= (pop - target) * 0.15;                   // 慢慢流失
+  }
+  state.population = Math.max(0, Math.round(pop));
+  state.happiness  = h;
+
+  /* ---------- 3. 財政 ---------- */
+  const income = Math.round(state.population * (state.taxRate / 100) * INCOME_PER_CAPITA);
+  const upkeep = s.upkeep;
+  state.money += income - upkeep;
+  state.lastIncome = income;
+  state.lastUpkeep = upkeep;
+
+  /* ---------- 4. 時間推進 ---------- */
+  state.month++;
+  if (state.month > 12) { state.month = 1; state.year++; }
+
+  updateUI();
+}
+
+/* ============================================================
+   UI 更新
+   ============================================================ */
+const fmt = n => Math.round(n).toLocaleString('en-US');
+
+function updateUI() {
+  const s = stats();
+
+  $('money').textContent = '$' + fmt(state.money);
+  $('money').style.color = state.money < 0 ? 'var(--red)' : '';
+
+  $('pop').textContent  = fmt(state.population);
+  $('jobs').textContent = fmt(s.jobs);
+  $('date').textContent = `${state.year}/${String(state.month).padStart(2,'0')}`;
+
+  const h = Math.round(state.happiness);
+  $('happy').textContent = h;
+  $('happy').style.color = h > 65 ? 'var(--green)' : h > 35 ? 'var(--yellow)' : 'var(--red)';
+
+  $('income').textContent = '+$' + fmt(state.lastIncome);
+  $('upkeep').textContent = '-$' + fmt(state.lastUpkeep);
+
+  const net = state.lastIncome - state.lastUpkeep;
+  $('net').textContent = (net >= 0 ? '+$' : '-$') + fmt(Math.abs(net));
+  $('net').style.color = net >= 0 ? 'var(--green)' : 'var(--red)';
+
+  $('capacity').textContent = fmt(s.capacity);
+  $('parks').textContent    = fmt(s.park);
+  $('disc').textContent     = fmt(s.disconnected);
+  $('disc').style.color     = s.disconnected > 0 ? 'var(--red)' : '';
+
+  const bar = $('happyBar');
+  bar.style.width = h + '%';
+  bar.style.background = h > 65 ? 'var(--green)' : h > 35 ? 'var(--yellow)' : 'var(--red)';
+
+  /* 買不起的工具變暗 */
+  document.querySelectorAll('.tool').forEach(btn => {
+    const id = btn.dataset.tool;
+    if (id === 'demolish') return;
+    btn.classList.toggle('poor', state.money < BUILDINGS[id].cost);
+  });
+}
+
+/* ============================================================
+   稅率滑桿
+   ============================================================ */
+const taxEl = $('tax');
+taxEl.addEventListener('input', () => {
+  state.taxRate = +taxEl.value;
+  $('taxLabel').textContent = state.taxRate + '%';
+  const hint = $('taxHint');
+  if (state.taxRate <= 8)       hint.textContent = '低稅率，市民很開心，但市庫收入少。';
+  else if (state.taxRate <= 12) hint.textContent = '平衡的稅率，市民尚可接受。';
+  else if (state.taxRate <= 20) hint.textContent = '偏高！市民開始抱怨，幸福度下降。';
+  else                          hint.textContent = '重稅！市民正在考慮搬走…';
+  updateUI();
+});
+
+/* ============================================================
+   暫停 / 繼續
+   ============================================================ */
+function togglePause() {
+  state.paused = !state.paused;
+  const b = $('pauseBtn');
+  b.textContent = state.paused ? '▶ 繼續' : '⏸ 暫停';
+  b.classList.toggle('paused', state.paused);
+}
+$('pauseBtn').addEventListener('click', togglePause);
+
+/* ============================================================
+   啟動
+   ============================================================ */
+selectTool('road');
+for (let i = 0; i < N; i++) paintCell(i);
+updateUI();
+setInterval(tick, TICK_MS);
+
+/* 開場提示 */
+setTimeout(() => toast('先鋪道路，再沿路蓋住宅與商業區！'), 400);
+
+})();
+</script>
+</body>
+</html>
