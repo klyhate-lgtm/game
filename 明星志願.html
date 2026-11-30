@@ -1,0 +1,787 @@
+<!DOCTYPE html>
+<html lang="zh-TW">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>星光養成 · 明星志願</title>
+<style>
+:root{
+  --bg:#0a0814; --panel:rgba(22,18,42,.78); --panel2:rgba(30,25,56,.7);
+  --line:rgba(120,100,200,.20); --text:#e8e5f5; --dim:#9a92bd;
+  --gold:#f5c451; --pink:#e879a8; --purple:#9b7bff; --green:#4fd1a5; --red:#ff6b81;
+}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+html,body{margin:0;padding:0}
+body{
+  font-family:"Noto Sans TC",-apple-system,"PingFang TC","Microsoft JhengHei",sans-serif;
+  background:var(--bg); color:var(--text); min-height:100vh; font-size:14px;
+}
+body::before{
+  content:''; position:fixed; inset:0; z-index:0; pointer-events:none;
+  background:
+    radial-gradient(ellipse at 12% -5%, rgba(155,123,255,.20), transparent 55%),
+    radial-gradient(ellipse at 88% 5%, rgba(232,121,168,.15), transparent 50%),
+    radial-gradient(ellipse at 50% 105%, rgba(79,209,165,.10), transparent 60%);
+}
+.app{position:relative;z-index:1;max-width:1400px;margin:0 auto;padding:14px}
+
+/* ---------- 頂欄 ---------- */
+.topbar{
+  display:flex;align-items:center;gap:16px;flex-wrap:wrap;
+  background:var(--panel);border:1px solid var(--line);border-radius:16px;
+  padding:12px 18px;backdrop-filter:blur(10px);margin-bottom:14px;
+  box-shadow:0 8px 30px rgba(0,0,0,.35);
+}
+.brand{display:flex;align-items:center;gap:10px;min-width:150px}
+.logo{
+  width:38px;height:38px;border-radius:12px;display:grid;place-items:center;font-size:20px;
+  background:linear-gradient(135deg,var(--purple),var(--pink));box-shadow:0 4px 16px rgba(155,123,255,.5);
+}
+.brand h1{font-size:17px;margin:0;letter-spacing:2px;background:linear-gradient(90deg,#fff,var(--gold));-webkit-background-clip:text;background-clip:text;color:transparent}
+.brand p{margin:0;font-size:9px;letter-spacing:3px;color:var(--dim)}
+.hud{display:flex;gap:20px;flex-wrap:wrap;flex:1}
+.hud-item{display:flex;flex-direction:column;gap:3px;min-width:70px}
+.hud-label{font-size:10px;color:var(--dim);letter-spacing:1px}
+.hud-item b{font-size:15px;font-variant-numeric:tabular-nums}
+#hud-ap{color:var(--gold);letter-spacing:2px}
+.btn-end{
+  background:linear-gradient(135deg,var(--purple),var(--pink));color:#fff;border:0;
+  padding:10px 20px;border-radius:11px;font-size:13px;font-weight:700;cursor:pointer;
+  font-family:inherit;letter-spacing:1px;transition:.2s;box-shadow:0 4px 18px rgba(155,123,255,.4);
+}
+.btn-end:hover{transform:translateY(-2px);box-shadow:0 8px 24px rgba(155,123,255,.6)}
+
+/* ---------- 版面 ---------- */
+.layout{display:grid;grid-template-columns:250px minmax(0,1fr) 300px;gap:14px;align-items:start}
+.panel{
+  background:var(--panel);border:1px solid var(--line);border-radius:16px;
+  backdrop-filter:blur(10px);padding:16px;box-shadow:0 8px 30px rgba(0,0,0,.3);
+}
+.panel-title{
+  font-size:12px;letter-spacing:2px;color:var(--dim);margin:0 0 12px;
+  display:flex;align-items:center;gap:7px;font-weight:700;
+}
+.panel-title::after{content:'';flex:1;height:1px;background:linear-gradient(90deg,var(--line),transparent)}
+
+/* ---------- 屬性 ---------- */
+.stat{margin-bottom:13px}
+.stat-head{display:flex;justify-content:space-between;font-size:12.5px;margin-bottom:5px}
+.stat-head b{font-variant-numeric:tabular-nums;color:var(--gold)}
+.bar{height:6px;background:rgba(255,255,255,.07);border-radius:99px;overflow:hidden}
+.bar i{display:block;height:100%;border-radius:99px;transition:width .45s cubic-bezier(.4,1.4,.6,1)}
+.bar i.acting{background:linear-gradient(90deg,#9b7bff,#c4a2ff)}
+.bar i.sing{background:linear-gradient(90deg,#e879a8,#ff9ec4)}
+.bar i.dance{background:linear-gradient(90deg,#4fd1a5,#7ef0c9)}
+.bar i.charm{background:linear-gradient(90deg,#f5c451,#ffe49b)}
+.bar i.talk{background:linear-gradient(90deg,#6cb2ff,#9ed4ff)}
+.bar i.mood{background:linear-gradient(90deg,#ff9f43,#ffd08a)}
+.bar i.stam{background:linear-gradient(90deg,#4fd1a5,#8bf5d0)}
+.bar i.fame{background:linear-gradient(90deg,#f5c451,#e879a8)}
+.divider{height:1px;background:var(--line);margin:14px 0}
+
+/* ---------- 分頁 ---------- */
+.tabs{display:flex;gap:8px;margin-bottom:14px}
+.tab{
+  flex:1;padding:10px;border-radius:11px;border:1px solid var(--line);
+  background:rgba(255,255,255,.03);color:var(--dim);cursor:pointer;
+  font-family:inherit;font-size:13px;font-weight:700;transition:.2s;
+}
+.tab:hover{background:rgba(155,123,255,.13);color:var(--text)}
+.tab.active{
+  background:linear-gradient(135deg,rgba(155,123,255,.35),rgba(232,121,168,.28));
+  color:#fff;border-color:rgba(155,123,255,.6);box-shadow:0 4px 16px rgba(155,123,255,.25);
+}
+
+/* ---------- 卡片網格 ---------- */
+.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(160px,1fr));gap:11px}
+.card{
+  background:var(--panel2);border:1px solid var(--line);border-radius:13px;
+  padding:13px;cursor:pointer;transition:.2s;text-align:left;font-family:inherit;
+  color:var(--text);position:relative;overflow:hidden;
+}
+.card:hover:not(:disabled){transform:translateY(-3px);border-color:rgba(155,123,255,.6);background:rgba(155,123,255,.12)}
+.card:disabled{opacity:.4;cursor:not-allowed}
+.card-icon{font-size:24px;margin-bottom:7px}
+.card-title{font-size:14px;font-weight:700;margin-bottom:3px}
+.card-desc{font-size:11px;color:var(--dim);line-height:1.5;margin-bottom:9px;min-height:26px}
+.card-meta{display:flex;justify-content:space-between;font-size:11px;align-items:center}
+.card-meta .plus{color:var(--green);font-weight:700}
+.card-meta .cost{color:var(--gold);font-weight:700}
+.card-meta .cost.free{color:var(--dim)}
+
+/* ---------- 通告 ---------- */
+.offer-list{display:grid;gap:11px}
+.offer{
+  background:var(--panel2);border:1px solid var(--line);border-radius:14px;
+  padding:14px;position:relative;transition:.2s;
+}
+.offer:hover{border-color:rgba(155,123,255,.45)}
+.offer-top{display:flex;gap:8px;align-items:center;margin-bottom:8px}
+.tag{
+  font-size:10px;padding:2.5px 9px;border-radius:99px;font-weight:700;letter-spacing:.5px;
+}
+.tag.lv1{background:rgba(120,120,140,.25);color:#b9b3d4}
+.tag.lv2{background:rgba(79,209,165,.18);color:#5fe3b4}
+.tag.lv3{background:rgba(155,123,255,.22);color:#b9a2ff}
+.tag.lv4{background:linear-gradient(135deg,rgba(245,196,81,.3),rgba(232,121,168,.3));color:var(--gold)}
+.offer-type{font-size:11.5px;color:var(--dim)}
+.offer h3{margin:0 0 9px;font-size:16px;letter-spacing:.5px}
+.offer-meta{display:flex;flex-wrap:wrap;gap:6px;margin-bottom:11px}
+.offer-meta span{
+  font-size:11px;padding:3px 8px;border-radius:7px;
+  background:rgba(255,255,255,.05);color:#c3bde0;
+}
+.offer-foot{display:flex;align-items:center;gap:10px}
+.chance{font-size:12px;font-weight:700;flex:1}
+.chance.good{color:var(--green)}
+.chance.mid{color:var(--gold)}
+.chance.bad{color:var(--red)}
+.apcost{font-size:11px;color:var(--dim)}
+.btn{
+  background:linear-gradient(135deg,var(--purple),var(--pink));color:#fff;border:0;
+  padding:8px 18px;border-radius:9px;font-size:12.5px;font-weight:700;cursor:pointer;
+  font-family:inherit;transition:.18s;
+}
+.btn:hover:not(:disabled){filter:brightness(1.15);transform:translateY(-1px)}
+.btn:disabled{background:rgba(255,255,255,.08);color:#5d5878;cursor:not-allowed}
+
+/* ---------- 履歷 ---------- */
+.work-row{
+  display:flex;align-items:center;gap:10px;padding:9px 11px;border-radius:10px;
+  background:rgba(255,255,255,.035);margin-bottom:7px;font-size:12.5px;
+}
+.work-row .dim{color:var(--dim);font-size:11px;margin-left:auto}
+.work-row .sc{color:var(--gold);font-weight:700;font-size:11px}
+.empty{
+  text-align:center;color:var(--dim);font-size:12.5px;padding:30px 10px;line-height:1.8;
+}
+
+/* ---------- 日誌 ---------- */
+.log-box{max-height:520px;overflow-y:auto;padding-right:4px}
+.log-box::-webkit-scrollbar{width:5px}
+.log-box::-webkit-scrollbar-thumb{background:rgba(155,123,255,.35);border-radius:99px}
+.log-item{
+  font-size:11.5px;line-height:1.65;padding:6px 9px;border-radius:8px;
+  margin-bottom:5px;background:rgba(255,255,255,.03);border-left:2px solid rgba(155,123,255,.35);
+  animation:slideIn .3s ease;
+}
+@keyframes slideIn{from{opacity:0;transform:translateX(-8px)}to{opacity:1;transform:none}}
+.log-item.good{border-left-color:var(--green);color:#b3f0dc}
+.log-item.bad{border-left-color:var(--red);color:#ffb8c2}
+.log-item.award{border-left-color:var(--gold);color:var(--gold);background:rgba(245,196,81,.09);font-weight:700}
+.log-item.t{color:var(--dim);font-size:10px;border-left-color:var(--line);text-align:center;background:none}
+
+/* ---------- 彈窗 ---------- */
+.modal{
+  position:fixed;inset:0;z-index:100;display:none;place-items:center;padding:18px;
+  background:rgba(5,3,12,.82);backdrop-filter:blur(6px);
+}
+.modal.show{display:grid}
+.modal-inner{
+  background:linear-gradient(160deg,#1c1636,#14102a);
+  border:1px solid rgba(155,123,255,.35);border-radius:20px;
+  padding:26px;max-width:520px;width:100%;max-height:88vh;overflow-y:auto;
+  box-shadow:0 24px 70px rgba(0,0,0,.7);animation:pop .35s cubic-bezier(.3,1.5,.5,1);
+}
+@keyframes pop{from{opacity:0;transform:scale(.9) translateY(20px)}to{opacity:1;transform:none}}
+.modal-inner h2{
+  margin:0 0 18px;font-size:19px;text-align:center;letter-spacing:1px;
+  background:linear-gradient(90deg,var(--gold),var(--pink));-webkit-background-clip:text;background-clip:text;color:transparent;
+}
+.award-row{
+  display:flex;align-items:center;gap:12px;padding:13px;border-radius:12px;
+  background:rgba(255,255,255,.04);margin-bottom:9px;border:1px solid transparent;
+}
+.award-row.win{
+  background:linear-gradient(135deg,rgba(245,196,81,.16),rgba(232,121,168,.10));
+  border-color:rgba(245,196,81,.45);
+}
+.award-row .ai{font-size:26px}
+.award-row .an{font-size:13.5px;font-weight:700;margin-bottom:3px}
+.award-row .ad{font-size:11px;color:var(--dim)}
+.award-row .badge{
+  margin-left:auto;font-size:11px;font-weight:700;padding:4px 11px;border-radius:99px;
+  background:linear-gradient(135deg,var(--gold),#ffb347);color:#3a2400;
+}
+.award-row .badge.miss{background:rgba(255,255,255,.08);color:var(--dim)}
+
+/* ---------- Toast ---------- */
+#toast{
+  position:fixed;left:50%;bottom:36px;transform:translate(-50%,20px);z-index:200;
+  background:rgba(30,24,58,.96);border:1px solid rgba(155,123,255,.5);
+  padding:11px 22px;border-radius:99px;font-size:13px;opacity:0;pointer-events:none;
+  transition:.25s;box-shadow:0 10px 34px rgba(0,0,0,.6);
+}
+#toast.show{opacity:1;transform:translate(-50%,0)}
+
+@media(max-width:1050px){
+  .layout{grid-template-columns:1fr}
+  .col-right{order:3}
+  .log-box{max-height:230px}
+  .hud{gap:14px}
+}
+@media(max-width:520px){
+  .app{padding:10px}
+  .topbar{padding:12px}
+  .brand p{display:none}
+  .grid{grid-template-columns:repeat(auto-fill,minmax(140px,1fr))}
+}
+</style>
+</head>
+<body>
+<div class="app">
+  <header class="topbar">
+    <div class="brand">
+      <div class="logo">✦</div>
+      <div><h1>星光養成</h1><p>STAR MAKER</p></div>
+    </div>
+    <div class="hud">
+      <div class="hud-item"><span class="hud-label">時間</span><b id="hud-time">第 1 年 1 月</b></div>
+      <div class="hud-item"><span class="hud-label">行動力</span><b id="hud-ap">●●●</b></div>
+      <div class="hud-item"><span class="hud-label">資產</span><b id="hud-money">$5.0 萬</b></div>
+      <div class="hud-item"><span class="hud-label">名氣</span><b id="hud-fame">0</b></div>
+    </div>
+    <button class="btn-end" onclick="endMonth()">結束本月 ➜</button>
+  </header>
+
+  <div class="layout">
+    <!-- 左：屬性 -->
+    <aside class="panel col-left">
+      <h2 class="panel-title">📊 能力值</h2>
+      <div id="statList"></div>
+      <div class="divider"></div>
+      <div class="stat">
+        <div class="stat-head"><span>😊 心情</span><b id="moodVal">70</b></div>
+        <div class="bar"><i class="mood" id="moodBar" style="width:70%"></i></div>
+      </div>
+      <div class="stat" style="margin-bottom:0">
+        <div class="stat-head"><span>⚡ 體力</span><b id="stamVal">100</b></div>
+        <div class="bar"><i class="stam" id="stamBar" style="width:100%"></i></div>
+      </div>
+    </aside>
+
+    <!-- 中：主要區域 -->
+    <main class="panel col-mid">
+      <div class="tabs">
+        <button class="tab active" data-tab="train" onclick="switchTab('train')">🏋️ 訓練</button>
+        <button class="tab" data-tab="offer" onclick="switchTab('offer')">📋 通告</button>
+        <button class="tab" data-tab="history" onclick="switchTab('history')">📜 履歷</button>
+      </div>
+      <div id="tabContent"></div>
+    </main>
+
+    <!-- 右：日誌 -->
+    <aside class="panel col-right">
+      <h2 class="panel-title">📰 演藝日誌</h2>
+      <div class="log-box" id="logBox"></div>
+    </aside>
+  </div>
+</div>
+
+<div class="modal" id="modal">
+  <div class="modal-inner" id="modalBody"></div>
+</div>
+<div id="toast"></div>
+
+<script>
+/* =========================================================
+   遊戲狀態
+========================================================= */
+const ATTR_NAME = { acting:'演技', sing:'歌藝', dance:'舞蹈', charm:'魅力', talk:'口才' };
+
+const TRAININGS = [
+  { id:'acting', icon:'🎭', name:'演技課',  cost:3, attr:'acting', gain:[2,5], desc:'名師指導，磨練表演層次' },
+  { id:'sing',   icon:'🎤', name:'歌唱課',  cost:3, attr:'sing',   gain:[2,5], desc:'發聲、氣息與音準訓練' },
+  { id:'dance',  icon:'💃', name:'舞蹈課',  cost:3, attr:'dance',  gain:[2,5], desc:'肢體律動與舞台魅力' },
+  { id:'charm',  icon:'✨', name:'美姿美儀', cost:2, attr:'charm',  gain:[2,4], desc:'儀態、穿搭與鏡頭感' },
+  { id:'talk',   icon:'🗣️', name:'口才訓練', cost:2, attr:'talk',   gain:[2,4], desc:'臨場反應與主持功力' },
+];
+
+const TYPES = {
+  tv:    { name:'電視劇', icon:'📺', attr:'acting', apCost:2, payMul:1.0,  fameMul:1.0,  scoreMul:1.0,  reqMul:1.0,  scoreKey:'tv' },
+  movie: { name:'電影',   icon:'🎬', attr:'acting', apCost:3, payMul:1.6,  fameMul:1.4,  scoreMul:1.35, reqMul:1.15, scoreKey:'movie' },
+  album: { name:'唱片',   icon:'💿', attr:'sing',   apCost:2, payMul:1.2,  fameMul:1.25, scoreMul:1.1,  reqMul:1.0,  scoreKey:'album' },
+  show:  { name:'綜藝',   icon:'🎪', attr:'talk',   apCost:1, payMul:0.75, fameMul:0.9,  scoreMul:0,    reqMul:0.8,  scoreKey:null },
+  ad:    { name:'廣告',   icon:'📸', attr:'charm',  apCost:1, payMul:1.35, fameMul:0.8,  scoreMul:0,    reqMul:0.85, scoreKey:null },
+};
+
+const LEVELS = {
+  1: { tag:'新人通告', req:20, pay:[1.5,4],   fame:[4,10],   score:[8,15] },
+  2: { tag:'小有名氣', req:40, pay:[6,15],    fame:[15,30],  score:[20,34] },
+  3: { tag:'當紅',     req:60, pay:[25,55],   fame:[40,75],  score:[48,75] },
+  4: { tag:'巨星',     req:80, pay:[90,180],  fame:[110,190],score:[95,150] },
+};
+
+const NAME_POOL = {
+  tv:    ['心動時刻','城市之光','雨後的彩虹','豪門風雲','懸案追兇','青春不散場','白色巨塔','逆風飛翔','夜市人生','一百種告白','她和她的距離','倒數三秒'],
+  movie: ['暗湧','長夜將盡','歸途','天台上的貓','最後一班車','山海','無聲','霧中風景','十七歲的夏天','一刀','擺渡人','光陰的形狀'],
+  album: ['第一次心動','夜航班','銀河列車','晴天以後','自我','第二人稱','光的形狀','慢歌','零度空間','告白氣球'],
+  show:  ['綜藝大熱門','週末派對','笑彈來襲','明星運動會','深夜食堂','誰是臥底'],
+  ad:    ['飲料代言','保養品廣告','手機代言','服飾平面','汽車廣告','珠寶形象'],
+};
+
+let G = {};
+let _oid = 1;
+
+function newGame(){
+  G = {
+    year:1, month:1, ap:3, maxAp:3,
+    money:5.0, fame:0, mood:70, stamina:100,
+    attrs:{ acting:22, sing:20, dance:18, charm:25, talk:16 },
+    yearScore:{ tv:0, movie:0, album:0 },
+    works:[], awards:[], offers:[], logs:[],
+    tab:'train', ended:false, busy:false,
+  };
+  _oid = 1;
+  for (let i=0;i<4;i++) G.offers.push(makeOffer());
+  log('🌟 你正式簽約成為練習生，星夢旅程開始了！','good');
+  log('提示：先累積能力，再挑戰高報酬的通告。', 't');
+  render();
+}
+
+/* =========================================================
+   工具
+========================================================= */
+const clamp=(v,a,b)=>Math.max(a,Math.min(b,v));
+const rnd=(a,b)=>a+Math.random()*(b-a);
+const ri=(a,b)=>Math.floor(rnd(a,b+1));
+
+function toast(msg){
+  const el=document.getElementById('toast');
+  el.textContent=msg; el.classList.add('show');
+  clearTimeout(el._t);
+  el._t=setTimeout(()=>el.classList.remove('show'),1700);
+}
+
+function log(text, cls=''){
+  G.logs.unshift({text, cls, t:`${G.year}年${G.month}月`});
+  if (G.logs.length>80) G.logs.pop();
+  renderLog();
+}
+
+/* =========================================================
+   通告生成
+========================================================= */
+function pickLevel(){
+  const f=G.fame, r=Math.random();
+  if (f<100) return r<0.62?1:2;
+  if (f<300) return r<0.30?1:(r<0.85?2:3);
+  if (f<650) return r<0.10?1:(r<0.45?2:(r<0.88?3:4));
+  return r<0.15?2:(r<0.55?3:4);
+}
+
+function makeOffer(){
+  const pool=['tv','tv','tv','movie','movie','album','album','show','show','ad'];
+  const type=pool[ri(0,pool.length-1)];
+  const level=pickLevel();
+  const T=TYPES[type], L=LEVELS[level];
+  const req=Math.round(L.req*T.reqMul);
+  const pay=Math.round(rnd(L.pay[0],L.pay[1])*T.payMul*10)/10;
+  const fameGain=Math.round(rnd(L.fame[0],L.fame[1])*T.fameMul);
+  const score=Math.round(rnd(L.score[0],L.score[1])*T.scoreMul);
+  const names=NAME_POOL[type];
+  return {
+    id:_oid++, type, level, req, attr:T.attr, apCost:T.apCost,
+    name:names[ri(0,names.length-1)],
+    pay, fameGain, score, scoreKey:T.scoreKey,
+  };
+}
+
+function successChance(o){
+  const attr=G.attrs[o.attr];
+  let c = 0.45 + (attr-o.req)/70 + G.fame/3000 + (G.mood-60)/500;
+  return clamp(c, 0.08, 0.96);
+}
+
+/* =========================================================
+   行動
+========================================================= */
+function doTrain(id){
+  const t=TRAININGS.find(x=>x.id===id);
+  if (!t) return;
+  if (G.ap<=0) return toast('本月行動力已用完');
+  if (G.money<t.cost) return toast('金錢不足，先去打工吧');
+  if (G.stamina<12) return toast('體力不足，先休息一下');
+
+  const stamBefore=G.stamina;
+  G.ap--;
+  G.money=Math.round((G.money-t.cost)*10)/10;
+  G.stamina=Math.max(0,G.stamina-12);
+
+  let mul=1;
+  if (G.mood<30) mul*=0.5;
+  else if (G.mood<60) mul*=0.85;
+  if (stamBefore<30) mul*=0.7;
+  if (G.attrs[t.attr]>=80) mul*=0.5;
+
+  let gain=Math.max(1,Math.round(rnd(t.gain[0],t.gain[1])*mul));
+  if (G.attrs[t.attr]>=100) gain=0;
+  G.attrs[t.attr]=Math.min(100,G.attrs[t.attr]+gain);
+  G.mood=Math.max(0,G.mood-1);
+
+  log(`上了${t.name}，${ATTR_NAME[t.attr]} +${gain}`,'good');
+  render();
+}
+
+function doRest(){
+  if (G.ap<=0) return toast('本月行動力已用完');
+  G.ap--;
+  G.stamina=Math.min(100,G.stamina+45);
+  G.mood=Math.min(100,G.mood+14);
+  log('好好休息了一天，體力與心情恢復了','good');
+  render();
+}
+
+function doWork(){
+  if (G.ap<=0) return toast('本月行動力已用完');
+  if (G.stamina<15) return toast('體力不足，先休息一下');
+  G.ap--;
+  const pay=Math.round(rnd(1,2.5)*(1+G.fame/400)*10)/10;
+  G.money=Math.round((G.money+pay)*10)/10;
+  G.stamina=Math.max(0,G.stamina-15);
+  G.mood=Math.max(0,G.mood-5);
+  log(`打了份工，賺了 ¥${pay} 萬`,'good');
+  render();
+}
+
+function refreshOffers(){
+  if (G.ap<1) return toast('行動力不足');
+  G.ap--;
+  G.offers=[];
+  for (let i=0;i<4;i++) G.offers.push(makeOffer());
+  log('重新聯繫了經紀公司，換了一批通告');
+  render();
+}
+
+function takeOffer(id){
+  const o=G.offers.find(x=>x.id===id);
+  if (!o) return;
+  if (G.ap<o.apCost) return toast('行動力不足');
+  if (G.stamina<20) return toast('體力不足，先休息吧');
+
+  const T=TYPES[o.type];
+  const chance=successChance(o);
+
+  if (Math.random()<chance){
+    // 成功
+    G.ap-=o.apCost;
+    G.money=Math.round((G.money+o.pay)*10)/10;
+    G.fame=Math.min(1000,G.fame+o.fameGain);
+    G.mood=Math.min(100,G.mood+8);
+    G.stamina=Math.max(0,G.stamina-18);
+    G.attrs[o.attr]=Math.min(100,G.attrs[o.attr]+ri(1,3));
+
+    if (o.scoreKey){
+      G.yearScore[o.scoreKey]+=o.score;
+      G.works.push({name:o.name,type:o.type,score:o.score,year:G.year,month:G.month});
+    }
+    log(`✅ 試鏡成功！接下${T.name}《${o.name}》，片酬 ¥${o.pay} 萬，名氣 +${o.fameGain}`,'good');
+    if (o.score>0) log(`　作品評價 ${o.score} 分，列入年度獎項評選`,'t');
+  } else {
+    // 失敗
+    G.ap-=1;
+    G.mood=Math.max(0,G.mood-9);
+    G.stamina=Math.max(0,G.stamina-6);
+    log(`❌ 試鏡《${o.name}》失敗，導演覺得你還需要磨練…`,'bad');
+  }
+
+  G.offers=G.offers.filter(x=>x.id!==o.id);
+  render();
+}
+
+/* =========================================================
+   月份推進
+========================================================= */
+function endMonth(){
+  if (G.ended) return;
+  G.month++;
+  if (G.month>12){
+    G.month=1;
+    const doneYear=G.year;
+    const results=annualAwards(doneYear);
+    G.yearScore={tv:0,movie:0,album:0};
+    G.year++;
+    if (G.year>10){ endGame(); return; }
+    setTimeout(()=>showAwards(results,doneYear),60);
+  }
+  G.ap=G.maxAp;
+  G.stamina=Math.min(100,G.stamina+25);
+  G.mood=Math.min(100,G.mood+3);
+  G.offers=[];
+  for (let i=0;i<4;i++) G.offers.push(makeOffer());
+  log(`—— 第 ${G.year} 年 ${G.month} 月 ——`,'t');
+  render();
+}
+
+/* =========================================================
+   年度頒獎
+========================================================= */
+function annualAwards(y){
+  const cats=[
+    { key:'album', award:'金曲獎', sub:'最佳國語歌手',   attr:'sing',   icon:'🎵' },
+    { key:'tv',    award:'金鐘獎', sub:'最佳戲劇男主角', attr:'acting', icon:'📺' },
+    { key:'movie', award:'金馬獎', sub:'最佳男主角',     attr:'acting', icon:'🐴' },
+    { key:'movie', award:'金像獎', sub:'最佳男主角',     attr:'acting', icon:'🏆' },
+  ];
+
+  return cats.map(c=>{
+    const score=G.yearScore[c.key];
+    if (score<=0) return {...c, skipped:true, won:false};
+
+    const my = score*1.2 + G.attrs[c.attr]*0.6 + G.fame*0.08 + rnd(0,15);
+    let best=0;
+    for (let i=0;i<4;i++) best=Math.max(best, 30+Math.random()*70+y*32);
+
+    const won = my>best;
+    if (won){
+      G.awards.push({year:y, award:c.award, sub:c.sub, icon:c.icon});
+      G.fame=Math.min(1000,G.fame+90);
+      G.attrs[c.attr]=Math.min(100,G.attrs[c.attr]+3);
+      G.mood=Math.min(100,G.mood+20);
+    }
+    return {...c, skipped:false, won, my:Math.round(my), best:Math.round(best)};
+  });
+}
+
+function showAwards(results, y){
+  const rows=results.map(r=>{
+    if (r.skipped){
+      return `<div class="award-row">
+        <span class="ai">${r.icon}</span>
+        <div><div class="an">${r.award} · ${r.sub}</div>
+        <div class="ad">本年度無相關作品，未獲提名</div></div>
+        <span class="badge miss">缺席</span>
+      </div>`;
+    }
+    return `<div class="award-row ${r.won?'win':''}">
+      <span class="ai">${r.icon}</span>
+      <div><div class="an">${r.award} · ${r.sub}</div>
+      <div class="ad">你的評審分 ${r.my} ／ 最高對手 ${r.best}</div></div>
+      <span class="badge ${r.won?'':'miss'}">${r.won?'獲獎 🏆':'落選'}</span>
+    </div>`;
+  }).join('');
+
+  const wins=results.filter(r=>r.won);
+  const headline = wins.length
+    ? `🎉 恭喜！你奪下 ${wins.length} 座獎項！`
+    : `今年與獎項擦身而過，明年再努力！`;
+
+  openModal(`
+    <h2>🏆 第 ${y} 屆 年度頒獎典禮</h2>
+    <p style="text-align:center;color:var(--dim);font-size:12.5px;margin:-6px 0 18px">${headline}</p>
+    ${rows}
+    <button class="btn" style="width:100%;margin-top:14px;padding:12px" onclick="closeModal()">繼續演藝之路</button>
+  `);
+
+  wins.forEach(w=>log(`🏆 奪得${w.award}「${w.sub}」！名氣大漲`,'award'));
+}
+
+/* =========================================================
+   結局
+========================================================= */
+function endGame(){
+  G.ended=true;
+  const awardCount=G.awards.length;
+  const totalWorks=G.works.length;
+  const score=G.fame+awardCount*120+totalWorks*3;
+
+  let title, desc;
+  if (score>1300){ title='👑 華語傳奇巨星'; desc='你的名字被寫進了華語演藝史，每一部作品都是經典。'; }
+  else if (score>850){ title='🌟 一線天王／天后'; desc='紅遍兩岸三地，片約與代言從不間斷。'; }
+  else if (score>550){ title='✨ 當紅藝人'; desc='人氣穩定，是圈內公認的實力派。'; }
+  else if (score>280){ title='🎬 小有名氣'; desc='雖非一線，但也累積了一批忠實粉絲。'; }
+  else { title='🌱 逐夢者'; desc='這條路很長，但你從未放棄過。'; }
+
+  const awardList = G.awards.length
+    ? G.awards.map(a=>`<div class="work-row"><span>${a.icon}</span><b>${a.award}</b><span class="dim">${a.sub} · 第${a.year}年</span></div>`).join('')
+    : '<div class="empty">這十年，沒有抱回任何獎座…</div>';
+
+  openModal(`
+    <h2>十年星途 · 最終結算</h2>
+    <div style="text-align:center;margin-bottom:18px">
+      <div style="font-size:26px;font-weight:800;margin-bottom:8px">${title}</div>
+      <div style="color:var(--dim);font-size:12.5px;line-height:1.7">${desc}</div>
+    </div>
+    <div class="work-row"><span>🎯</span><b>最終名氣</b><span class="dim">${G.fame}</span></div>
+    <div class="work-row"><span>🎞️</span><b>作品總數</b><span class="dim">${totalWorks} 部</span></div>
+    <div class="work-row"><span>🏆</span><b>獲獎總數</b><span class="dim">${awardCount} 座</span></div>
+    <div class="work-row"><span>💰</span><b>累積資產</b><span class="dim">¥${G.money.toFixed(1)} 萬</span></div>
+    <div style="margin:16px 0 8px;font-size:12px;color:var(--dim);letter-spacing:1px">獎項紀錄</div>
+    ${awardList}
+    <button class="btn" style="width:100%;margin-top:16px;padding:12px" onclick="restart()">重新開始一段星途</button>
+  `);
+}
+
+function restart(){
+  closeModal();
+  newGame();
+}
+
+/* =========================================================
+   彈窗
+========================================================= */
+function openModal(html){
+  document.getElementById('modalBody').innerHTML=html;
+  document.getElementById('modal').classList.add('show');
+}
+function closeModal(){
+  document.getElementById('modal').classList.remove('show');
+  render();
+}
+
+/* =========================================================
+   渲染
+========================================================= */
+function render(){
+  renderHUD();
+  renderStats();
+  renderMain();
+  renderLog();
+}
+
+function renderHUD(){
+  document.getElementById('hud-time').textContent=`第 ${G.year} 年 ${G.month} 月`;
+  document.getElementById('hud-ap').textContent='●'.repeat(G.ap)+'○'.repeat(Math.max(0,G.maxAp-G.ap));
+  document.getElementById('hud-money').textContent=`¥${G.money.toFixed(1)} 萬`;
+  document.getElementById('hud-fame').textContent=G.fame;
+}
+
+function renderStats(){
+  const order=[['acting','🎭','演技','acting'],['sing','🎤','歌藝','sing'],['dance','💃','舞蹈','dance'],['charm','✨','魅力','charm'],['talk','🗣️','口才','talk']];
+  document.getElementById('statList').innerHTML=order.map(([k,ic,nm,cls])=>`
+    <div class="stat">
+      <div class="stat-head"><span>${ic} ${nm}</span><b>${G.attrs[k]}</b></div>
+      <div class="bar"><i class="${cls}" style="width:${G.attrs[k]}%"></i></div>
+    </div>
+  `).join('');
+
+  document.getElementById('moodVal').textContent=G.mood;
+  document.getElementById('moodBar').style.width=G.mood+'%';
+  document.getElementById('stamVal').textContent=Math.round(G.stamina);
+  document.getElementById('stamBar').style.width=G.stamina+'%';
+}
+
+function renderMain(){
+  const el=document.getElementById('tabContent');
+  if (G.tab==='train') el.innerHTML=renderTrain();
+  else if (G.tab==='offer') el.innerHTML=renderOffers();
+  else el.innerHTML=renderHistory();
+}
+
+function renderTrain(){
+  const cards=TRAININGS.map(t=>{
+    const dis = G.ap<=0 || G.money<t.cost || G.stamina<12;
+    return `<button class="card" ${dis?'disabled':''} onclick="doTrain('${t.id}')">
+      <div class="card-icon">${t.icon}</div>
+      <div class="card-title">${t.name}</div>
+      <div class="card-desc">${t.desc}</div>
+      <div class="card-meta">
+        <span class="plus">${ATTR_NAME[t.attr]} +${t.gain[0]}~${t.gain[1]}</span>
+        <span class="cost">¥${t.cost}萬</span>
+      </div>
+    </button>`;
+  }).join('');
+
+  return `<div class="grid">
+    ${cards}
+    <button class="card" ${G.ap<=0?'disabled':''} onclick="doRest()">
+      <div class="card-icon">😴</div>
+      <div class="card-title">休息</div>
+      <div class="card-desc">放鬆身心，恢復體力與心情</div>
+      <div class="card-meta"><span class="plus">體力 +45</span><span class="cost free">免費</span></div>
+    </button>
+    <button class="card" ${G.ap<=0||G.stamina<15?'disabled':''} onclick="doWork()">
+      <div class="card-icon">💼</div>
+      <div class="card-title">打工</div>
+      <div class="card-desc">賺點生活費，但會消耗體力</div>
+      <div class="card-meta"><span class="plus">金錢 +1~3萬</span><span class="cost free">免費</span></div>
+    </button>
+  </div>`;
+}
+
+function renderOffers(){
+  let html='';
+  if (!G.offers.length){
+    html='<div class="empty">本月通告都接完了<br>試著刷新看看新的機會</div>';
+  } else {
+    html='<div class="offer-list">'+G.offers.map(o=>{
+      const T=TYPES[o.type], L=LEVELS[o.level];
+      const pct=Math.round(successChance(o)*100);
+      const cls=pct>=70?'good':pct>=40?'mid':'bad';
+      const canGo=G.ap>=o.apCost && G.stamina>=20;
+      return `<div class="offer">
+        <div class="offer-top">
+          <span class="tag lv${o.level}">${L.tag}</span>
+          <span class="offer-type">${T.icon} ${T.name}</span>
+        </div>
+        <h3>《${o.name}》</h3>
+        <div class="offer-meta">
+          <span>${ATTR_NAME[o.attr]} ≥ ${o.req}</span>
+          <span>片酬 ¥${o.pay}萬</span>
+          <span>名氣 +${o.fameGain}</span>
+          ${o.score?`<span>作品分 ${o.score}</span>`:''}
+        </div>
+        <div class="offer-foot">
+          <div class="chance ${cls}">錄取率 ${pct}%</div>
+          <div class="apcost">行動 ${o.apCost}</div>
+          <button class="btn" ${canGo?'':'disabled'} onclick="takeOffer(${o.id})">試鏡</button>
+        </div>
+      </div>`;
+    }).join('')+'</div>';
+  }
+
+  html += `<div style="margin-top:14px">
+    <button class="btn" style="width:100%;padding:11px;background:rgba(255,255,255,.07)"
+      ${G.ap<1?'disabled':''} onclick="refreshOffers()">🔄 刷新通告（消耗 1 行動力）</button>
+  </div>`;
+  return html;
+}
+
+function renderHistory(){
+  const worksHtml = G.works.length
+    ? G.works.slice().reverse().map(w=>`<div class="work-row">
+        <span>${TYPES[w.type].icon}</span><b>《${w.name}》</b>
+        <span class="dim">${w.year}年${w.month}月</span>
+        <span class="sc">${w.score}分</span>
+      </div>`).join('')
+    : '<div class="empty">還沒有任何作品<br>去「通告」分頁接個工作吧！</div>';
+
+  const awardsHtml = G.awards.length
+    ? G.awards.slice().reverse().map(a=>`<div class="work-row">
+        <span>${a.icon}</span><b>${a.award}</b>
+        <span class="dim">${a.sub} · 第${a.year}年</span>
+      </div>`).join('')
+    : '<div class="empty">尚未獲得任何獎項<br>年底時作品累積分越高，得獎機會越大</div>';
+
+  return `
+    <h2 class="panel-title" style="margin-top:0">🎞️ 作品紀錄（本年度累積：電視 ${G.yearScore.tv}／電影 ${G.yearScore.movie}／唱片 ${G.yearScore.album}）</h2>
+    ${worksHtml}
+    <div class="divider"></div>
+    <h2 class="panel-title">🏆 獎項榮譽</h2>
+    ${awardsHtml}
+  `;
+}
+
+function renderLog(){
+  const box=document.getElementById('logBox');
+  if (!box) return;
+  box.innerHTML=G.logs.map(l=>
+    l.cls==='t'
+      ? `<div class="log-item t">${l.text}</div>`
+      : `<div class="log-item ${l.cls}">${l.text}</div>`
+  ).join('');
+}
+
+function switchTab(t){
+  G.tab=t;
+  document.querySelectorAll('.tab').forEach(el=>el.classList.toggle('active', el.dataset.tab===t));
+  renderMain();
+}
+
+/* =========================================================
+   啟動
+========================================================= */
+newGame();
+</script>
+</body>
+</html>
