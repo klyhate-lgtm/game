@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>迷你市長 v2 — 模擬城市</title>
+<title>迷你市長 v3 — 模擬城市</title>
 <style>
   :root{
     --cell:30px;
@@ -17,8 +17,9 @@
     background:radial-gradient(1200px 600px at 50% -10%,#1d2530,#0f1216 70%);
     font-family:system-ui,-apple-system,"PingFang TC","Microsoft JhengHei",sans-serif;
   }
-  .wrap{max-width:1040px;margin:0 auto;}
+  .wrap{max-width:1080px;margin:0 auto;}
 
+  /* HUD */
   .hud{
     display:flex;flex-wrap:wrap;gap:20px;align-items:center;
     background:var(--panel);border:1px solid var(--border);
@@ -41,16 +42,25 @@
   .btn.small{padding:4px 10px;font-size:12px;}
 
   .main{display:flex;gap:14px;align-items:flex-start;flex-wrap:wrap;}
-
   .map-col{flex:1 1 auto;display:flex;flex-direction:column;gap:10px;min-width:0;}
-  .map-tools{display:flex;gap:8px;align-items:center;}
-  .map-tools .muted{font-size:12px;color:var(--muted);}
+
+  .layer-bar{display:flex;gap:6px;flex-wrap:wrap;align-items:center;}
+  .layer-btn{
+    background:var(--panel2);color:var(--muted);border:1px solid var(--border);
+    border-radius:99px;padding:5px 13px;font-size:12px;cursor:pointer;
+    font-family:inherit;font-weight:600;transition:.15s;
+  }
+  .layer-btn:hover{color:var(--text);border-color:#4a5468;}
+  .layer-btn.active{background:var(--accent);color:#fff;border-color:var(--accent);}
+  .layer-bar .sep{flex:1;}
+
   .map-wrap{
     overflow:auto;background:var(--panel);border:1px solid var(--border);
     border-radius:12px;padding:10px;box-shadow:0 8px 24px rgba(0,0,0,.35);
   }
 
-  .sidebar{width:300px;flex:0 0 auto;display:flex;flex-direction:column;gap:12px;}
+  .sidebar{width:310px;flex:0 0 auto;display:flex;flex-direction:column;gap:12px;}
+
   .card{
     background:var(--panel);border:1px solid var(--border);
     border-radius:12px;padding:12px 14px;
@@ -59,7 +69,19 @@
     margin:0 0 10px;font-size:12px;font-weight:700;letter-spacing:1.2px;
     color:var(--muted);text-transform:uppercase;
   }
+  details.card > summary{
+    cursor:pointer;list-style:none;
+    font-size:12px;font-weight:700;letter-spacing:1.2px;
+    color:var(--muted);text-transform:uppercase;
+    display:flex;justify-content:space-between;align-items:center;
+    margin:0;
+  }
+  details.card > summary::-webkit-details-marker{display:none;}
+  details.card > summary::after{content:'▾';font-size:14px;transition:.2s;}
+  details.card[open] > summary::after{transform:rotate(180deg);}
+  details.card[open] > summary{margin-bottom:10px;}
 
+  /* Grid */
   .grid{
     display:grid;
     grid-template-columns:repeat(20,var(--cell));
@@ -83,59 +105,84 @@
   .cell.com{background:#b8862b;}
   .cell.ind{background:#7a5c46;}
   .cell.park{background:#2e7d4f;}
-  .cell.disconnected{opacity:.42;box-shadow:inset 0 0 0 2px #ff6b6b;}
+  .cell.police{background:#3a4f8a;}
+  .cell.fire{background:#8a3a3a;}
+  .cell.school{background:#6a5a8a;}
+  .cell.hospital{background:#8a5a6a;}
+  .cell.disconnected{opacity:.45;box-shadow:inset 0 0 0 2px #ff6b6b;}
+  .cell.layer-view{font-size:calc(var(--cell)*.42);}
 
-  .tools{display:grid;grid-template-columns:1fr 1fr;gap:8px;}
+  /* Tools */
+  .tools{display:grid;grid-template-columns:repeat(3,1fr);gap:6px;}
   .tool{
-    display:flex;flex-direction:column;align-items:flex-start;gap:1px;
-    background:var(--panel2);border:1px solid var(--border);border-radius:9px;
-    padding:8px 10px;cursor:pointer;color:var(--text);text-align:left;
+    display:flex;flex-direction:column;align-items:center;gap:1px;
+    background:var(--panel2);border:1px solid var(--border);border-radius:8px;
+    padding:6px 4px;cursor:pointer;color:var(--text);text-align:center;
     transition:.15s;font-family:inherit;
   }
   .tool:hover{background:#31384a;transform:translateY(-1px);}
   .tool.active{
     border-color:var(--accent);
     background:linear-gradient(180deg,#22354f,#1b2839);
-    box-shadow:0 0 0 1px var(--accent),0 4px 14px rgba(74,158,255,.25);
+    box-shadow:0 0 0 1px var(--accent);
   }
-  .tool.poor{opacity:.42;}
-  .tool .ticon{font-size:16px;line-height:1.1;}
-  .tool .tname{font-size:12.5px;font-weight:700;}
-  .tool .tcost{font-size:11px;color:var(--muted);font-variant-numeric:tabular-nums;}
+  .tool.poor{opacity:.4;}
+  .tool .ticon{font-size:15px;line-height:1.1;}
+  .tool .tname{font-size:10.5px;font-weight:700;}
+  .tool .tcost{font-size:9.5px;color:var(--muted);font-variant-numeric:tabular-nums;}
 
+  /* Demand */
   .demand-row{display:flex;align-items:center;gap:8px;font-size:12px;margin:5px 0;}
   .demand-row .dname{width:34px;color:var(--muted);}
-  .dbar{
-    flex:1;height:8px;border-radius:99px;background:#2c3240;
-    position:relative;overflow:hidden;
-  }
-  .dbar > i{
-    position:absolute;top:0;left:50%;height:100%;width:0;
-    border-radius:99px;transition:.35s;
-  }
+  .dbar{flex:1;height:8px;border-radius:99px;background:#2c3240;position:relative;overflow:hidden;}
+  .dbar > i{position:absolute;top:0;left:50%;height:100%;width:0;border-radius:99px;transition:.35s;}
 
+  /* Range */
   input[type=range]{width:100%;accent-color:var(--accent);cursor:pointer;margin:4px 0 2px;}
   .hint{font-size:11.5px;color:var(--muted);margin:4px 0 0;line-height:1.45;}
 
+  /* Policy */
+  .policy{
+    display:flex;gap:10px;align-items:flex-start;padding:8px 0;
+    cursor:pointer;border-bottom:1px dashed #2e3440;
+  }
+  .policy:last-child{border-bottom:none;padding-bottom:0;}
+  .policy input{
+    margin-top:3px;accent-color:var(--accent);
+    width:16px;height:16px;cursor:pointer;flex:0 0 auto;
+  }
+  .pname{font-size:12.5px;font-weight:700;}
+  .pdesc{font-size:10.5px;color:var(--muted);line-height:1.4;}
+
+  /* Rows */
   .row{display:flex;justify-content:space-between;font-size:13px;padding:3px 0;}
   .row span:last-child{font-variant-numeric:tabular-nums;font-weight:600;}
   .bar{height:7px;border-radius:99px;background:#2c3240;overflow:hidden;margin-top:6px;}
   .bar > i{display:block;height:100%;width:55%;border-radius:99px;transition:.4s;}
 
+  /* Chart */
+  #chart{width:100%;height:80px;display:block;border-radius:6px;background:#161a20;}
+  .legend{display:flex;gap:12px;font-size:11px;color:var(--muted);margin-top:6px;}
+  .legend i{display:inline-block;width:10px;height:3px;border-radius:2px;margin-right:4px;vertical-align:middle;}
+
+  /* Log */
   .log{list-style:none;margin:0;padding:0;font-size:12px;line-height:1.6;}
   .log li{color:var(--muted);border-bottom:1px dashed #2e3440;padding:3px 0;}
   .log li:last-child{border-bottom:none;}
   .log li:first-child{color:var(--text);}
+  .log li.ach{color:var(--yellow);}
 
+  /* Toast */
   #toast{
     position:fixed;left:50%;bottom:34px;transform:translate(-50%,20px);
     background:#2a1d1d;border:1px solid #6b3a3a;color:#ffb3b3;
     padding:9px 20px;border-radius:99px;font-size:13px;font-weight:600;
     opacity:0;pointer-events:none;transition:.25s;z-index:99;
+    max-width:80vw;text-align:center;
   }
   #toast.show{opacity:1;transform:translate(-50%,0);}
 
-  @media (max-width:780px){
+  @media (max-width:820px){
     :root{--cell:26px;}
     .sidebar{width:100%;}
   }
@@ -158,14 +205,20 @@
 
   <div class="main">
     <div class="map-col">
-      <div class="map-tools">
+      <div class="layer-bar" id="layerBar">
+        <button class="layer-btn active" data-layer="normal">一般</button>
+        <button class="layer-btn" data-layer="pollution">污染</button>
+        <button class="layer-btn" data-layer="landvalue">地價</button>
+        <button class="layer-btn" data-layer="service">服務</button>
+        <button class="layer-btn" data-layer="connected">道路</button>
+        <span class="sep"></span>
         <button class="btn small" id="zoomOut">－</button>
         <button class="btn small" id="zoomIn">＋</button>
-        <span class="muted">按住滑鼠拖曳可連續建造　|　快捷鍵 1~6 切換工具　空白鍵暫停</span>
       </div>
       <div class="map-wrap">
         <div class="grid" id="grid"></div>
       </div>
+      <p class="hint" style="margin:0 4px;">拖曳連續建造 ｜ 快捷鍵 1~9 切換工具 ｜ 空白鍵暫停 ｜ Ctrl+Z 撤銷</p>
     </div>
 
     <aside class="sidebar">
@@ -174,13 +227,13 @@
         <div class="demand-row"><span class="dname">住宅</span><div class="dbar"><i id="dRes"></i></div></div>
         <div class="demand-row"><span class="dname">商業</span><div class="dbar"><i id="dCom"></i></div></div>
         <div class="demand-row"><span class="dname">工業</span><div class="dbar"><i id="dInd"></i></div></div>
-        <p class="hint">綠色＝有需求（適合增建），紅色＝供過於求。</p>
+        <p class="hint">綠色＝有需求，紅色＝供過於求。</p>
       </div>
 
       <div class="card">
         <h3>建設工具</h3>
         <div class="tools" id="tools"></div>
-        <p class="hint">💡 住宅／商業／工業必須緊鄰道路。工業會污染周邊，公園可淨化。</p>
+        <p class="hint">💡 所有建築（除公園外）都需緊鄰道路。公共設施可提升周邊地價與幸福度。</p>
       </div>
 
       <div class="card">
@@ -193,6 +246,7 @@
         <h3>每月收支</h3>
         <div class="row"><span>稅收</span><span id="income" style="color:var(--green)">+$0</span></div>
         <div class="row"><span>維護費</span><span id="upkeep" style="color:var(--red)">-$0</span></div>
+        <div class="row"><span>政策支出</span><span id="polCost" style="color:var(--red)">-$0</span></div>
         <div class="row" style="border-top:1px solid var(--border);margin-top:5px;padding-top:7px;">
           <span>淨收入</span><span id="net">+$0</span>
         </div>
@@ -202,14 +256,44 @@
         <h3>城市概況</h3>
         <div class="row"><span>住宅容量</span><span id="capacity">0</span></div>
         <div class="row"><span>平均污染</span><span id="pollution">0</span></div>
+        <div class="row"><span>平均地價</span><span id="landval">0</span></div>
         <div class="row"><span>未連接建築</span><span id="disc">0</span></div>
         <div class="bar"><i id="happyBar"></i></div>
       </div>
 
-      <div class="card">
-        <h3>城市日誌</h3>
+      <details class="card" open>
+        <summary>政策</summary>
+        <label class="policy">
+          <input type="checkbox" data-policy="eco">
+          <div><div class="pname">🌿 環保法規</div><div class="pdesc">工業污染 -50%，工業維護 +30%</div></div>
+        </label>
+        <label class="policy">
+          <input type="checkbox" data-policy="transit">
+          <div><div class="pname">🚌 公共交通</div><div class="pdesc">每月 -$600，幸福度 +8</div></div>
+        </label>
+        <label class="policy">
+          <input type="checkbox" data-policy="healthcare">
+          <div><div class="pname">🏥 免費醫療</div><div class="pdesc">每月 -$900，幸福度 +12</div></div>
+        </label>
+        <label class="policy">
+          <input type="checkbox" data-policy="subsidy">
+          <div><div class="pname">💰 企業補貼</div><div class="pdesc">每月 -$400，商業／工業需求 +25%</div></div>
+        </label>
+      </details>
+
+      <details class="card" open>
+        <summary>城市日誌</summary>
         <ul class="log" id="log"></ul>
-      </div>
+      </details>
+
+      <details class="card">
+        <summary>發展趨勢</summary>
+        <canvas id="chart" width="260" height="80"></canvas>
+        <div class="legend">
+          <span><i style="background:#3ecf8e"></i>人口</span>
+          <span><i style="background:#4a9eff"></i>資金</span>
+        </div>
+      </details>
     </aside>
   </div>
 </div>
@@ -221,42 +305,67 @@
 'use strict';
 
 /* ============================================================
-   設定
+   常數
    ============================================================ */
 const SIZE = 20, N = SIZE * SIZE;
 const TICK_MS = 2000;
 const INCOME_PER_CAPITA = 60;
-const SAVE_KEY = 'minicity_v2';
+const SAVE_KEY = 'minicity_v3';
+const SAVE_VERSION = 3;
 
 const B = {
-  empty:{ name:'空地', cost:0,    upkeep:0,  icon:'' },
-  road: { name:'道路', cost:50,   upkeep:3,  icon:'' },
-  res:  { name:'住宅', cost:800,  upkeep:20, icon:'🏠', capacity:25 },
-  com:  { name:'商業', cost:1200, upkeep:30, icon:'🏬', jobs:15 },
-  ind:  { name:'工業', cost:1500, upkeep:40, icon:'🏭', jobs:25 },
-  park: { name:'公園', cost:400,  upkeep:10, icon:'🌳' },
+  empty:   { name:'空地',   cost:0,    upkeep:0,   icon:'' },
+  road:    { name:'道路',   cost:50,   upkeep:3,   icon:'' },
+  res:     { name:'住宅',   cost:800,  upkeep:20,  icon:'🏠' },
+  com:     { name:'商業',   cost:1200, upkeep:30,  icon:'🏬' },
+  ind:     { name:'工業',   cost:1500, upkeep:40,  icon:'🏭' },
+  park:    { name:'公園',   cost:400,  upkeep:10,  icon:'🌳' },
+  police:  { name:'警察局', cost:2500, upkeep:80,  icon:'🚓', service:'safety',   radius:4 },
+  fire:    { name:'消防局', cost:2000, upkeep:60,  icon:'🚒', service:'fire',     radius:4 },
+  school:  { name:'學校',   cost:3000, upkeep:100, icon:'🏫', service:'edu',      radius:5 },
+  hospital:{ name:'醫院',   cost:4000, upkeep:120, icon:'🏥', service:'health',   radius:5 },
 };
-const NEEDS_ROAD = new Set(['res','com','ind']);
+
+const NEEDS_ROAD = new Set(['res','com','ind','police','fire','school','hospital']);
+const SERVICE_TYPES = ['police','fire','school','hospital'];
+
 const TOOLS = [
-  { id:'road',     label:'道路', icon:'🛣️' },
-  { id:'res',      label:'住宅', icon:'🏠' },
-  { id:'com',      label:'商業', icon:'🏬' },
-  { id:'ind',      label:'工業', icon:'🏭' },
-  { id:'park',     label:'公園', icon:'🌳' },
-  { id:'demolish', label:'拆除', icon:'⛏️' },
+  { id:'road',     label:'道路',   icon:'🛣️' },
+  { id:'res',      label:'住宅',   icon:'🏠' },
+  { id:'com',      label:'商業',   icon:'🏬' },
+  { id:'ind',      label:'工業',   icon:'🏭' },
+  { id:'park',     label:'公園',   icon:'🌳' },
+  { id:'police',   label:'警察局', icon:'🚓' },
+  { id:'fire',     label:'消防局', icon:'🚒' },
+  { id:'school',   label:'學校',   icon:'🏫' },
+  { id:'hospital', label:'醫院',   icon:'🏥' },
+  { id:'demolish', label:'拆除',   icon:'⛏️' },
 ];
+
+const POLICY_COSTS = { transit:600, healthcare:900, subsidy:400 };
 
 /* ============================================================
    狀態
    ============================================================ */
 const state = {
-  money: 50000, taxRate: 10, population: 0, happiness: 55,
-  year: 2025, month: 1,
+  money: 50000,
+  taxRate: 10,
+  population: 0,
+  happiness: 55,
+  year: 2025,
+  month: 1,
   grid: new Array(N).fill('empty'),
-  tool: 'road', paused: false,
-  lastIncome: 0, lastUpkeep: 0,
-  resDemand: 0, comDemand: 0, indDemand: 0,
+  tool: 'road',
+  layer: 'normal',
+  paused: false,
+  lastIncome: 0,
+  lastUpkeep: 0,
+  policies: { eco:false, transit:false, healthcare:false, subsidy:false },
   log: [],
+  history: [],
+  achievements: [],
+  _cache: null,
+  _env: null,
 };
 const undoStack = [];
 
@@ -278,13 +387,15 @@ function toast(msg){
   clearTimeout(toast._tm);
   toast._tm = setTimeout(() => t.classList.remove('show'), 1400);
 }
-function addLog(msg){
-  state.log.unshift(msg);
-  if (state.log.length > 6) state.log.pop();
+function addLog(msg, isAch){
+  state.log.unshift({ msg, ach: !!isAch });
+  if (state.log.length > 7) state.log.pop();
   renderLog();
 }
 function renderLog(){
-  $('log').innerHTML = state.log.map(m => `<li>${m}</li>`).join('');
+  $('log').innerHTML = state.log
+    .map(m => `<li class="${m.ach ? 'ach' : ''}">${m.msg}</li>`)
+    .join('');
 }
 
 /* ============================================================
@@ -314,39 +425,13 @@ TOOLS.forEach(t => {
   toolsEl.appendChild(b);
 });
 
-/* ============================================================
-   環境計算：污染 / 公園鄰近
-   ============================================================ */
-function computeEnv(){
-  const pollution = new Float32Array(N);
-  const parkNear  = new Float32Array(N);
-  for (let i = 0; i < N; i++){
-    const t = state.grid[i];
-    if (t !== 'ind' && t !== 'park') continue;
-    const x = i % SIZE, y = (i / SIZE) | 0;
-    if (t === 'ind'){
-      for (let dy = -2; dy <= 2; dy++)
-        for (let dx = -2; dx <= 2; dx++){
-          const d = Math.abs(dx) + Math.abs(dy);
-          if (d > 2) continue;
-          const nx = x + dx, ny = y + dy;
-          if (nx < 0 || ny < 0 || nx >= SIZE || ny >= SIZE) continue;
-          pollution[ny * SIZE + nx] += 2 * (1 - d / 3);
-        }
-    } else {
-      for (let dy = -1; dy <= 1; dy++)
-        for (let dx = -1; dx <= 1; dx++){
-          const nx = x + dx, ny = y + dy;
-          if (nx < 0 || ny < 0 || nx >= SIZE || ny >= SIZE) continue;
-          parkNear[ny * SIZE + nx] += 1;
-        }
-    }
-  }
-  return { pollution, parkNear };
-}
+/* 圖層按鈕 */
+document.querySelectorAll('.layer-btn').forEach(b => {
+  b.addEventListener('click', () => setLayer(b.dataset.layer));
+});
 
 /* ============================================================
-   統計
+   道路連通
    ============================================================ */
 function isConnected(i){
   const x = i % SIZE, y = (i / SIZE) | 0;
@@ -356,16 +441,99 @@ function isConnected(i){
       || (y < SIZE - 1 && state.grid[i + SIZE] === 'road');
 }
 
+/* ============================================================
+   環境：污染 / 公園 / 服務覆蓋
+   ============================================================ */
+function computeServices(){
+  const safety = new Float32Array(N);
+  const fire   = new Float32Array(N);
+  const edu    = new Float32Array(N);
+  const health = new Float32Array(N);
+  for (let i = 0; i < N; i++){
+    const t = state.grid[i];
+    const def = B[t];
+    if (!def || !def.service) continue;
+    if (NEEDS_ROAD.has(t) && !isConnected(i)) continue;
+    const x = i % SIZE, y = (i / SIZE) | 0, r = def.radius;
+    const arr = def.service === 'safety' ? safety
+              : def.service === 'fire'   ? fire
+              : def.service === 'edu'    ? edu : health;
+    for (let dy = -r; dy <= r; dy++){
+      for (let dx = -r; dx <= r; dx++){
+        if (dx*dx + dy*dy > r*r) continue;
+        const nx = x + dx, ny = y + dy;
+        if (nx < 0 || ny < 0 || nx >= SIZE || ny >= SIZE) continue;
+        const strength = 1 - Math.sqrt(dx*dx + dy*dy) / r;
+        const k = ny * SIZE + nx;
+        if (strength > arr[k]) arr[k] = strength;
+      }
+    }
+  }
+  return { safety, fire, edu, health };
+}
+
+/* ============================================================
+   分析（含快取）
+   ============================================================ */
 function analyze(){
-  const env = computeEnv();
+  if (state._cache) return state._cache;
+
+  const services = computeServices();
+  const pollution = new Float32Array(N);
+  const parkNear  = new Float32Array(N);
+
+  for (let i = 0; i < N; i++){
+    const t = state.grid[i];
+    const x = i % SIZE, y = (i / SIZE) | 0;
+
+    if (t === 'ind'){
+      const mul = state.policies.eco ? 0.5 : 1;
+      for (let dy = -2; dy <= 2; dy++){
+        for (let dx = -2; dx <= 2; dx++){
+          const d = Math.abs(dx) + Math.abs(dy);
+          if (d > 2) continue;
+          const nx = x + dx, ny = y + dy;
+          if (nx < 0 || ny < 0 || nx >= SIZE || ny >= SIZE) continue;
+          pollution[ny*SIZE + nx] += 2 * (1 - d/3) * mul;
+        }
+      }
+    } else if (t === 'park'){
+      for (let dy = -1; dy <= 1; dy++){
+        for (let dx = -1; dx <= 1; dx++){
+          const nx = x + dx, ny = y + dy;
+          if (nx < 0 || ny < 0 || nx >= SIZE || ny >= SIZE) continue;
+          parkNear[ny*SIZE + nx] += 1;
+        }
+      }
+    }
+  }
+
+  const landValue = new Float32Array(N);
+  for (let i = 0; i < N; i++){
+    let v = 4;
+    v += parkNear[i] * 1.5;
+    v -= pollution[i] * 1.2;
+    v += services.safety[i] * 3;
+    v += services.edu[i] * 3;
+    v += services.health[i] * 2;
+    if (state.grid[i] !== 'empty' && state.grid[i] !== 'road' && isConnected(i)) v += 1.5;
+    landValue[i] = clamp(v, 0, 20);
+  }
+
+  /* 統計 */
   let res = 0, com = 0, ind = 0, park = 0, road = 0;
   let capacity = 0, jobs = 0, upkeep = 0, disconnected = 0;
-  let pollSum = 0, resCount = 0;
+  let pollSum = 0, safetySum = 0, eduSum = 0, healthSum = 0, landSum = 0;
+  let resCount = 0;
 
   for (let i = 0; i < N; i++){
     const t = state.grid[i];
     if (t === 'empty') continue;
-    upkeep += B[t].upkeep;
+
+    let u = B[t].upkeep;
+    if (state.policies.eco && t === 'ind') u *= 1.3;
+    upkeep += u;
+
     if (t === 'road'){ road++; continue; }
 
     const ok = !NEEDS_ROAD.has(t) || isConnected(i);
@@ -373,40 +541,115 @@ function analyze(){
 
     if (t === 'res'){
       res++;
-      const p = env.pollution[i], pk = env.parkNear[i];
-      let cap = B.res.capacity;
-      if (p > 2) cap *= Math.max(0.35, 1 - (p - 2) * 0.12);
-      if (pk > 0) cap *= 1 + Math.min(pk, 3) * 0.08;
+      let cap = 25;
+      cap *= 1 + (landValue[i] / 20) * 1.5;
+      cap *= 1 + services.edu[i] * 0.2;
+      cap *= 1 + services.health[i] * 0.15;
       capacity += Math.round(cap);
-      pollSum += p; resCount++;
-    } else if (t === 'com'){ com++; jobs += B.com.jobs; }
-    else if (t === 'ind'){  ind++; jobs += B.ind.jobs; }
+      pollSum += pollution[i];
+      safetySum += services.safety[i];
+      eduSum += services.edu[i];
+      healthSum += services.health[i];
+      landSum += landValue[i];
+      resCount++;
+    } else if (t === 'com'){ com++; jobs += 15; }
+    else if (t === 'ind'){  ind++; jobs += 25; }
     else if (t === 'park'){ park++; }
   }
 
-  const avgPoll = resCount ? pollSum / resCount : 0;
-  const neededJobs = state.population * 0.45;
-  const jobBalance = jobs - neededJobs;
+  let policyCost = 0;
+  for (const k in POLICY_COSTS) if (state.policies[k]) policyCost += POLICY_COSTS[k];
+  upkeep += policyCost;
 
-  const resDemand = clamp((jobs * 2 + 15 - state.population) / 80, -1, 1);
-  const comDemand = clamp((state.population * 0.35 - com * B.com.jobs) / 60, -1, 1);
-  const indDemand = clamp((state.population * 0.25 - ind * B.ind.jobs) / 60 + 0.15, -1, 1);
+  const avgPoll   = resCount ? pollSum   / resCount : 0;
+  const avgSafety = resCount ? safetySum / resCount : 0;
+  const avgEdu    = resCount ? eduSum    / resCount : 0;
+  const avgHealth = resCount ? healthSum / resCount : 0;
+  const avgLand   = resCount ? landSum   / resCount : 0;
 
-  return { res, com, ind, park, road, capacity, jobs, upkeep, disconnected,
-           avgPoll, jobBalance, resDemand, comDemand, indDemand };
+  let resDemand = clamp((jobs * 2 + 15 - state.population) / 80, -1, 1);
+  let comDemand = clamp((state.population * 0.35 - com * 15) / 60, -1, 1);
+  let indDemand = clamp((state.population * 0.25 - ind * 25) / 60 + 0.15, -1, 1);
+  if (state.policies.subsidy){ comDemand = clamp(comDemand + 0.25, -1, 1); indDemand = clamp(indDemand + 0.25, -1, 1); }
+
+  const env = { pollution, parkNear, landValue,
+                safety: services.safety, fire: services.fire,
+                edu: services.edu, health: services.health };
+
+  const result = {
+    env, res, com, ind, park, road, capacity, jobs, upkeep, policyCost, disconnected,
+    avgPoll, avgSafety, avgEdu, avgHealth, avgLand,
+    resDemand, comDemand, indDemand,
+  };
+  state._cache = result;
+  state._env = env;
+  return result;
 }
 
+function invalidate(){ state._cache = null; }
+
 /* ============================================================
-   繪製
+   渲染
    ============================================================ */
+function layerBg(i){
+  if (!state._env) analyze();
+  const env = state._env;
+  const t = state.grid[i];
+
+  if (state.layer === 'pollution'){
+    const p = env.pollution[i];
+    const a = Math.min(1, p / 8);
+    return `rgb(${Math.round(90 + a*165)}, ${Math.round(140 - a*100)}, ${Math.round(62 - a*40)})`;
+  }
+  if (state.layer === 'landvalue'){
+    const v = Math.min(1, env.landValue[i] / 20);
+    return `rgb(${Math.round(70 + v*175)}, ${Math.round(110 + v*120)}, ${Math.round(150 + v*105)})`;
+  }
+  if (state.layer === 'service'){
+    if (t === 'road') return '#4a505c';
+    if (!['res','com','ind'].includes(t)) return '#2a3a2a';
+    const s = (env.safety[i] + env.edu[i] + env.health[i]) / 3;
+    const v = Math.min(1, s);
+    return `rgb(${Math.round(50 + v*180)}, ${Math.round(90 + v*160)}, ${Math.round(50 + v*120)})`;
+  }
+  if (state.layer === 'connected'){
+    if (t === 'empty') return '#3a4a2e';
+    if (t === 'road') return '#4a505c';
+    return isConnected(i) ? '#3ecf8e' : '#ff6b6b';
+  }
+  return '#5b8c3e';
+}
+function layerTitle(i){
+  if (!state._env) analyze();
+  const env = state._env;
+  if (state.layer === 'pollution') return `污染：${env.pollution[i].toFixed(1)}`;
+  if (state.layer === 'landvalue') return `地價：${env.landValue[i].toFixed(1)} / 20`;
+  if (state.layer === 'service'){
+    return `警 ${env.safety[i].toFixed(2)} ｜ 消 ${env.fire[i].toFixed(2)} ｜ 教 ${env.edu[i].toFixed(2)} ｜ 醫 ${env.health[i].toFixed(2)}`;
+  }
+  if (state.layer === 'connected') return isConnected(i) ? '已連接道路' : '未連接道路';
+  return '';
+}
+
 function paintCell(i){
   const t = state.grid[i];
   const el = cells[i];
+
+  if (state.layer !== 'normal'){
+    el.className = 'cell layer-view';
+    el.style.background = layerBg(i);
+    el.style.color = '#fff';
+    el.textContent = (t !== 'empty' && t !== 'road') ? B[t].icon : '';
+    el.title = layerTitle(i);
+    return;
+  }
+
+  el.style.background = '';
+  el.style.color = '';
   let cls = 'cell ' + t;
   if (NEEDS_ROAD.has(t) && !isConnected(i)) cls += ' disconnected';
-  if (el.className !== cls) el.className = cls;
-  const icon = B[t].icon;
-  if (el.textContent !== icon) el.textContent = icon;
+  el.className = cls;
+  el.textContent = B[t].icon;
   el.title = B[t].name + (NEEDS_ROAD.has(t) && !isConnected(i) ? '（未連接道路）' : '');
 }
 function paintAround(i){
@@ -416,6 +659,15 @@ function paintAround(i){
   if (y > 0)        paintCell(i - SIZE);
   if (y < SIZE - 1) paintCell(i + SIZE);
 }
+function renderAll(){ for (let i = 0; i < N; i++) paintCell(i); }
+
+function setLayer(layer){
+  state.layer = layer;
+  document.querySelectorAll('.layer-btn').forEach(b =>
+    b.classList.toggle('active', b.dataset.layer === layer));
+  renderAll();
+}
+
 function popAnim(i){
   if (state.grid[i] === 'empty') return;
   cells[i].animate(
@@ -425,11 +677,11 @@ function popAnim(i){
 }
 
 /* ============================================================
-   建造 / 拆除
+   建造 / 拆除 / 撤銷
    ============================================================ */
-function pushUndo(i){
-  undoStack.push({ i, prev: state.grid[i], money: state.money });
-  if (undoStack.length > 60) undoStack.shift();
+function pushUndo(i, delta){
+  undoStack.push({ i, prev: state.grid[i], delta });
+  if (undoStack.length > 80) undoStack.shift();
 }
 
 function buildAt(i){
@@ -439,9 +691,10 @@ function buildAt(i){
   if (state.tool === 'demolish'){
     if (cur === 'empty') return;
     const refund = Math.floor(B[cur].cost * 0.25);
-    pushUndo(i);
+    pushUndo(i, +refund);
     state.money += refund;
     state.grid[i] = 'empty';
+    invalidate();
     paintCell(i); paintAround(i);
     updateUI();
     return;
@@ -451,9 +704,10 @@ function buildAt(i){
   const cost = B[state.tool].cost;
   if (state.money < cost){ toast('資金不足！'); return; }
 
-  pushUndo(i);
+  pushUndo(i, -cost);
   state.money -= cost;
   state.grid[i] = state.tool;
+  invalidate();
   paintCell(i); paintAround(i);
   popAnim(i);
   updateUI();
@@ -463,7 +717,8 @@ function undo(){
   if (!undoStack.length){ toast('沒有可撤銷的動作'); return; }
   const last = undoStack.pop();
   state.grid[last.i] = last.prev;
-  state.money = last.money;
+  state.money -= last.delta;
+  invalidate();
   paintCell(last.i); paintAround(last.i);
   updateUI();
 }
@@ -497,7 +752,7 @@ window.addEventListener('blur',          () => dragging = false);
 
 window.addEventListener('keydown', e => {
   const n = parseInt(e.key, 10);
-  if (n >= 1 && n <= TOOLS.length) selectTool(TOOLS[n - 1].id);
+  if (n >= 1 && n <= 9) selectTool(TOOLS[n - 1].id);
   if (e.code === 'Space'){ e.preventDefault(); togglePause(); }
   if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'z'){ e.preventDefault(); undo(); }
 });
@@ -510,7 +765,7 @@ const EVENTS = [
   { w:3, run(){ state.money += 1200; addLog('🏭 工業外銷訂單，地方回饋 +$1,200'); } },
   { w:2, run(){ state.money += 800;  addLog('🎪 觀光熱潮，門票收入 +$800'); } },
   { w:2, run(){
-      const add = Math.round(state.population * 0.04) + 1;
+      const add = Math.max(1, Math.round(state.population * 0.04));
       state.population += add;
       addLog(`🚶 人口湧入，新增 ${add} 位市民`);
   } },
@@ -527,6 +782,24 @@ function rollEvent(){
   }
 }
 
+function rollFire(){
+  if (Math.random() > 0.05) return;
+  const s = analyze();
+  const candidates = [];
+  for (let i = 0; i < N; i++){
+    const t = state.grid[i];
+    if (['res','com','ind'].includes(t) && isConnected(i)) candidates.push(i);
+  }
+  if (!candidates.length) return;
+  const idx = candidates[Math.floor(Math.random() * candidates.length)];
+  const cover = s.env.fire[idx];
+  if (Math.random() < cover * 0.9) return;
+  const loss = 300 + Math.floor(Math.random() * 700);
+  state.money -= loss;
+  addLog(`🚨 火災！損失 $${loss.toLocaleString()}（該區消防覆蓋不足）`);
+  toast('火災發生！建議增設消防局');
+}
+
 /* ============================================================
    每月模擬
    ============================================================ */
@@ -535,14 +808,20 @@ function tick(){
   const s = analyze();
 
   /* 幸福度 */
-  let h = 55;
-  h += Math.min(s.park * 5, 25);
+  let h = 50;
+  h += Math.min(s.park * 4, 20);
+  h += s.avgSafety * 10;
+  h += s.avgEdu * 6;
+  h += s.avgHealth * 8;
+  h -= Math.min(s.avgPoll * 4, 25);
   h -= Math.max(0, state.taxRate - 12) * 3;
   h += Math.max(0, 6 - state.taxRate) * 1.5;
-  h -= Math.min(s.avgPoll * 4, 25);
-  if (s.jobs < state.population * 0.45 && state.population > 0){
+  if (state.policies.transit)    h += 8;
+  if (state.policies.healthcare) h += 12;
+
+  if (state.population > 0){
     const need = state.population * 0.45;
-    h -= ((need - s.jobs) / need) * 35;
+    if (s.jobs < need) h -= ((need - s.jobs) / need) * 35;
   }
   h = clamp(h, 0, 100);
 
@@ -566,19 +845,56 @@ function tick(){
   state.lastIncome = income;
   state.lastUpkeep = upkeep;
 
-  /* 破產懲罰 */
   if (state.money < 0){
     state.happiness = Math.max(0, state.happiness - 8);
-    if (Math.random() < 0.25) addLog('⚠️ 市庫赤字！市民信心下滑');
+    if (Math.random() < 0.2) addLog('⚠️ 市庫赤字！市民信心下滑');
   }
+
+  /* 火災 */
+  rollFire();
 
   /* 時間 */
   state.month++;
   if (state.month > 12){ state.month = 1; state.year++; }
 
+  /* 歷史 */
+  state.history.push({
+    pop: state.population,
+    money: state.money,
+    happy: Math.round(state.happiness),
+  });
+  if (state.history.length > 60) state.history.shift();
+
+  invalidate();
   rollEvent();
+  checkAchievements();
   updateUI();
   save();
+}
+
+/* ============================================================
+   成就
+   ============================================================ */
+function checkAchievements(){
+  const s = analyze();
+  const list = [
+    { id:'pop100',  cond: state.population >= 100,      msg:'🏆 成就：人口達 100' },
+    { id:'pop500',  cond: state.population >= 500,      msg:'🏆 成就：人口達 500' },
+    { id:'pop1000', cond: state.population >= 1000,     msg:'🏆 成就：人口達 1,000' },
+    { id:'rich',    cond: state.money >= 100000,        msg:'🏆 成就：資金達 $100,000' },
+    { id:'happy80', cond: state.happiness >= 80,        msg:'🏆 成就：幸福度達 80' },
+    { id:'service', cond: SERVICE_TYPES.some(t => state.grid.includes(t)), msg:'🏆 成就：首座公共設施' },
+    { id:'parks5',  cond: state.grid.filter(t => t === 'park').length >= 5, msg:'🏆 成就：5 座公園' },
+    { id:'jobs',    cond: state.population >= 50 && s.jobs >= state.population * 0.45, msg:'🏆 成就：充分就業' },
+    { id:'policies',cond: Object.values(state.policies).every(v => v), msg:'🏆 成就：政策全開' },
+  ];
+  for (const a of list){
+    if (!state.achievements.includes(a.id) && a.cond){
+      state.achievements.push(a.id);
+      addLog(a.msg, true);
+      toast(a.msg.replace('🏆 成就：',''));
+    }
+  }
 }
 
 /* ============================================================
@@ -599,7 +915,9 @@ function updateUI(){
   $('happy').style.color = h > 65 ? 'var(--green)' : h > 35 ? 'var(--yellow)' : 'var(--red)';
 
   $('income').textContent = '+$' + fmt(state.lastIncome);
-  $('upkeep').textContent = '-$' + fmt(state.lastUpkeep);
+  $('upkeep').textContent = '-$' + fmt(state.lastUpkeep - s.policyCost);
+  $('polCost').textContent = '-$' + fmt(s.policyCost);
+
   const net = state.lastIncome - state.lastUpkeep;
   $('net').textContent = (net >= 0 ? '+$' : '-$') + fmt(Math.abs(net));
   $('net').style.color = net >= 0 ? 'var(--green)' : 'var(--red)';
@@ -609,34 +927,69 @@ function updateUI(){
   $('disc').style.color = s.disconnected > 0 ? 'var(--red)' : '';
   $('pollution').textContent = s.avgPoll.toFixed(1);
   $('pollution').style.color = s.avgPoll > 2 ? 'var(--red)' : '';
+  $('landval').textContent = s.avgLand.toFixed(1);
 
   const bar = $('happyBar');
   bar.style.width = h + '%';
   bar.style.background = h > 65 ? 'var(--green)' : h > 35 ? 'var(--yellow)' : 'var(--red)';
 
-  /* 需求條 */
   const setD = (id, v) => {
     const el = $(id);
     const pct = Math.abs(v) * 50;
     el.style.width = pct + '%';
-    if (v >= 0){
-      el.style.left = '50%';
-      el.style.background = 'var(--green)';
-    } else {
-      el.style.left = (50 - pct) + '%';
-      el.style.background = 'var(--red)';
-    }
+    if (v >= 0){ el.style.left = '50%'; el.style.background = 'var(--green)'; }
+    else { el.style.left = (50 - pct) + '%'; el.style.background = 'var(--red)'; }
   };
   setD('dRes', s.resDemand);
   setD('dCom', s.comDemand);
   setD('dInd', s.indDemand);
 
-  /* 工具買不起變暗 */
   document.querySelectorAll('.tool').forEach(btn => {
     const id = btn.dataset.tool;
     if (id === 'demolish') return;
     btn.classList.toggle('poor', state.money < B[id].cost);
   });
+
+  drawChart();
+
+  if (state.layer !== 'normal') renderAll();
+}
+
+/* ============================================================
+   趨勢圖
+   ============================================================ */
+function drawChart(){
+  const c = $('chart');
+  const ctx = c.getContext('2d');
+  const W = c.width, H = c.height;
+  ctx.clearRect(0, 0, W, H);
+
+  /* 背景格線 */
+  ctx.strokeStyle = '#262c36';
+  ctx.lineWidth = 1;
+  for (let i = 1; i < 4; i++){
+    const y = (H / 4) * i;
+    ctx.beginPath(); ctx.moveTo(0, y); ctx.lineTo(W, y); ctx.stroke();
+  }
+
+  if (state.history.length < 2) return;
+  const hist = state.history.slice(-48);
+  const maxPop = Math.max(10, ...hist.map(h => h.pop));
+  const maxMoney = Math.max(1000, ...hist.map(h => Math.max(0, h.money)));
+
+  const drawLine = (key, max, color) => {
+    ctx.strokeStyle = color;
+    ctx.lineWidth = 1.8;
+    ctx.beginPath();
+    hist.forEach((h, i) => {
+      const x = (i / (hist.length - 1)) * (W - 4) + 2;
+      const y = H - (Math.max(0, h[key]) / max) * (H - 10) - 5;
+      i === 0 ? ctx.moveTo(x, y) : ctx.lineTo(x, y);
+    });
+    ctx.stroke();
+  };
+  drawLine('pop', maxPop, '#3ecf8e');
+  drawLine('money', maxMoney, '#4a9eff');
 }
 
 /* ============================================================
@@ -651,7 +1004,19 @@ taxEl.addEventListener('input', () => {
   else if (state.taxRate <= 12) hint.textContent = '平衡的稅率，市民尚可接受。';
   else if (state.taxRate <= 20) hint.textContent = '偏高！市民開始抱怨，幸福度下降。';
   else                          hint.textContent = '重稅！市民正在考慮搬走…';
+  invalidate();
   updateUI();
+});
+
+/* ============================================================
+   政策
+   ============================================================ */
+document.querySelectorAll('.policy input').forEach(cb => {
+  cb.addEventListener('change', () => {
+    state.policies[cb.dataset.policy] = cb.checked;
+    invalidate();
+    updateUI();
+  });
 });
 
 /* ============================================================
@@ -672,9 +1037,15 @@ $('zoomOut').addEventListener('click', () => { cellSize -= 3; applyZoom(); });
 function save(){
   try {
     localStorage.setItem(SAVE_KEY, JSON.stringify({
-      money: state.money, taxRate: state.taxRate, population: state.population,
-      happiness: state.happiness, year: state.year, month: state.month,
-      grid: state.grid, log: state.log,
+      version: SAVE_VERSION,
+      money: state.money, taxRate: state.taxRate,
+      population: state.population, happiness: state.happiness,
+      year: state.year, month: state.month,
+      grid: state.grid,
+      policies: state.policies,
+      log: state.log,
+      history: state.history,
+      achievements: state.achievements,
     }));
   } catch (e) { /* 忽略 */ }
 }
@@ -684,13 +1055,18 @@ function load(){
     if (!raw) return false;
     const d = JSON.parse(raw);
     if (!d || !Array.isArray(d.grid) || d.grid.length !== N) return false;
-    Object.assign(state, {
-      money: d.money ?? 50000, taxRate: d.taxRate ?? 10,
-      population: d.population ?? 0, happiness: d.happiness ?? 55,
-      year: d.year ?? 2025, month: d.month ?? 1,
-      grid: d.grid.map(t => B[t] ? t : 'empty'),
-      log: Array.isArray(d.log) ? d.log.slice(0, 6) : [],
-    });
+
+    state.money       = d.money ?? 50000;
+    state.taxRate     = d.taxRate ?? 10;
+    state.population  = d.population ?? 0;
+    state.happiness   = d.happiness ?? 55;
+    state.year        = d.year ?? 2025;
+    state.month       = d.month ?? 1;
+    state.grid        = d.grid.map(t => B[t] ? t : 'empty');
+    state.policies    = Object.assign({ eco:false, transit:false, healthcare:false, subsidy:false }, d.policies || {});
+    state.log         = Array.isArray(d.log) ? d.log.slice(0, 7) : [];
+    state.history     = Array.isArray(d.history) ? d.history.slice(-60) : [];
+    state.achievements= Array.isArray(d.achievements) ? d.achievements : [];
     return true;
   } catch (e) { return false; }
 }
@@ -722,7 +1098,12 @@ function init(){
   taxEl.value = state.taxRate;
   $('taxLabel').textContent = state.taxRate + '%';
 
-  for (let i = 0; i < N; i++) paintCell(i);
+  document.querySelectorAll('.policy input').forEach(cb => {
+    cb.checked = !!state.policies[cb.dataset.policy];
+  });
+
+  invalidate();
+  renderAll();
   renderLog();
   selectTool('road');
   updateUI();
