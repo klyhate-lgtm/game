@@ -1,0 +1,2229 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,maximum-scale=1,user-scalable=no">
+<title>無情刀獨行志</title>
+<style>
+/* ================= 基礎 ================= */
+:root{
+  --bg:#120d08; --bg2:#1d150e; --panel:#241a12; --panel2:#2e2116;
+  --parch:#e8dcc0; --parch2:#d4c5a2; --ink:#2b2118;
+  --gold:#c9a227; --gold2:#e6c458; --blood:#a3262a; --blood2:#c94345;
+  --jade:#4a7c59; --text:#e8dcc0; --muted:#a89878; --line:#4a3826;
+  --ok:#6fa86f; --bad:#c94345;
+}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+html,body{margin:0;padding:0;height:100%;overflow:hidden}
+body{
+  font-family:"Noto Serif TC","Songti TC","STSong","SimSun","Microsoft JhengHei",serif;
+  background:var(--bg); color:var(--text); font-size:15px; line-height:1.62;
+  -webkit-font-smoothing:antialiased;
+}
+/* 羊皮紙紋理 + 暗角 */
+body::before{
+  content:"";position:fixed;inset:0;pointer-events:none;z-index:0;
+  background:
+    radial-gradient(ellipse at 20% 10%, rgba(201,162,39,.06), transparent 55%),
+    radial-gradient(ellipse at 80% 90%, rgba(163,38,42,.07), transparent 55%),
+    repeating-linear-gradient(45deg, rgba(255,255,255,.012) 0 2px, transparent 2px 4px);
+}
+body::after{
+  content:"";position:fixed;inset:0;pointer-events:none;z-index:1;
+  box-shadow:inset 0 0 160px 40px rgba(0,0,0,.85), inset 0 0 60px 10px rgba(0,0,0,.6);
+}
+#app{position:relative;z-index:2;display:flex;flex-direction:column;height:100dvh}
+
+/* ================= 頂部 HUD ================= */
+#hud{
+  flex:0 0 auto;padding:8px 10px 6px;
+  background:linear-gradient(180deg,#2a1e14,#1a130c);
+  border-bottom:1px solid var(--line);
+  box-shadow:0 2px 10px rgba(0,0,0,.6);
+}
+.hud-row{display:flex;gap:6px;flex-wrap:wrap;align-items:center;justify-content:space-between}
+.hud-item{
+  display:flex;align-items:center;gap:4px;font-size:12.5px;
+  background:rgba(0,0,0,.32);border:1px solid var(--line);border-radius:6px;
+  padding:2px 7px;color:var(--parch2);white-space:nowrap;
+}
+.hud-item b{color:var(--gold2);font-weight:600}
+.hud-loc{
+  margin-top:5px;font-size:15px;color:var(--gold);letter-spacing:2px;
+  display:flex;justify-content:space-between;align-items:baseline;
+}
+.hud-loc small{font-size:11.5px;color:var(--muted);letter-spacing:1px}
+
+/* ================= 主舞台 ================= */
+#stage{
+  flex:1 1 auto;overflow-y:auto;overflow-x:hidden;padding:14px 12px 24px;
+  scroll-behavior:smooth;
+}
+.fade-in{animation:fadeIn .38s ease}
+@keyframes fadeIn{from{opacity:0;transform:translateY(8px)}to{opacity:1;transform:none}}
+
+.loc-head{
+  border:1px solid var(--line);border-radius:12px;padding:12px 14px;margin-bottom:14px;
+  background:linear-gradient(135deg,rgba(46,33,22,.95),rgba(26,19,12,.95));
+  position:relative;overflow:hidden;
+}
+.loc-head::after{
+  content:"";position:absolute;right:-40px;top:-40px;width:130px;height:130px;
+  border-radius:50%;background:radial-gradient(circle,rgba(201,162,39,.13),transparent 70%);
+}
+.loc-head h2{margin:0 0 4px;font-size:19px;color:var(--gold);letter-spacing:2px}
+.loc-head p{margin:0;font-size:12.5px;color:var(--muted);line-height:1.55}
+
+/* 事件卡 */
+.card{
+  border:1px solid var(--line);border-radius:12px;padding:14px;margin-bottom:14px;
+  background:linear-gradient(160deg,rgba(38,28,19,.97),rgba(22,16,10,.97));
+  box-shadow:0 6px 22px rgba(0,0,0,.55);
+}
+.card.t-good{border-left:4px solid #6fa86f}
+.card.t-chance{border-left:4px solid #5b8dc9}
+.card.t-risk{border-left:4px solid #c98a2b}
+.card.t-bad{border-left:4px solid var(--blood)}
+.card.t-merchant{border-left:4px solid #9b6fc4}
+.card.t-main{border-left:4px solid var(--gold)}
+.badge{
+  display:inline-block;font-size:11px;padding:1px 9px;border-radius:99px;
+  letter-spacing:1.5px;margin-bottom:8px;border:1px solid currentColor;
+}
+.badge.g{color:#8fd08f}.badge.c{color:#8ab4e6}.badge.r{color:#e0b06a}
+.badge.b{color:#e68688}.badge.m{color:#c9a3e6}.badge.M{color:var(--gold2)}
+.evt-text{font-size:14.5px;line-height:1.8;color:var(--parch);white-space:pre-wrap;min-height:2em}
+.evt-check{
+  margin-top:10px;font-size:12.5px;color:var(--muted);
+  border-top:1px dashed var(--line);padding-top:8px;
+}
+.evt-check b{color:var(--gold2)}
+
+/* 按鈕 */
+.btn{
+  font-family:inherit;font-size:14px;letter-spacing:1.5px;cursor:pointer;
+  border:1px solid var(--gold);border-radius:8px;padding:10px 18px;
+  background:linear-gradient(180deg,rgba(201,162,39,.20),rgba(201,162,39,.06));
+  color:var(--gold2);transition:.16s;user-select:none;
+}
+.btn:hover:not(:disabled){background:linear-gradient(180deg,rgba(201,162,39,.36),rgba(201,162,39,.14));transform:translateY(-1px)}
+.btn:active:not(:disabled){transform:translateY(1px) scale(.985)}
+.btn:disabled{opacity:.34;cursor:not-allowed;filter:grayscale(.6)}
+.btn.primary{
+  background:linear-gradient(180deg,#b8891f,#8a6414);color:#1a1208;font-weight:700;
+  border-color:#e6c458;text-shadow:0 1px 0 rgba(255,255,255,.18);
+}
+.btn.primary:hover:not(:disabled){background:linear-gradient(180deg,#d8a52a,#a07818)}
+.btn.ghost{border-color:var(--line);color:var(--parch2);background:rgba(0,0,0,.28)}
+.btn.ghost:hover:not(:disabled){border-color:var(--muted);background:rgba(0,0,0,.45)}
+.btn.danger{border-color:var(--blood2);color:#f0a0a2;background:rgba(163,38,42,.18)}
+.btn.danger:hover:not(:disabled){background:rgba(163,38,42,.34)}
+.btn-row{display:flex;gap:10px;flex-wrap:wrap;margin-top:14px}
+.btn-row .btn{flex:1 1 130px}
+
+/* 擲骰結果 */
+.dice-out{
+  display:flex;gap:6px;flex-wrap:wrap;margin:10px 0;align-items:center;
+}
+.die{
+  width:34px;height:34px;border-radius:7px;display:flex;align-items:center;justify-content:center;
+  font-size:15px;font-weight:700;border:1px solid var(--line);
+  background:linear-gradient(160deg,#3a2a1a,#241a10);color:var(--parch2);
+}
+.die.best{border-color:var(--gold);color:var(--gold2);box-shadow:0 0 10px rgba(201,162,39,.5)}
+.die.ten{border-color:var(--blood2);color:#ff9a9c;box-shadow:0 0 12px rgba(201,67,69,.6)}
+.verdict{font-size:15px;letter-spacing:2px;font-weight:700;margin-left:6px}
+.verdict.ok{color:var(--ok)}.verdict.no{color:var(--bad)}
+.verdict.crit{color:var(--gold2);text-shadow:0 0 12px rgba(201,162,39,.7)}
+
+/* 紀錄行 */
+.log-line{
+  font-size:13px;padding:6px 0;border-bottom:1px dashed rgba(74,56,38,.5);color:var(--parch2);
+}
+.log-line .t{color:var(--muted);font-size:11.5px;margin-right:8px}
+.log-line.good{color:#9fd19f}.log-line.bad{color:#e8a0a2}
+
+/* 戰鬥 */
+.fighter{
+  display:flex;gap:10px;align-items:center;padding:10px;border:1px solid var(--line);
+  border-radius:10px;margin-bottom:10px;background:rgba(0,0,0,.28);
+}
+.fighter.me{border-color:#5c7a4a}
+.fighter.foe{border-color:#7a4a4a}
+.fighter .nm{font-size:14px;color:var(--gold2);letter-spacing:1px}
+.fighter .st{font-size:12px;color:var(--muted)}
+.hpbar{height:7px;border-radius:4px;background:rgba(0,0,0,.55);overflow:hidden;margin-top:5px;border:1px solid var(--line)}
+.hpbar i{display:block;height:100%;background:linear-gradient(90deg,#a3262a,#e0b06a);transition:width .35s}
+.hpbar.me i{background:linear-gradient(90deg,#3f6b3f,#8fd08f)}
+
+/* ================= 底部導航 ================= */
+#nav{
+  flex:0 0 auto;display:grid;grid-template-columns:repeat(5,1fr);
+  background:linear-gradient(180deg,#1a130c,#0e0a06);
+  border-top:1px solid var(--line);padding:6px 4px calc(6px + env(safe-area-inset-bottom));
+  box-shadow:0 -3px 14px rgba(0,0,0,.7);
+}
+#nav button{
+  font-family:inherit;background:none;border:none;color:var(--muted);
+  font-size:10.5px;letter-spacing:.5px;display:flex;flex-direction:column;align-items:center;
+  gap:3px;padding:5px 2px;cursor:pointer;border-radius:8px;transition:.15s;
+}
+#nav button .ico{font-size:18px;line-height:1}
+#nav button:hover,#nav button:active{color:var(--gold2);background:rgba(201,162,39,.09)}
+
+/* ================= 彈窗 ================= */
+#modal-root{position:fixed;inset:0;z-index:100;pointer-events:none}
+.mask{
+  position:absolute;inset:0;background:rgba(6,4,2,.82);backdrop-filter:blur(3px);
+  display:flex;align-items:center;justify-content:center;padding:14px;pointer-events:auto;
+  animation:fadeIn .25s ease;
+}
+.dialog{
+  width:100%;max-width:640px;max-height:86dvh;display:flex;flex-direction:column;
+  background:linear-gradient(160deg,#2c2015,#191009);
+  border:1px solid var(--gold);border-radius:14px;overflow:hidden;
+  box-shadow:0 20px 60px rgba(0,0,0,.9), 0 0 0 1px rgba(201,162,39,.16) inset;
+  animation:pop .26s cubic-bezier(.2,1.3,.5,1);
+}
+@keyframes pop{from{opacity:0;transform:scale(.94) translateY(14px)}to{opacity:1;transform:none}}
+.dialog h3{
+  margin:0;padding:13px 16px;font-size:16px;letter-spacing:3px;color:var(--gold2);
+  border-bottom:1px solid var(--line);background:rgba(0,0,0,.32);
+  display:flex;justify-content:space-between;align-items:center;
+}
+.dialog .body{padding:16px;overflow-y:auto;font-size:14px;line-height:1.8}
+.dialog .foot{padding:12px 16px;border-top:1px solid var(--line);display:flex;gap:10px;background:rgba(0,0,0,.24)}
+.dialog .foot .btn{flex:1}
+.dialog .body h4{color:var(--gold);margin:18px 0 8px;font-size:14.5px;letter-spacing:1.5px;border-left:3px solid var(--gold);padding-left:9px}
+.dialog .body h4:first-child{margin-top:0}
+.dialog .body p{margin:0 0 10px;color:var(--parch2)}
+.dialog .body ul{margin:0 0 12px;padding-left:20px;color:var(--parch2)}
+.dialog .body li{margin-bottom:6px}
+.dialog .body .k{color:var(--gold2);font-weight:700}
+.dialog .body .hl{color:#8fd08f}
+.dialog .body .wn{color:#e8a0a2}
+
+/* 地圖 SVG */
+.mapwrap{overflow:auto;border:1px solid var(--line);border-radius:10px;background:#0c0805}
+.mapwrap svg{display:block;cursor:pointer}
+.mapnode{transition:.2s}
+.mapnode:hover circle{stroke:var(--gold2);stroke-width:2.5}
+.mapnode text{font-family:inherit;pointer-events:none}
+
+/* Toast */
+#toast-wrap{
+  position:fixed;left:50%;bottom:88px;transform:translateX(-50%);z-index:200;
+  display:flex;flex-direction:column;gap:8px;align-items:center;pointer-events:none;width:90%;max-width:420px;
+}
+.toast{
+  background:rgba(28,20,12,.97);border:1px solid var(--gold);color:var(--parch);
+  font-size:13px;padding:9px 16px;border-radius:9px;box-shadow:0 6px 24px rgba(0,0,0,.8);
+  animation:toastIn .3s ease;max-width:100%;text-align:center;
+}
+@keyframes toastIn{from{opacity:0;transform:translateY(14px)}to{opacity:1;transform:none}}
+.toast.bad{border-color:var(--blood2);color:#f0b0b2}
+.toast.good{border-color:#6fa86f;color:#a8d8a8}
+
+/* 創角表單 */
+.field{margin-bottom:14px}
+.field label{display:block;font-size:12.5px;color:var(--muted);letter-spacing:1px;margin-bottom:5px}
+.field input,.field select{
+  width:100%;font-family:inherit;font-size:14px;padding:9px 11px;border-radius:8px;
+  background:#1a1209;border:1px solid var(--line);color:var(--parch);
+}
+.field input:focus,.field select:focus{outline:none;border-color:var(--gold)}
+.skillcat{margin-bottom:12px;border:1px solid var(--line);border-radius:10px;overflow:hidden}
+.skillcat .hd{
+  padding:7px 12px;background:rgba(0,0,0,.34);font-size:12.5px;color:var(--gold2);
+  display:flex;justify-content:space-between;letter-spacing:1px;
+}
+.skillcat .hd .pts{color:var(--muted)}
+.skillcat .bd{padding:8px 10px;display:flex;flex-wrap:wrap;gap:7px}
+.sk-chip{
+  display:flex;align-items:center;gap:6px;background:rgba(0,0,0,.28);
+  border:1px solid var(--line);border-radius:8px;padding:4px 6px 4px 9px;font-size:12.5px;
+}
+.sk-chip .nm{color:var(--parch2);min-width:52px}
+.sk-chip button{
+  width:23px;height:23px;border-radius:5px;border:1px solid var(--line);
+  background:rgba(201,162,39,.1);color:var(--gold2);font-size:14px;line-height:1;
+  cursor:pointer;font-family:inherit;padding:0;
+}
+.sk-chip button:disabled{opacity:.25;cursor:not-allowed}
+.sk-chip .v{min-width:16px;text-align:center;color:var(--gold2);font-weight:700}
+
+/* 進度/紀錄面板 */
+.tabbar{display:flex;gap:8px;margin-bottom:12px}
+.tabbar button{
+  flex:1;font-family:inherit;font-size:12.5px;padding:7px;border-radius:8px;cursor:pointer;
+  background:rgba(0,0,0,.3);border:1px solid var(--line);color:var(--muted);
+}
+.tabbar button.on{background:rgba(201,162,39,.18);border-color:var(--gold);color:var(--gold2)}
+
+/* 商店 */
+.shopitem{
+  display:flex;justify-content:space-between;align-items:center;gap:10px;
+  padding:9px 11px;border:1px solid var(--line);border-radius:9px;margin-bottom:8px;
+  background:rgba(0,0,0,.24);
+}
+.shopitem .nm{font-size:13.5px;color:var(--parch)}
+.shopitem .pr{font-size:12px;color:var(--gold2)}
+.shopitem button{padding:6px 13px;font-size:12.5px;flex:0 0 auto}
+
+/* 打字機 */
+.tw{white-space:pre-wrap}
+.cursor::after{content:"▌";animation:blink .9s step-end infinite;color:var(--gold)}
+@keyframes blink{50%{opacity:0}}
+
+/* 手機 */
+@media(max-width:420px){
+  body{font-size:14px}
+  .evt-text{font-size:14px}
+  .hud-item{font-size:11.5px;padding:2px 6px}
+  #nav button{font-size:10px}
+}
+/* 橫向捲動容器（牌列備用） */
+.rail{
+  display:flex;flex-wrap:nowrap;overflow-x:auto;overflow-y:hidden;
+  gap:10px;padding-bottom:8px;align-items:center;scrollbar-width:thin;
+}
+.rail::-webkit-scrollbar{height:6px}
+.rail::-webkit-scrollbar-thumb{background:var(--line);border-radius:3px}
+</style>
+</head>
+<body>
+<div id="app">
+  <header id="hud">
+    <div class="hud-row">
+      <div class="hud-item"><span>💰</span><b id="hud-coins">0</b><span>銅錢</span></div>
+      <div class="hud-item"><span>❤️</span><b id="hud-hp">0/3</b></div>
+      <div class="hud-item"><span>⭐</span><b id="hud-lvl">1</b><span>級</span></div>
+      <div class="hud-item"><span>🍚</span><b id="hud-food">0</b></div>
+      <div class="hud-item"><span>📅</span><b id="hud-day">1</b><span>日</span></div>
+    </div>
+    <div class="hud-loc">
+      <span id="hud-locname">落雁城</span>
+      <small id="hud-career">—</small>
+    </div>
+  </header>
+
+  <main id="stage"></main>
+
+  <nav id="nav">
+    <button data-nav="help"><span class="ico">📖</span>說明</button>
+    <button data-nav="map"><span class="ico">🗺️</span>移動</button>
+    <button data-nav="char"><span class="ico">🧍</span>角色</button>
+    <button data-nav="save"><span class="ico">💾</span>存檔</button>
+    <button data-nav="log"><span class="ico">📜</span>紀錄</button>
+  </nav>
+</div>
+<div id="modal-root"></div>
+<div id="toast-wrap"></div>
+
+<script>
+"use strict";
+/* ============================================================
+   0. 工具函式
+   ============================================================ */
+const $ = s => document.querySelector(s);
+const rnd = n => Math.floor(Math.random()*n)+1;
+const d10 = () => rnd(10);
+const d6  = () => rnd(6);
+const clamp=(v,a,b)=>Math.max(a,Math.min(b,v));
+const esc = s => String(s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+
+function mkEl(tag,cls,html){const e=document.createElement(tag);if(cls)e.className=cls;if(html!=null)e.innerHTML=html;return e;}
+
+/* ============================================================
+   1. 音效（Web Audio 合成，可關閉）
+   ============================================================ */
+let AC=null, soundOn=true;
+function tone(freq,dur,type,vol){
+  if(!soundOn) return;
+  try{
+    if(!AC) AC=new (window.AudioContext||window.webkitAudioContext)();
+    if(AC.state==='suspended') AC.resume();
+    const t=AC.currentTime, o=AC.createOscillator(), g=AC.createGain();
+    o.type=type||'sine'; o.frequency.setValueAtTime(freq,t);
+    g.gain.setValueAtTime(vol||0.055,t);
+    g.gain.exponentialRampToValueAtTime(0.0008,t+dur);
+    o.connect(g); g.connect(AC.destination);
+    o.start(t); o.stop(t+dur+0.02);
+  }catch(e){}
+}
+const SFX={
+  click(){tone(660,0.06,'triangle',0.045);},
+  open(){tone(392,0.1,'sine',0.05);setTimeout(()=>tone(523,0.12,'sine',0.045),70);},
+  good(){tone(523,0.09,'sine',0.055);setTimeout(()=>tone(659,0.09,'sine',0.05),85);setTimeout(()=>tone(784,0.16,'sine',0.05),175);},
+  bad(){tone(196,0.14,'sawtooth',0.05);setTimeout(()=>tone(147,0.26,'sawtooth',0.05),130);},
+  dice(){tone(880,0.035,'square',0.028);},
+  hit(){tone(150,0.09,'square',0.06);setTimeout(()=>tone(90,0.14,'sawtooth',0.05),60);}
+};
+
+/* ============================================================
+   2. 技能資料
+   ============================================================ */
+const SKILLS = {
+  dodge:{n:'閃避',cat:'def',base:5,max:10,stat:true},
+  body:{n:'體魄',cat:'def',base:5,max:10,stat:true},
+  mind:{n:'心智',cat:'def',base:5,max:10,stat:true},
+  external:{n:'外功',cat:'martial',base:0,max:3},
+  internal:{n:'內功',cat:'martial',base:0,max:3},
+  light:{n:'輕功',cat:'martial',base:0,max:3},
+  medicine:{n:'醫術與煉丹',cat:'spec',base:0,max:3},
+  meditate:{n:'打坐',cat:'spec',base:0,max:3},
+  survive:{n:'生存',cat:'spec',base:0,max:3},
+  art:{n:'才藝',cat:'spec',base:0,max:3},
+  trade:{n:'經商',cat:'spec',base:0,max:3},
+  disguise:{n:'易容',cat:'side',base:0,max:3},
+  drink:{n:'飲酒',cat:'side',base:0,max:3},
+  gamble:{n:'賭博',cat:'side',base:0,max:3},
+  spell:{n:'法術',cat:'side',base:0,max:3},
+  steal:{n:'盜竊',cat:'side',base:0,max:3},
+  lead:{n:'統御',cat:'mind',base:0,max:3},
+  notice:{n:'察覺',cat:'mind',base:0,max:3},
+  empathy:{n:'共情',cat:'mind',base:0,max:3},
+  persuade:{n:'說服',cat:'mind',base:0,max:3},
+  reason:{n:'推理',cat:'mind',base:0,max:3},
+  fight:{n:'體術',cat:'phys',base:0,max:3},
+  stamina:{n:'耐力',cat:'phys',base:0,max:3},
+  strength:{n:'力量',cat:'phys',base:0,max:3},
+  ride:{n:'騎術',cat:'phys',base:0,max:3},
+  speed:{n:'速度',cat:'phys',base:0,max:3},
+  gov:{n:'官府',cat:'know',base:0,max:3},
+  jianghu:{n:'江湖',cat:'know',base:0,max:3},
+  geo:{n:'人情地理',cat:'know',base:0,max:3},
+  religion:{n:'宗教',cat:'know',base:0,max:3},
+  literacy:{n:'文墨',cat:'know',base:0,max:3}
+};
+const CATS = [
+  {id:'def',    n:'防禦',  pool:5, hint:'每點 +1（基礎 5，上限 10）'},
+  {id:'martial',n:'武功',  pool:4, hint:'0–3 級'},
+  {id:'spec',   n:'專科',  pool:6, hint:'0–3 級'},
+  {id:'side',   n:'偏門',  pool:6, hint:'0–3 級'},
+  {id:'mind',   n:'心智',  pool:6, hint:'0–3 級'},
+  {id:'phys',   n:'體格',  pool:6, hint:'0–3 級'},
+  {id:'know',   n:'見聞',  pool:6, hint:'0–3 級'}
+];
+const SKILL_BY_NAME = {};
+Object.keys(SKILLS).forEach(k=>SKILL_BY_NAME[SKILLS[k].n]=k);
+
+/* 招牌絕技 / 拆招（附錄於原文被截斷，此處以同體系招式補齊，效果明確標示） */
+const SIGNATURES = [
+  {id:'sg1', n:'小李飛刀',   d:'外功攻擊時骰池 +1d10。',  atk:1},
+  {id:'sg2', n:'天外飛仙',   d:'所有攻擊命中後，傷害骰池 +1d10。', dmg:1},
+  {id:'sg3', n:'靈犀一指',   d:'每次戰鬥可用拆招抵消一次攻擊，拆招骰 +1d10。', parry:1},
+  {id:'sg4', n:'嫁衣神功',   d:'內功技能等級 +1（上限 3）。', boost:'internal'},
+  {id:'sg5', n:'明玉功',     d:'每次休息恢復傷勢 +1。', heal:1},
+  {id:'sg6', n:'七種武器',   d:'每場戰鬥的第一次攻擊骰池 +2d10。', first:2},
+  {id:'sg7', n:'移花接玉',   d:'拆招成功時，對攻擊者造成 1 點傷害。', reflect:1},
+  {id:'sg8', n:'無相神功',   d:'閃避 +1。', dodge:1}
+];
+const PARRIES = [
+  {id:'p1', n:'以逸待勞', sk:'light'},
+  {id:'p2', n:'空手入白刃', sk:'external'},
+  {id:'p3', n:'鐵板橋',   sk:'fight'},
+  {id:'p4', n:'沾衣十八跌', sk:'fight'},
+  {id:'p5', n:'鬥轉星移', sk:'internal'},
+  {id:'p6', n:'萬流歸宗', sk:'internal'},
+  {id:'p7', n:'燕雙飛',   sk:'light'},
+  {id:'p8', n:'抽身換影', sk:'speed'}
+];
+
+/* 職業表 */
+const CAREERS = [
+  {n:'工匠',       pre:'才藝或經商 1d10',       pay:400,  need:{art:1}, alt:{trade:1}},
+  {n:'刺客',       pre:'冷酷收命人或執念怪癖',   pay:600},
+  {n:'強盜',       pre:'暴躁或貪婪怪癖',         pay:100},
+  {n:'乞丐',       pre:'失面或赤貧怪癖',         pay:50},
+  {n:'出家人：僧／尼', pre:'宗教 1d10 且赤貧怪癖', pay:0, need:{religion:1}},
+  {n:'捕快',       pre:'官府 1d10 與生存 1d10',  pay:700, need:{gov:1,survive:1}},
+  {n:'出家人：道士／道姑', pre:'宗教 1d10 或醫術 1d10', pay:50},
+  {n:'專心習武之人', pre:'武功 3d10',            pay:75},
+  {n:'偵探',       pre:'生存、推理、察覺、江湖中兩項 2d10', pay:900},
+  {n:'大夫',       pre:'醫術與煉丹 3d10',        pay:1000},
+  {n:'藝人',       pre:'才藝 3d10、體術 3d10 或美貌怪癖', pay:200},
+  {n:'農夫',       pre:'生存 3d10',              pay:300},
+  {n:'漁夫',       pre:'生存 3d10 或船隻資源',   pay:300},
+  {n:'朝廷官員',   pre:'官銜資源且文墨 3d10',    pay:300},
+  {n:'商人',       pre:'興旺生意或人情地理 3d10', pay:1400},
+  {n:'花花公子／少東家', pre:'享樂主義怪癖且田產或忠僕', pay:20000},
+  {n:'書生',       pre:'文墨 3d10',              pay:300},
+  {n:'僕役',       pre:'赤貧與聽命怪癖',         pay:10},
+  {n:'店主',       pre:'非法生意或興旺生意',     pay:1100},
+  {n:'軍士',       pre:'聽命怪癖',               pay:75},
+  {n:'忠黨',       pre:'聽命或誓約深度怪癖',     pay:250},
+  {n:'盜賊',       pre:'盜竊 3d10',              pay:300}
+];
+
+/* 特殊資源表 D100 */
+const RESOURCES = [
+  {min:1,max:50, n:'無特殊資源', d:'一無所有，赤手空拳。', f:()=>{}},
+  {min:51,max:54,n:'鄉紳田產', d:'每月可支取 10,000 銅錢（須每月停留一日）。', f:p=>{p.perk={type:'land',amt:10000,label:'鄉紳田產'};}},
+  {min:55,max:58,n:'興旺生意', d:'每月 20,000 銅錢（須每月停留一日）。', f:p=>{p.perk={type:'shop',amt:20000,label:'興旺生意'};}},
+  {min:59,max:62,n:'宅邸', d:'免費住宿，可存放物品。', f:p=>{p.perk={type:'home',amt:0,label:'宅邸'};}},
+  {min:63,max:66,n:'衣飾', d:'易容／偽裝檢定 +1d10。', f:p=>{p.perk={type:'cloth',amt:0,label:'衣飾'};}},
+  {min:67,max:69,n:'船隻', d:'獲得一艘船，含船夫一名。', f:p=>{p.perk={type:'boat',amt:0,label:'船隻'};}},
+  {min:70,max:73,n:'非法生意', d:'每月 50,000 銅錢；每月結算投 D6，擲 1 則敗露。', f:p=>{p.perk={type:'illicit',amt:50000,label:'非法生意'};}},
+  {min:74,max:77,n:'癡心的舊情人', d:'獲得 1–3 名隨從。', f:p=>{p.perk={type:'lover',amt:0,label:'癡心的舊情人'};}},
+  {min:78,max:80,n:'忠僕', d:'獲得至多 5 名隨從。', f:p=>{p.perk={type:'servant',amt:5,label:'忠僕'};}},
+  {min:81,max:84,n:'忠心保鑣', d:'獲得 2 名保鑣。', f:p=>{p.perk={type:'guard',amt:2,label:'忠心保鑣'};}},
+  {min:85,max:87,n:'忠誠的朋友', d:'一位比你高 1 級的豪傑。', f:p=>{p.perk={type:'friend',amt:0,label:'忠誠的朋友'};}},
+  {min:88,max:90,n:'官銜', d:'九品，朝廷聲望 +1，月俸 300 銅錢。', f:p=>{p.perk={type:'office',amt:300,label:'官銜'};}},
+  {min:91,max:93,n:'庇護人', d:'瀕死或被擒時自動救走。', f:p=>{p.perk={type:'patron',amt:0,label:'庇護人'};}},
+  {min:94,max:96,n:'人脈', d:'眼線網絡，等級 1d10。', f:p=>{p.perk={type:'network',amt:d10(),label:'人脈'};}},
+  {min:97,max:100,n:'稀有武器', d:'獲得一件稀有武器（傷害骰池 +1）。', f:p=>{p.perk={type:'rare',amt:0,label:'稀有武器'};p.weapon='rare';}}
+];
+
+/* ============================================================
+   3. 地點與道路
+   ============================================================ */
+const LOCS = {
+  L01:{n:'落雁城',k:'城',x:0,y:0,d:'江湖正中心的平原大城，九門三市。鏢局、衙門與說書場擠在一條長街上，是全圖旅程的起點與樞紐。'},
+  L02:{n:'興雲莊',k:'莊',x:16,y:-16,d:'保定舊族龍家的五進舊莊，青瓦灰牆，梅林成片，地窖藏酒與私賬。'},
+  L03:{n:'少室山',k:'山',x:-68,y:-68,d:'少林祖庭所在的深山，八百石階自山門直上戒律院，碑林、達摩洞與藏經閣散布山間。'},
+  L04:{n:'黑石鎮',k:'鎮',x:-100,y:0,d:'礦山黑市鎮，鐵匠鋪日夜爐火，賭坊、暗娼館與縣衙擠在同一條街上。'},
+  L05:{n:'十里渡',k:'渡',x:57,y:57,d:'黃河渡口鎮，船幫水寨與車馬店分列兩岸，冬日河面結薄冰。'},
+  L06:{n:'鐵門關',k:'關',x:-190,y:-150,d:'夯土關城鎖住出關要道，烽燧軍堡與商隊貨棧排成一線。'},
+  L07:{n:'大漠',k:'漠',x:-330,y:20,d:'方圓數百公里的沙海，綠洲、蜃樓與白骨商道交錯。'},
+  L08:{n:'龜茲古城',k:'城',x:-410,y:30,d:'沙埋一半的王城，佛窟、斷塔與舊王宮露出黃沙。'},
+  L09:{n:'平沙驛',k:'驛',x:-280,y:-15,d:'沙漠邊緣的唯一深井驛站，一口十米深井與一排土房。'},
+  L10:{n:'大旗山',k:'山',x:-205,y:-205,d:'絕壁如旗的大山，山道十八盤，鐵血堂與旗台高踞山頂。'},
+  L11:{n:'常春島',k:'島',x:215,y:-215,d:'海上孤島，四季常春，花田一直開到海邊。'},
+  L12:{n:'快活城',k:'城',x:124,y:124,d:'銷金窟大城，賭坊酒池與地下錢莊徹夜不歇。'},
+  L13:{n:'幽靈宮',k:'谷',x:184,y:184,d:'山谷中的地下宮殿群，機關甬道四通八達，白紗鬼影常年飄忽。'},
+  L14:{n:'樓蘭古城',k:'城',x:-300,y:290,d:'沙下王宮大城，壁畫墓道與乾涸運河埋著古國。'},
+  L15:{n:'富貴山莊',k:'莊',x:-131,y:-131,d:'荒山破莊，歪門、油亮床板與後園五口樟木箱。'},
+  L16:{n:'杏花村',k:'村',x:-57,y:-57,d:'酒村，釀坊祠堂、麥田與三棵老杏樹，酒香一路飄到官道。'},
+  L17:{n:'浣花溪',k:'村',x:106,y:-106,d:'溪畔劍派之地，竹樓劍冢、白鷺與蘆花。'},
+  L18:{n:'東海礁',k:'島',x:320,y:40,d:'暗礁海域的海角，五色帆船泊在礁外，入夜滿灘漁火。'},
+  L19:{n:'惡人谷',k:'谷',x:-244,y:-244,d:'四面絕壁的深谷，正午才有一線陽光，石屋藥圃與暗河。'},
+  L20:{n:'移花宮',k:'谷',x:219,y:-219,d:'雲海宮闕，白梅一直開到雲海邊，宮中不見一件鐵器。'},
+  L21:{n:'白雲城',k:'城',x:285,y:0,d:'海角石城，白塔劍池與貝殼灰城牆，是東海之濱的要塞大城。'},
+  L22:{n:'連家莊',k:'莊',x:0,y:150,d:'江南莊院，馬場水榭、婚堂與地牢。'},
+  L23:{n:'玩偶山莊',k:'莊',x:0,y:205,d:'無窗廳堂與二十八間房，桌上擺著一座與莊院一模一樣的琉璃玩偶屋。'},
+  L24:{n:'邊城',k:'城',x:-201,y:201,d:'關東長街盡頭一座城，風燈酒館、鏢局與烽台。'},
+  L25:{n:'萬馬堂',k:'莊',x:-205,y:220,d:'草原馬場，白木長廳可坐三百人，旗杆高得望不見頂。'},
+  L26:{n:'梅花庵',k:'庵',x:0,y:295,d:'荒山古庵，枯梅殘鐘，佛堂供桌下有洗不掉的舊血。'},
+  L27:{n:'京城',k:'城',x:190,y:-20,d:'皇城天街，紫禁城、六扇門與太監窩同在城中。'},
+  L28:{n:'萬梅山莊',k:'莊',x:125,y:-90,d:'梅林劍廬，冰窖石坪與一座無門小樓。'},
+  L29:{n:'飛泉谷',k:'谷',x:0,y:75,d:'楓林飛瀑，長亭石坪與一道直掛谷底的泉。'},
+  L30:{n:'草原',k:'原',x:-201,y:245,d:'長風枯草之地，荒祠孤墳、牧帳馬群。'},
+  L31:{n:'洛陽城',k:'城',x:100,y:0,d:'中原大城，花市酒樓、丐幫校場與暗門子三足鼎立。'},
+  L32:{n:'開封城',k:'城',x:-110,y:10,d:'府城，衙門鏢局、相國寺與州橋夜市。'}
+};
+const ROADS = {
+  L01:{L02:20,L16:80,L05:80,L29:75,L31:100,L04:100,L32:110},
+  L02:{L01:20,L16:75,L17:75},
+  L03:{L16:10,L32:80},
+  L04:{L01:100,L32:10,L06:210},
+  L05:{L01:80,L12:95,L31:130,L32:80},
+  L06:{L04:210,L10:25,L09:220},
+  L07:{L09:50,L08:80,L14:315},
+  L08:{L07:80,L14:330},
+  L09:{L06:220,L07:50,L32:185,L30:220},
+  L10:{L15:130,L19:60,L06:25},
+  L11:{L18:120,L20:10},
+  L12:{L05:95,L13:85},
+  L13:{L23:185,L12:85},
+  L14:{L07:315,L08:330},
+  L15:{L16:80,L10:130},
+  L16:{L01:80,L02:75,L03:10,L15:80},
+  L17:{L20:120,L02:75},
+  L18:{L21:35,L11:120},
+  L19:{L10:60},
+  L20:{L11:10,L17:120,L27:220},
+  L21:{L27:95,L18:35},
+  L22:{L29:75,L23:55,L31:180},
+  L23:{L22:55,L26:90,L13:185},
+  L24:{L25:20,L30:30,L26:220},
+  L25:{L24:20,L30:10},
+  L26:{L24:220,L23:90},
+  L27:{L31:90,L21:95,L28:65,L20:220},
+  L28:{L31:25,L27:65},
+  L29:{L01:75,L22:75},
+  L30:{L25:10,L24:30,L09:220},
+  L31:{L01:100,L22:180,L27:90,L28:25,L32:200,L05:130},
+  L32:{L01:110,L04:10,L03:80,L09:185,L31:200,L05:80}
+};
+
+/* ============================================================
+   4. 事件表（緊湊格式：[類型, 數量, 文本, 技能名, TN, 勝利檔, 失敗檔]）
+   類型：g=好運 c=機遇 r=風險 b=厄運 m=商人 M=主線
+   ============================================================ */
+const EV = {
+/* ---------- L01 落雁城 ---------- */
+L01:[
+['g',3,'說書場上孫小紅正講到要緊處，散場後她把一包蜜餞塞給你，約你明日再來。','',0,1,0],
+['g',3,'長街酒肆裡李尋歡刻完一尊木像，把剩下的小木劍遞給你，說留著壓驚。','',0,1,0],
+['g',3,'花滿樓在九門下的花攤買蘭，多出一盆，笑著讓你抱回長街的住處。','',0,1,0],
+['g',3,'陸小鳳在衙門偏門躲六扇門的人，拉你並肩走過長街，事後請你吃了一碗熱麵。','',0,1,0],
+['g',3,'小魚兒在第三市賣假藥被拆穿，塞給你一包真傷藥，自己抱著攤子跑了。','',0,1,0],
+['g',3,'朱七七在鏢局門口認錯了人，把一籃新摘的青梅塞給你，轉身跑進長街人群。','',0,1,0],
+['g',3,'葉開在說書場替你接了一句，說書人高興，把一段不傳的江湖舊聞講給你聽。','',0,2,0],
+['g',3,'風四娘在第三市街口贏了一局，把一壺酒和半隻燒雞塞給你，說別問來路。','',0,1,0],
+['g',3,'郭大路替鏢局扛完貨，掌櫃留他吃飯，他拉你坐上長街的條凳，添了一雙筷子。','',0,1,0],
+['g',3,'胡鐵花在長街酒鋪喝到打烊，把多開的一間客房讓給你，自己抱著酒罈睡在簷下。','',0,1,0],
+['c',3,'百曉生在說書場外補錄兵器譜，缺人試他新排的招式，接下了可抄一頁走。','外功',6,1,1],
+['c',3,'上官金虹的人在城門邊設賬桌查路引，缺個會算的，混進去能摸清他們的暗規。','經商',7,2,1],
+['c',3,'六扇門在衙門後院招臨時的眼線，讓你從人群裡認出一個佩劍的逃犯。','察覺',7,1,1],
+['c',3,'江別鶴在長街支起粥棚，缺人維持秩序，幫到散場，他願替你寫一封薦書。','統御',6,1,1],
+['c',3,'熊貓兒替鏢局押一趟短鏢，缺個會騎馬的人跟車，走完九門，鏢頭另有謝禮。','騎術',7,2,1],
+['c',3,'傅紅雪在城門石階上等人，讓你把一封信送到第三市，只說送到就走，不許回頭。','速度',7,2,1],
+['c',3,'連城璧在衙門前的空場設下三招之約，接住的人可得彩頭，圍觀者已擠滿長街。','體術',7,2,1],
+['c',3,'鐵中棠在鏢局後巷查一樁失鏢，缺個生面孔盯住巷口，盯到人出來就算成。','察覺',8,2,1],
+['c',3,'燕七在長街擺攤賣無底靴，缺個吆喝的，賣完一雙便分你一份彩頭。','經商',6,1,1],
+['c',3,'一點紅在長街後巷被三名刀客圍住，他讓你守住後門，說事後請你喝酒。','FIGHT:刀客:2:3:4',0,2,1],
+['r',3,'上官金虹封了長街查人，兩名幫眾把路引拍在你胸前，答不上來便押去分舵。','說服',8,0,1],
+['r',3,'六扇門追一個飛賊追到長街，鐵鏈掃過你的腳踝，差役把你當成接應的人。','輕功',7,0,1],
+['r',3,'傅紅雪在城門口拔刀，刀風貼著你的耳邊削過，他把你錯認成名單上的仇家。','輕功',8,0,2],
+['r',3,'小魚兒在九門下點著一串鞭炮，受驚的馱馬衝進第三市，貨攤朝你倒下來。','速度',7,0,1],
+['r',3,'小公子在城門口放出一群惡犬，路人四散，兩條黑犬直撲你的咽喉。','生存',7,0,2],
+['b',2,'林仙兒在長街客棧遞來一碗醒酒湯，你喝完醒來，行李已被翻散在後巷的水溝邊。','',0,0,2],
+['b',2,'南王世子的兵丁封了九門搜刺客，從你包袱裡翻出一把短刀，把你押進衙門。','',0,0,2],
+['b',2,'江別鶴的粥棚前有人倒地，眾人指認你下毒，差役把你鎖在長街的拴馬樁旁。','',0,0,1],
+['b',2,'萬馬堂的鏢隊穿過長街，一匹馬受驚掀翻你的攤子，馬空群只留下一句賠罪。','',0,0,1],
+['b',2,'連城璧的人在衙門遞了狀紙，說你窩藏蕭十一郎，差役連夜查抄你的住處。','',0,0,2],
+['m',3,'商人「說書場前的糖人貨郎」：說書散場，挑糖人擔子的貨郎在燈影下攔住你，掀開擔底油布，說這幾樣壓箱貨賣完就回鄉。|醒酒湯:20:2|乾糧:6:5|火折:4:3','',0,{shop:1},0],
+['m',3,'商人「鏢局旁的刀劍販」：鏢局牆根下蹲著一個用布裹著刀劍的漢子，見你佩刀，壓低嗓子問要不要換把趁手的。|刀:80:2|劍:200:1|槍:50:2','',0,{shop:2},0],
+['m',3,'商人「長街當鋪朝奉」：當鋪高櫃檯後的朝奉抬眼打量你，慢悠悠推過一冊舊賬，說活當死當都收，公道價錢。|銅鏡:40:2|紙墨:40:1','',0,{shop:3},0],
+['M',1,'主線·M04·進度3 空棺假面：落雁城外的官道上，一口刻著「南宮醜之柩」的棺材正被抬往富貴山莊，棺內空無一人。\n【前置：完成進度2】','醫術與煉丹',6,1,1],
+['M',1,'主線·M04·進度8C 鷹中王的舊賬：落雁城的城門下，紅娘子帶著十二名刀手接走王動。\n【前置：完成進度7，且選擇交出王動】','察覺',8,1,1],
+['M',2,'主線·M08·進度4B 追查假刀：落雁城的當鋪與皮貨行，玩家拿著鑲珠小牛皮靴一家家問。掌櫃認出珠花是濟南府的手藝，靴底卻沾著玩偶山莊特有的青灰土。\n【前置：完成進度3】','經商',7,1,2],
+['M',2,'主線·M10·進度5 北斗七星陣：落雁城的白雲觀，金碧輝煌，晨霧裡像浮在雲上。顧青楓命七名黃冠道人布北斗七星陣。\n【前置：完成進度4A或4B】','內功',7,1,1]
+],
+/* ---------- L02 興雲莊 ---------- */
+L02:[
+['g',3,'林詩音在梅林裡剪枝，見你鞋襪濕透，讓丫鬟取來一雙新布鞋給你換上。','',0,1,0],
+['g',3,'龍嘯雲在五進廳堂宴客，散席後讓莊客把剩下的一罈陳釀與半隻火腿送到你房裡。','',0,1,0],
+['g',3,'孫小紅進莊說書，講到興雲莊舊事時朝你眨眨眼，散場塞給你一包桂花糖。','',0,1,0],
+['g',3,'風四娘在梅林邊生火烤野兔，見你路過，撕下一條後腿遞給你，說梅林夜裡冷。','',0,1,0],
+['g',3,'白飛飛在迴廊下餵雀，見你被雨困住，把手裡多餘的油紙傘留給你。','',0,1,0],
+['g',3,'憐星在莊後水道邊放生一尾錦鯉，臨走把腕上一串木珠解下送你，說可安神。','',0,1,0],
+['g',3,'王動在地窖口打盹，被莊客叫醒後隨手把一罈藏了多年的好酒推給你，讓你自便。','',0,1,0],
+['g',3,'胡不愁在梅林裡修枝，見你幫他扶穩梯子，把腰間那把小修枝刀解下送你。','',0,1,0],
+['g',3,'葉開在莊門外躲雨，見你包袱滲水，把一塊油布裹在包袱外，自己笑著走進梅林。','',0,1,0],
+['g',3,'楚留香從莊後水道潛進來，抖落一身水珠，把一包龜茲香料放在你桌上，說是借路的謝禮。','',0,2,0],
+['c',3,'李尋歡在梅林裡刻木像，缺人替他扶住木料，刻完他願把刀法裡的一個訣竅講給你。','才藝',7,2,1],
+['c',3,'百曉生在地窖清點舊檔，缺人把一箱箱卷宗搬上五進院，搬完可換一頁抄本。','耐力',6,1,1],
+['c',3,'荊無命在梅林裡試劍，讓你站在廊下替他數落下的梅枝，數錯一枝便重來。','察覺',8,2,1],
+['c',3,'蕭十一郎從水道拖進一隻沉木箱，讓你搭手抬進地窖，箱裡是他替人藏的東西。','力量',7,2,1],
+['c',3,'沈浪在莊後水道查暗樁，缺個會水的人潛下去摸石壁，摸到鐵環便算成。','生存',8,2,1],
+['c',3,'雲錚在梅林裡追一隻帶信的白鴿，鴿子落在高處，他讓你踩著樹幹上去取。','輕功',7,1,1],
+['c',3,'小魚兒在地窖口擺開賭局，賭他空手撥開那把舊鎖，圍觀的人都可以下注。','賭博',7,1,1],
+['c',3,'燕七在五進院裡找一隻走失的蘆花雞，雞鑽進地窖，他請你下去把牠抱上來。','察覺',6,1,1],
+['c',3,'傅紅雪在梅林裡站了一夜，天亮時讓你替他守莊門，說他要去後山見一個人。','耐力',8,2,1],
+['c',3,'花滿樓坐在迴廊裡聽雨，說廊柱後藏著東西，讓你伸手去摸，摸出來歸你。','察覺',7,1,1],
+['r',3,'龍嘯雲在梅林設下銀線，銅鈴一響，兩側莊丁朝你的方向放出短箭。','輕功',8,0,1],
+['r',3,'上官金虹的人把你逼進地窖，石門在身後合攏，頭頂的土簌簌往下落。','力量',8,0,2],
+['r',3,'小公子掘開莊後水道的閘口，濁水湧進來，暗流把你往石縫裡吸。','生存',8,0,2],
+['r',3,'王憐花在迴廊上留下一枚銅扣，你踩上去，腳下的翻板立刻向下張開。','察覺',8,0,1],
+['r',3,'白衣人在後山試劍，劍氣削斷梅枝，斷枝帶著勁風掃向你的面門。','外功',8,0,2],
+['b',2,'林仙兒在梅林小亭請你喝一杯暖酒，你醒來時躺在水道邊，隨身包袱已經不見。','',0,0,2],
+['b',2,'龍嘯雲聽信讒言，讓莊丁把你關進地窖，天亮才放出來，手腳都凍僵了。','',0,0,1],
+['b',2,'連城璧的人在莊門口截住你，說有人見你與蕭十一郎同路，搜走了你的包袱。','',0,0,2],
+['b',2,'江別鶴到興雲莊赴宴，莊客把你當成他的隨從，連人帶行李一起趕到門外。','',0,0,1],
+['b',2,'冷一楓夜闖興雲莊，走時放了一把火，你搶出房門時，包袱已經燒在梅林邊。','',0,0,2],
+['m',3,'商人「莊前走貨郎」：興雲莊門前，貨郎被莊客盤問得滿頭汗，見你解圍，拉著你到牆根看他的私貨。|乾糧:6:5|二鍋頭:10:3|針:2:10','',0,{shop:1},0],
+['m',3,'商人「官道藥販」：官道旁支著半面「懸壺」旗的藥販攔住你，說莊裡人忌諱他，只做生面孔的買賣。|金瘡藥:40:2|活血散:160:1|醒酒湯:20:2','',0,{shop:2},0],
+['m',3,'商人「雜貨挑夫」：挑擔的雜貨郎在莊後角門歇腳，見你過來，把扁擔一橫，說看看貨，不買不要錢。|繩索:4:3|燈:20:2|火折:4:3','',0,{shop:3},0],
+['M',1,'主線·M01·進度3 興雲莊夜宴：冷香小築的桌上嵌著五隻酒杯，排成一朵梅花，杯底全是血。秦重倒在屏風後，胸口一枚梅花鏢。\n【前置：完成進度2】','醫術與煉丹',7,1,1],
+['M',2,'主線·M05·進度1 風雪送屍：玩家冒雪趕路，進興雲莊靈堂避寒——靈堂裡停著一口新棺。沈浪挾著賴秋煌的屍首進來換五百兩賞銀，堂上大亂。\n【前置：無（主線起點）】','察覺',7,1,1],
+['M',2,'主線·M08·進度5 焚莊偽證：興雲莊西園的焦土還冒著煙，雷電雙神作證是蕭十一郎放火殺人，沈璧君一刀刺進他胸膛。\n【前置：完成進度4A或4B】','察覺',8,1,2],
+['M',1,'主線·M09·進度7 天心樓還公道：興雲莊後園的天心樓四面紗窗支起，丁家莊借此地設宴，荷花開到半殘。\n【前置：完成進度6】','說服',8,1,2]
+],
+/* ---------- L03 少室山 ---------- */
+L03:[
+['g',3,'無花在碑林裡掃落葉，見你登階喘得厲害，把一壺山泉與一包素餅遞給你。','',0,1,0],
+['g',3,'花滿樓坐在石階旁聽風，把隨身的一包桂花糕放在你手裡，說山路還長。','',0,1,0],
+['g',3,'百曉生在碑林拓碑，見你替他按住紙角，多拓了一張送你，說留著認字。','',0,2,0],
+['g',3,'燕南天在達摩洞外調息，把一包新配的跌打藥塞給你，說下山再用。','',0,1,0],
+['g',3,'方寶玉在八百石階上練劍，歇腳時替你挑破腳底的水泡，還把自己的綁腿布撕給你。','',0,1,0],
+['g',3,'鐵中棠夜宿下院，見你衣衫單薄，把多領的一件舊僧袍披在你肩上。','',0,1,0],
+['g',3,'風四娘在碑林躲雨，把半壺燒酒遞給你，說少室山的雨比刀還冷。','',0,1,0],
+['g',3,'李尋歡在達摩洞前刻木，把刻壞的一隻小木馬遞給你，說拿去哄孩子。','',0,1,0],
+['g',3,'陸小鳳在石階上與人賭腳力，輸了也不惱，把一包糖炒栗子塞給你。','',0,1,0],
+['g',3,'葉開在碑林替香客寫平安符，順手給你寫了一張，說少室山的菩薩認得他的字。','',0,1,0],
+['c',3,'無花在達摩洞前煮茶，缺人看住炭火，坐夠一炷香，他願講一段少林舊事。','打坐',6,1,1],
+['c',3,'西門吹雪在碑林等人，讓你替他磨一硯墨，磨得好，他許你在旁邊看他寫劍訣。','才藝',8,2,1],
+['c',3,'百曉生在下院考人兵器譜，答對三件舊兵器的來歷，便能換一頁他的手抄。','江湖',7,2,1],
+['c',3,'憐星在石階上被風吹落一隻香囊，香囊滾到階下，她讓你替她撿回來。','輕功',7,1,1],
+['c',3,'雲翼在下院與住持敘話，讓你替他把一箱經卷搬到達摩洞，搬完管一頓素齋。','耐力',6,1,1],
+['c',3,'紫衣侯在碑林與人對論劍理，缺個記譜的，記滿一頁，他便把那張譜送你。','文墨',7,2,1],
+['c',3,'傅紅雪站在八百石階頂端，讓你把一封信送到下院，說日落前送到才算數。','速度',7,1,1],
+['c',3,'蕭十一郎在碑林後躲追兵，把一隻包袱交給你帶上達摩洞，說路上別停。','生存',7,2,1],
+['c',3,'陸小鳳在達摩洞外擺賭局，猜碑上刻的字，押中的人可以從他手裡拿一樣東西。','賭博',6,1,1],
+['c',3,'上官金虹包下少室山下院一間偏殿，讓你趁夜摸進去抄一份香客名錄。','盜竊',8,2,1],
+['r',3,'無花在達摩洞前擺下一排石燈，你碰倒一隻，石階上的碑石忽然鬆動滾落。','輕功',8,0,1],
+['r',3,'移花宮的轎子停在石階中段，邀月掀簾看你一眼，那股寒氣逼得你氣血翻湧。','內功',8,0,2],
+['r',3,'白衣人在碑林裡試劍，一劍削斷半截石碑，碎石夾著劍氣朝你罩下來。','外功',8,0,2],
+['r',3,'上官金虹的刀手封了下山石階，三把刀同時出鞘，逼你退回碑林。','FIGHT:刀手:2:3:5',0,0,1],
+['r',3,'冷一楓在達摩洞外點起濕柴，濃煙灌進洞口，你被困在洞裡的石壁間。','生存',7,0,2],
+['b',2,'葉孤城的轎隊上山，隨從把你擠到石階邊，你滾下十幾級，包袱散了一地。','',0,0,1],
+['b',2,'百曉生把你的名字誤寫進兵器譜，山下的劍客聞訊趕來，堵在下院門口。','',0,0,2],
+['b',2,'江別鶴在下院講經，知客僧把你當成他帶來的俗客，收走行李，關了一夜。','',0,0,1],
+['b',2,'無花在達摩洞閉關，知客僧把你當成闖洞的閒人，捆在柴房裡凍了一夜。','',0,0,1],
+['b',2,'小公子在碑林裡設下絆索，你摔倒時撞翻石碑，寺僧扣下你賠罪。','',0,0,2],
+['m',3,'商人「山腳香燭販」：少室山石階下，香燭販把攤子支在松蔭裡，向香客兜售香燭火紙。|火折:4:3|紙墨:40:1|素齋:6:3','',0,{shop:1},0],
+['m',3,'商人「化緣遊僧」：半山涼亭裡，一個灰袍遊僧攔住你合十，說施主可願接濟一二，貧僧也有一包隨身物可讓。|乾糧:6:3|金瘡藥:40:1','',0,{shop:2},0],
+['m',3,'商人「採藥樵夫」：碑林外的採藥樵夫把藥簍放下，撣了撣手上的泥，說山裡的藥比城裡便宜。|普通解藥:200:1|活血散:160:1','',0,{shop:3},0],
+['M',1,'主線·M01·進度4A 少林對質：少室山戒律院，八百僧衣圍成羅漢陣。百曉生以驗經為名潛入藏經閣，袖中藏著失竊的《易筋》殘卷。\n【前置：完成進度3，且選擇隨押解赴少林】','察覺',8,2,1],
+['M',2,'主線·M06·進度4B 七派求援：少室山下院，七派掌門圍著一張石桌，誰也不肯先出頭。\n【前置：完成進度3，且選擇攜信投七派】','統御',7,2,1],
+['M',2,'主線·M07·進度5 少室奪寶：少室山後山的藏寶洞，蕭咪咪、碧蛇神君、黃牛白羊各懷鬼胎。\n【前置：完成進度4A或4B】','推理',7,2,1]
+],
+/* ---------- L04 黑石鎮 ---------- */
+L04:[
+['g',3,'葉開在鐵匠鋪門口替人看相，看完把一包金瘡藥塞給你，說黑石鎮用得上。','',0,1,0],
+['g',3,'風四娘在賭坊贏了一桌，拉你到礦口烤肉，把最肥的一塊切給你。','',0,1,0],
+['g',3,'小魚兒在礦山黑市擺攤，把一袋乾糧塞給你，說送你了，別聲張。','',0,1,0],
+['g',3,'熊貓兒在賭坊輸到只剩半壺酒，仍把酒推給你，說輸陣不輸朋友。','',0,1,0],
+['g',3,'胡鐵花在暗娼館後巷睡著，被更夫當成醉屍，你替他解了圍，他摘下手上的舊扳指送你。','',0,1,0],
+['g',3,'孫小紅在賭坊裡說書，散場後把一塊醒木塞給你，說明日還來黑石鎮。','',0,1,0],
+['g',3,'郭大路在鐵匠鋪挑了把菜刀，出門轉手塞給你，說他不會做飯。','',0,1,0],
+['g',3,'陸小鳳在賭坊贏了一副骰子，出門拋給你，說他的手氣分你一半。','',0,1,0],
+['g',3,'翠濃在暗娼館門口遞給你一方手帕，說後巷有人盯著你，擦完臉再從礦道走。','',0,1,0],
+['g',3,'蕭十一郎從礦道裡出來，把一塊溫熱的礦石塞給你，說拿去鐵匠鋪換頓酒。','',0,2,0],
+['c',3,'傅紅雪在賭坊後巷等人，讓你守住巷口，說天亮之前別讓任何人進來。','耐力',7,1,1],
+['c',3,'萬馬堂在礦山收鐵料，馬空群缺個驗貨的，驗完一批便有一份謝禮。','經商',7,2,1],
+['c',3,'小公子在賭坊裡擺下牌局，缺個洗牌的人，做完這局她另有賞。','賭博',8,2,1],
+['c',3,'江別鶴在鎮口施藥，缺人把藥箱搬進礦工棚，搬完他送你一包藥材。','耐力',6,1,1],
+['c',3,'王憐花在鐵匠鋪定製一件東西，讓你盯住爐火，說火色一變就叫他。','察覺',7,2,1],
+['c',3,'一點紅在礦道口與人比劍，缺個舉火把的人，跟得上他的身法便算成。','速度',7,2,1],
+['c',3,'荊無命在黑市找一把舊刀，讓你去鐵匠鋪問來歷，問清了便分你一份謝禮。','江湖',7,2,1],
+['c',3,'燕七在賭坊外賣無底靴，缺個吆喝的，賣出一雙便分你一份彩頭。','經商',6,1,1],
+['c',3,'花滿樓在暗娼館外聽琴，說屋裡有人被扣，讓你繞到後窗看清裡面的情形。','察覺',8,2,1],
+['c',3,'石觀音的人在礦道擺賭局，缺個看莊的，做完一晚另有重謝。','賭博',7,2,1],
+['r',3,'傅紅雪在賭坊門口拔刀，刀光貼著門框劈下，他把你當成了擋路的人。','輕功',8,0,2],
+['r',3,'逍遙侯的人在礦道裡設伏，兩名刀手從礦車後閃出，堵住唯一的出口。','FIGHT:刀手:3:2:5',0,0,2],
+['r',3,'惡人谷的逃人在黑市茶棚裡下了藥，你喝下半碗，四肢開始發麻。','耐力',8,0,2],
+['r',3,'快活王的打手在賭坊裡出千被識破，掀了桌子，把你也圍在當中。','FIGHT:打手:2:3:4',0,0,1],
+['r',3,'石觀音的人在暗娼館香爐裡添了迷香，你聞出不對時，門已經從外面扣上。','生存',7,0,1],
+['b',2,'沈三娘在賭坊設了一局，你坐下不到半個時辰，隨身的物件都到了她桌上。','',0,0,1],
+['b',2,'小公子把一包贓物塞進你的包袱，官兵封了黑石鎮，從你身上搜了出來。','',0,0,2],
+['b',2,'小魚兒在礦道口設了個玩笑，你一腳踩空，跌進半人深的礦坑裡。','',0,0,1],
+['b',2,'王憐花易容成你的模樣，在賭坊白吃一桌酒，打手堵在鐵匠鋪門口。','',0,0,2],
+['b',2,'金錢幫封了鐵匠鋪搜人，掌櫃把你的東西一併交了出去，你連門都進不去。','',0,0,1],
+['m',3,'商人「鐵匠鋪後門的黑市刀販」：鐵匠鋪後門半掩，刀販把你讓進門，掀開麻布，一溜兵器泛著冷光。|刀:80:2|匕首:24:3|流星錘:80:1','',0,{shop:1},0],
+['m',3,'商人「賭坊當物夥計」：賭坊側門，夥計捧著個木匣，說輸家的抵押物，老闆急著回本。|金瘡藥:40:2|短弓:100:1|銅鏡:40:1','',0,{shop:3},0],
+['m',3,'商人「礦工雜貨販」：礦口木棚下，雜貨販正給下礦的漢子們分乾糧。|乾糧:6:5|燈:20:2|火折:4:3','',0,{shop:1},0],
+['M',1,'主線·M01·進度4B 黑市追鏢：黑石鎮的鐵匠鋪後堂，牆上掛滿各式梅花鏢。玩家把興雲莊撿到的鏢拍在桌上。\n【前置：完成進度3，且選擇殺出興雲莊】','統御',7,1,1],
+['M',1,'主線·M04·進度4A 交箱換賞：黑石鎮的縣衙偏堂，金毛獅抬床搜贓，床下已經空了。玩家把五口樟木箱交出去，換八百兩賞銀。\n【前置：完成進度3，且選擇交箱】','經商',7,2,2],
+['M',1,'主線·M05·進度2 沁陽棺陣：黑石鎮的街上，七口新棺當街出喪，戶戶閉門。安陽五義只有金林逃出來，死在墓前。\n【前置：完成進度1】','醫術與煉丹',6,1,1],
+['M',1,'主線·M07·進度1 太白居：玩家在黑石鎮太白居打尖。燕南天抱著一個嬰兒闖進來，十二星相的司晨客、黑面君隨後圍住馬車。\n【前置：無（主線起點）】','外功',7,1,1],
+['M',2,'主線·M10·進度7 天梁壇火葬：黑石鎮外的天梁壇，廢置的殿裡擺滿只容一人蹲坐的木箱。\n【前置：完成進度6】','察覺',8,2,2]
+],
+/* ---------- L05 十里渡 ---------- */
+L05:[
+['g',3,'李尋歡在車馬店簷下溫酒，見你凍得發抖，遞來一碗熱酒和一包滷肉。','',0,1,0],
+['g',3,'鐵中棠查完船幫貨棧，把多出的一袋乾糧塞給你，讓你渡河前墊墊肚子。','',0,1,0],
+['g',3,'姬冰雁包下一條渡船，見你無座，讓你搭船過河，還分你半張胡餅。','',0,1,0],
+['g',3,'郭大路在渡口賭攤贏了一罈酒，拉你同飲，順手把贏來的氈毯送你。','',0,1,0],
+['g',3,'沈浪在薄冰上救起落水孩童，船幫酬他一籃河魚，他轉手交給你。','',0,1,0],
+['g',3,'方寶玉在渡口練劍，劍風掃開積雪，露出凍在渡板下的一隻舊皮囊。','',0,1,0],
+['g',3,'小魚兒在車馬店灶邊烤火，把藏好的兩隻烤地瓜分你一隻，又教你暖手。','',0,1,0],
+['g',3,'風四娘押車過河，見你幫她扶住車轅，塞給你一包風乾牛肉。','',0,1,0],
+['g',3,'葉開在渡口替船幫寫賬，寫完後把多出的半刀黃紙和炭條贈給你。','',0,1,0],
+['g',3,'花滿樓在渡口茶棚請你喝熱茶，臨走把一包暖爐炭火留給你。','',0,1,0],
+['c',3,'李尋歡在渡船底發現一罈陳酒，請你下水取出，河水冰得刺骨。','耐力',6,1,1],
+['c',3,'船幫水寨招募臨時縴夫，把擱淺的糧船拖回深水，鐵中棠在岸上督看。','力量',6,1,1],
+['c',3,'一點紅在渡口追一名偷馬賊，邀你抄近路截住，賊人手裡有刀。','FIGHT:刀手:2:1:5',0,2,1],
+['c',3,'車馬店掌櫃懸賞找一隻走失的狸貓，王動邀你一起翻查草料堆。','察覺',5,1,1],
+['c',3,'熊貓兒在冰面鑿洞捕魚，邀你幫忙拉網，冰層薄得咯吱作響。','力量',6,1,1],
+['c',3,'胡不愁的渡船被浮冰卡住，他請你撐篙撞開冰排，船身晃得厲害。','體術',6,1,1],
+['c',3,'燕南天在渡口石鎖旁試力，言明搬動石鎖者可得一囊傷藥。','力量',8,2,1],
+['c',3,'蕭十一郎見一匹脫韁馬衝向薄冰，請你從側面攔馬，馬蹄踏得冰屑亂飛。','騎術',7,1,1],
+['c',3,'傅紅雪在渡口等船，有人遺落一隻木匣，他讓你先去撿來查看。','察覺',6,1,1],
+['c',3,'陸小鳳與船幫賭擲骰子，缺一個代他擲的人，輸贏都算在他的賬上。','賭博',7,2,1],
+['r',3,'薄冰在你腳下裂開，冰冷河水漫過膝蓋，你被沖到渡樁旁。','輕功',6,0,1],
+['r',3,'船幫與馬幫爭泊位，一根繃緊的纜繩突然崩斷，朝你臉上抽來。','速度',6,0,1],
+['r',3,'一名醉酒的刀客在車馬店掀翻桌子，拔刀朝門口的人亂砍。','FIGHT:刀客:2:1:4',0,0,1],
+['r',3,'渡船靠岸時跳板結了薄冰，你扛著行李走在最後，腳下一滑。','體術',6,0,1],
+['r',3,'河面刮起白毛風，渡船被冰排撞得橫過來，船幫喊你抓住纜樁。','耐力',7,0,1],
+['b',2,'你在車馬店睡得太沉，夜裡炭盆倒煙，醒來頭痛欲裂，行囊也被人順走。','',0,0,1],
+['b',2,'船幫卸貨時一捆濕麻繩散開，滾落的貨包砸中你的腳背，疼得走不動路。','',0,0,1],
+['b',2,'黃河風夾著冰粒灌進領口，你在渡口凍得舊傷發作，手腳都不聽使喚。','',0,0,1],
+['b',2,'王動在渡口賒賬喝酒，掌櫃誤把你也記在賬上，揪著你要說法。','',0,0,1],
+['b',2,'風四娘的車馬在渡口受驚，車輪碾過你放在路邊的包袱，乾糧全碎了。','',0,0,2],
+['m',3,'商人「船幫魚販」：渡口腥氣撲鼻，魚販把兩簍活魚拍在跳板上，說剛起網的。|飯食:6:3|黃酒:30:2','',0,{shop:1},0],
+['m',3,'商人「渡口雜貨攤」：渡口候船的棚子下，雜貨攤主搖著蒲扇，把油布掀開一角。|繩索:4:3|火折:4:3|乾糧:6:5','',0,{shop:2},0],
+['m',3,'商人「車馬店皮貨商」：車馬店裡，皮貨商抖開一張硝好的皮子，說北地的貨。|馬鞍袋:50:1|皮甲:1000:1','',0,{shop:3},0],
+['M',3,'主線·M01·進度1 雪夜飛刀：玩家趕路遇雪，投宿十里渡車馬店，押鏢的鏢車就停在隔壁；當夜只剩一盞燈，碧血雙蛇在官道上截住鏢車。\n【前置：無（主線起點）】','察覺',7,1,1],
+['M',2,'主線·M08·進度2 恩德元奪刀：十里渡的恩德元鎮，護刀隊伍歇在清真館。風四娘扮成陪酒女思娘，灌酒點倒獨臂鷹王司空曙。\n【前置：完成進度1】','易容',6,1,1]
+],
+/* ---------- L06 鐵門關 ---------- */
+L06:[
+['g',3,'鐵中棠在關城分發軍堡餘糧，見你面生卻飢色，仍給你一份熱粥。','',0,1,0],
+['g',3,'葉開在貨棧替商隊寫通關文書，順手把你的名字添進護送名冊，省去盤查。','',0,1,0],
+['g',3,'陸小鳳在關前酒攤與人賭酒贏了半隻羊，切下一大塊讓給你。','',0,1,0],
+['g',3,'李尋歡在烽燧下替守軍治傷，守軍校尉謝他一壺烈酒，他轉贈給你。','',0,1,0],
+['g',3,'沈浪在貨棧識破一包假藥材，掌櫃送他一包真材，他分你一半。','',0,1,0],
+['g',3,'小魚兒混在商隊裡躲盤查，臨走把多出的一張路引塞給你。','',0,1,0],
+['g',3,'風四娘押著空車出關，見你步行，讓你坐在車尾捎你一程。','',0,1,0],
+['g',3,'紫衣侯的商隊借關城歇腳，胡不愁把一捆乾草送給你鋪在牆角。','',0,1,0],
+['g',3,'姬冰雁在貨棧盤賬，發現多出一箱胡餅，順手分給關前候門的人。','',0,1,0],
+['g',3,'林太平在關城茶攤替人畫押，得了一包茶葉，轉手塞進你的行囊。','',0,1,0],
+['c',3,'雲錚在軍堡外發現一串新腳印，邀你同去烽燧後查看。','察覺',6,1,1],
+['c',3,'傅紅雪在關前替人尋一匹失馬，說馬販子往貨棧後去了。','江湖',6,1,1],
+['c',3,'六扇門在關門設局抓私鹽販，陸小鳳讓你扮作腳夫引蛇出洞。','易容',7,2,1],
+['c',3,'龍嘯雲在關城貨棧收一批皮貨，缺人驗看毛色成色。','經商',6,1,1],
+['c',3,'朱七七在關前發現一車貨物夾層有異，請你幫忙拆開查驗。','推理',7,2,1],
+['c',3,'花無缺在烽燧下與守軍比箭，缺一個替他數箭的人，邀你站到垛口後。','察覺',6,1,1],
+['c',3,'連城璧的商隊在關城丟了一隻匣子，懸賞知情者，小公子在旁觀望。','江湖',7,2,1],
+['c',3,'方寶玉在關外沙地練劍，請你持木牌接他三招，點到為止。','外功',7,1,1],
+['c',3,'龜茲商隊在貨棧清點香料，缺一個能分辨真偽的人。','經商',6,1,1],
+['c',3,'王動在關城賭攤押大小，讓你替他看盅，說贏了分你一份。','賭博',7,1,1],
+['r',3,'烽燧守軍夜試烽火，一團火油被風吹落，正朝你頭頂砸下。','速度',7,0,1],
+['r',3,'關門外一隊馬賊衝卡，守軍閉門放箭，你被夾在門洞與馬隊之間。','FIGHT:馬賊:2:3:5',0,0,1],
+['r',3,'關城夯土牆年久，一陣大風後簷土成片剝落，你正從牆下經過。','輕功',6,0,1],
+['r',3,'貨棧裡的火藥受潮結塊，夥計拿火鐮去照，火星濺上藥末。','速度',8,0,1],
+['r',3,'商隊駱駝在關門受驚，拖著貨架橫衝直撞，你擋在道中。','體術',7,0,1],
+['b',2,'守軍換防時錯認你是逃兵，把你扣在軍堡一夜，口糧也收了。','',0,0,1],
+['b',2,'你在貨棧牆角打盹，商隊裝車時把一捆皮子壓在你腿上。','',0,0,1],
+['b',2,'關門驗牒的吏員把你的路引蓋錯印，你被當成私越關卡的奸細趕出關外。','',0,0,2],
+['b',2,'關城風沙灌進眼睛，你揉了半日，沙粒磨得眼白發紅，視物模糊。','',0,0,1],
+['b',2,'小魚兒在貨棧與人打賭，輸了卻把賬記在你頭上，掌櫃扣下你的包袱。','',0,0,2],
+['m',3,'商人「軍堡軍需販」：鐵門關軍堡外，軍需販鬼祟地把你拉到牆垛後，說庫房裡的成色比關內還好。|槍:50:2|弩:400:1|短弓:100:2','',0,{shop:1},0],
+['m',3,'商人「駝隊行商」：貨棧前，駝隊行商正給駱駝上料，見你問貨，說路上缺什麼儘管挑。|乾糧:6:10|白酒:40:2|馬料:2:10','',0,{shop:2},0],
+['m',3,'商人「走私鹽販」：關牆陰影裡，鹽販用袖口遮著半張臉，說鹽你背不動，這些燒酒火折才是值錢貨。|二鍋頭:10:5|火折:4:3','',0,{shop:3},0],
+['M',3,'主線·M03·進度4A 五虎血案：鐵門關外的戈壁，彭門五虎圍著一棵枯樹，中毒發狂，互相砍殺到力竭。\n【前置：完成進度3】','醫術與煉丹',7,2,1],
+['M',3,'主線·M06·進度8C 東海無勝：鐵門關外的官道上，各派殘部被白衣人一路追殺。關牆上貼滿各派求援的血書。\n【前置：完成進度7，且選擇帶小公主遠走或擂台失敗】','生存',8,2,2]
+],
+/* ---------- L07 大漠 ---------- */
+L07:[
+['g',3,'楚留香在綠洲邊找到一眼被沙掩住的泉，招呼眾人取水，也替你灌滿水囊。','',0,1,0],
+['g',3,'姬冰雁的駝隊路過白骨商道，分給你一峰溫順駱駝，還替你繫好韁繩。','',0,2,0],
+['g',3,'風四娘在沙丘背風處支起小灶，把最後一塊羊肉煮成湯，分你一碗。','',0,1,0],
+['g',3,'葉開在枯井邊找到半罐清水，見你唇乾，先遞給你喝。','',0,1,0],
+['g',3,'李尋歡在沙梁上刻下避風路線，讓你照著走，省去繞路之苦。','',0,1,0],
+['g',3,'熊貓兒在綠洲獵到一隻黃羊，架火烤熟，撕下一條後腿給你。','',0,1,0],
+['g',3,'小魚兒在沙窩裡埋了一皮囊水，挖出來時還涼，分你解渴。','',0,1,0],
+['g',3,'方寶玉在沙地上練劍，劍尖挑出一隻被埋的銅壺，壺裡還有殘酒。','',0,1,0],
+['g',3,'花滿樓在沙丘上聽出地下空洞，帶你繞開流沙，還撿到一包乾肉。','',0,1,0],
+['g',3,'鐵中棠押著水車經過，見你落在隊尾，讓夥計勻出一囊水給你。','',0,1,0],
+['c',3,'石觀音的手下在綠洲邊遺落一隻香囊，琵琶公主說裡頭藏著極樂之星的線索。','察覺',7,2,1],
+['c',3,'一點紅在沙脊上發現一隊迷路的商旅，請你同去引他們到綠洲。','生存',7,2,1],
+['c',3,'傅紅雪在白骨商道旁看見一具新屍，屍下手邊壓著一隻封好的皮袋。','察覺',6,1,1],
+['c',3,'上官金虹的金錢幫在沙井邊設賭局，邀你押注沙暴裡那面旗被埋的方向。','賭博',7,1,1],
+['c',3,'蕭十一郎追一隻沙狐，沙狐鑽進廢烽燧，他請你堵住另一頭。','速度',6,1,1],
+['c',3,'快活王的人在綠洲卸貨，一隻木箱摔裂，沈浪邀你趁亂打開箱中暗匣。','盜竊',7,1,1],
+['c',3,'小魚兒在沙丘下發現一條被沙埋半截的舊商道，邀你同去探路。','江湖',6,1,1],
+['c',3,'陸小鳳在蜃樓影裡看見一座倒懸的城，邀你朝那個方向走一程。','察覺',7,2,1],
+['c',3,'雲錚在沙漠裡與商隊走散，請你幫他沿車轍找人。','人情地理',6,1,1],
+['c',3,'胡不愁的水囊被沙盜割破，他請你一起去追那串腳印。','FIGHT:沙盜:2:2:6',0,2,1],
+['r',3,'沙暴驟起，遮住日頭，你與駝隊走散，腳下的沙脊不斷塌落。','生存',7,0,1],
+['r',3,'你踩進一片看似平實的沙地，腳下忽然下陷，流沙沒過小腿。','輕功',7,0,2],
+['r',3,'白骨商道旁伏著兩名餓瘋的沙匪，見你獨行便提刀圍上。','FIGHT:沙匪:2:2:4',0,0,1],
+['r',3,'正午沙面燙得發白，你的水囊裂開一道細縫，水一點點滲進沙裡。','生存',6,0,1],
+['r',3,'大漠夜裡寒氣驟降，你裹著薄毯睡在沙窩，舊傷被凍得發僵。','耐力',7,0,1],
+['b',2,'你跟著蜃樓走偏了方向，等回過神，駝隊只剩遠處一線沙塵。','',0,0,1],
+['b',2,'夜裡一群沙鼠咬穿你的乾糧袋，餅屑混進沙裡，沒法再吃。','',0,0,1],
+['b',2,'風四娘的駱駝受驚，把你從沙丘上甩下，滾落的沙石磕破額角。','',0,0,1],
+['b',2,'你在一處廢帳篷裡歇腳，沙暴掀走篷布，行囊被捲進夜色。','',0,0,2],
+['b',2,'快活王的探子把你當成奸細，捆在綠洲木樁上曬了半日。','',0,0,2],
+['m',3,'商人「綠洲水販」：綠洲水井邊，水販把皮囊一個個灌滿，說大漠裡水比金子貴。|乾糧:6:3|火折:4:2|醒酒湯:20:2','',0,{shop:1},0],
+['m',3,'商人「白骨商道行商」：白骨商道旁，行商的駝隊就地歇腳，頭領叼著草根打量你。|駱駝:4000:1|複合弓:200:1|乾糧:6:5','',0,{shop:2},0],
+['m',3,'商人「拾荒駝夫」：沙丘背陰處，拾荒駝夫從屍骨堆裡翻出幾件舊物，擦乾淨擺在毯子上。|刀:80:1|金瘡藥:40:1|銅鏡:40:1','',0,{shop:3},0],
+['M',2,'主線·M03·進度8B 畫眉代勞：大漠王帳的慶功宴，龜茲王舉杯謝五路大軍。\n【前置：完成進度7，且選擇換毒酒、未救下龜茲王】','醫術與煉丹',8,2,2],
+['M',2,'主線·M05·進度8C 義絕大漠：大漠沙丘上，白飛飛在水袋裡下藥，把沈浪、朱七七、熊貓兒、王憐花綁成一排。\n【前置：完成進度7，且選擇取人頭換自由或放棄白飛飛】','生存',8,1,2],
+['M',2,'主線·M09·進度6 龍虎寨翠濃：大漠邊緣的龍虎寨，四面奇峰像獸口。傅紅雪攜翠濃在此住了三個月。\n【前置：完成進度5】','醫術與煉丹',7,1,1]
+]
+};
+
+/* ---------- 通用事件池（L08–L32） ---------- */
+const GEN_POOL = {
+  g:[
+   '你在{loc}的街角遇見一位好心的江湖人，他鄉遇故知般塞給你一包乾糧與幾串銅錢。',
+   '{loc}的店家見你風塵僕僕，免費添了一碗熱湯，又包了兩塊餅讓你路上吃。',
+   '一名跑江湖的藝人在{loc}賣藝，散場後把多分的賞錢塞給你，說見者有份。',
+   '你在{loc}撿到一隻無人認領的舊包袱，裡頭是些還能用的雜物。',
+   '一位老者在{loc}替你看了面相，臨走送你一包自製的傷藥，說有緣再見。',
+   '{loc}的孩童圍著你要聽江湖故事，講完後他娘塞給你一籃新蒸的饅頭。',
+   '你在{loc}的茶棚替人寫了一封信，對方感激，硬塞給你一吊銅錢。',
+   '一名行商在{loc}卸貨時多出一包貨，見你順眼，隨手就送了你。',
+   '你在{loc}避雨，與一位老江湖同坐一簷，他講了半宿舊事，臨走送你一件小物。',
+   '客棧掌櫃見你面善，把上房讓給你，價錢卻只收了下房。'
+  ],
+  c:[
+   '一位鏢頭在{loc}招臨時幫手，走一趟短程，回來另有謝禮。',
+   '{loc}的藥鋪缺人分辨藥材真假，做得好便有一份酬勞。',
+   '一位姑娘在{loc}丟了首飾，懸賞知情者，獎金不薄。',
+   '當地賭坊在{loc}擺下擂臺，贏的人可以拿走桌上的彩頭。',
+   '一名公差在{loc}查案，缺個跑腿的，事成之後願意替你寫一封薦書。',
+   '一位書生在{loc}被人訛詐，你若幫他解圍，他願以家傳醫術相報。',
+   '商隊在{loc}招人守夜，一夜無事便有工錢。',
+   '有人在{loc}擺下殘局，賭注不小，圍觀的人都在等你下場。',
+   '一位老獵戶在{loc}招人同去查看陷阱，說分你一份獵物。',
+   '你在{loc}聽見有人議論一樁舊案，細問下去，或許另有收穫。'
+  ],
+  r:[
+   '{loc}的地痞見你面生，圍上來要收過路錢。',
+   '一匹受驚的馬在{loc}橫衝直撞，眼看就要撞上你。',
+   '{loc}的屋簷年久失修，一陣風過，瓦片成片往下掉。',
+   '兩名醉漢在{loc}起了爭執，刀子不長眼地朝你這邊飛來。',
+   '{loc}的地面忽然塌陷，你腳下一空。'
+  ],
+  b:[
+   '你在{loc}的客棧睡過了頭，醒來發現錢袋被人摸走了一半。',
+   '{loc}的差役查夜，把你當成可疑人物，扣了一夜。',
+   '你在{loc}被人認錯了人，白白挨了一頓罵，還賠了不是。',
+   '一場大雨把你困在{loc}，乾糧受潮，行李也濕了。',
+   '{loc}的市集散場，你放在路邊的東西被人順手牽羊。'
+  ]
+};
+const GEN_SHOP = [
+  '|乾糧:6:5|金瘡藥:40:2|火折:4:3',
+  '|刀:80:2|繩索:4:3|銅鏡:40:1',
+  '|醒酒湯:20:2|燈:20:2|紙墨:40:1'
+];
+
+/* ============================================================
+   5. 事件表建構
+   ============================================================ */
+const TABLE_CACHE = {};
+
+function buildTable(locId){
+  if(TABLE_CACHE[locId]) return TABLE_CACHE[locId];
+  let raw = EV[locId];
+  if(!raw){
+    const locName = (LOCS[locId]||{}).n || '此地';
+    raw = [];
+    const put = (type, pool, count, per, tnBase) => {
+      const n = Math.min(pool.length, 10);
+      const pick = [];
+      for(let i=0;i<n;i++){
+        const idx = (locId.charCodeAt(1)+locId.charCodeAt(2)+i*7) % pool.length;
+        pick.push(pool[idx]);
+      }
+      pick.forEach((txt,i)=>{
+        raw.push([type, per, txt.replace(/\{loc\}/g,locName), '', 0, type==='g'?1:0, type==='b'?1:0]);
+      });
+    };
+    put('g',GEN_POOL.g,10,3);
+    put('c',GEN_POOL.c,10,3);
+    put('r',GEN_POOL.r,5,3);
+    put('b',GEN_POOL.b,5,2);
+    for(let i=0;i<3;i++) raw.push(['m',3,'商人：'+locName+'的流動貨郎攔住你，攤開油布，說這幾樣賣完就走。'+GEN_SHOP[i],'',0,{shop:i+1},0]);
+    raw.push(['M',6,'此地暫無主線劇情可推進。你在'+locName+'打聽了一圈，只得些江湖傳聞。','',0,0,0]);
+  }
+  let c = 1;
+  const tbl = raw.map(e=>{
+    const o = {type:e[0], min:c, max:c+e[1]-1, text:e[2], skill:e[3], tn:e[4], win:e[5], lose:e[6]};
+    c += e[1];
+    return o;
+  });
+  TABLE_CACHE[locId] = tbl;
+  return tbl;
+}
+
+/* ============================================================
+   6. 遊戲狀態
+   ============================================================ */
+let G = null;
+const SAVE_KEY = 'wqdl_save_v1';
+const ACH_KEY  = 'wqdl_ach_v1';
+let ACH = [];
+
+function loadAch(){ try{ ACH = JSON.parse(localStorage.getItem(ACH_KEY)||'[]'); }catch(e){ ACH=[]; } }
+function saveAch(){ try{ localStorage.setItem(ACH_KEY, JSON.stringify(ACH)); }catch(e){} }
+function unlockAch(id,label){
+  if(!ACH.some(a=>a.id===id)){
+    ACH.push({id,label,date:new Date().toLocaleDateString('zh-TW')});
+    saveAch(); toast('🏆 解鎖成就：'+label,'good');
+  }
+}
+
+/* 骰池擲骰 */
+function rollPool(n){
+  const r=[]; for(let i=0;i<n;i++) r.push(d10());
+  return {rolls:r, max:Math.max.apply(null,r), min:Math.min.apply(null,r),
+          tens:r.filter(x=>x===10).length};
+}
+function skillRoll(level){
+  level = Math.max(0, Math.min(10, level|0));
+  if(level<=0){
+    const a=d10(), b=d10();
+    return {rolls:[a,b], value:Math.min(a,b), tens:(a===10?1:0)+(b===10?1:0), zero:true};
+  }
+  const p = rollPool(level);
+  return {rolls:p.rolls, value:p.max, tens:p.tens, zero:false};
+}
+function doCheck(level, tn){
+  const r = skillRoll(level);
+  return {ok: r.value>=tn, crit: r.value===10, r, tn};
+}
+
+/* 玩家技能值 */
+function sk(id){
+  if(!G || !G.p) return 0;
+  let v = G.p.skills[id] || 0;
+  // 招牌絕技加成
+  if(G.p.sig){
+    const s = SIGNATURES.find(x=>x.id===G.p.sig);
+    if(s){
+      if(s.boost===id) v = Math.min(3, v+1);
+    }
+  }
+  return v;
+}
+function isStatic(id){ return SKILLS[id] && SKILLS[id].stat; }
+
+/* ============================================================
+   7. 收穫 / 損失表
+   ============================================================ */
+const LOOT_ITEMS = ['乾糧','金瘡藥','火折','繩索','醒酒湯','銅鏡','匕首','紙墨'];
+function gainTier(n){
+  if(!n||n<=0) return '無所得。';
+  const isShop = typeof n==='object';
+  if(isShop) return '可與商人交易。';
+  const coins = rnd(6) * (n>=2?60:20) + (n>=2?20:0);
+  G.p.coins += coins;
+  let msg = '💰 獲得銅錢 '+coins+' 文。';
+  if(n>=2 && Math.random()<0.6){
+    const it = LOOT_ITEMS[rnd(LOOT_ITEMS.length)-1];
+    addItem(it,1);
+    msg += ' 另得「'+it+'」×1。';
+  }
+  return msg;
+}
+function loseTier(n){
+  if(!n||n<=0) return '全身而退。';
+  const coins = rnd(6) * (n>=2?50:20);
+  const real = Math.min(coins, G.p.coins);
+  G.p.coins -= real;
+  let msg = real>0 ? ('💸 損失銅錢 '+real+' 文。') : '錢袋空空，無可損失。';
+  if(n>=2){
+    G.p.wounds = Math.min(G.p.woundMax, G.p.wounds+1);
+    msg += ' ❤️ 另受 1 點傷勢。';
+  }
+  return msg;
+}
+function addItem(name, qty){
+  G.p.items[name] = (G.p.items[name]||0) + qty;
+}
+
+/* ============================================================
+   8. Toast
+   ============================================================ */
+function toast(msg, cls){
+  const w = $('#toast-wrap');
+  const t = mkEl('div','toast'+(cls?' '+cls:''), esc(msg));
+  w.appendChild(t);
+  setTimeout(()=>{ t.style.transition='opacity .4s,transform .4s'; t.style.opacity='0'; t.style.transform='translateY(-8px)'; }, 2100);
+  setTimeout(()=>{ if(t.parentNode) t.parentNode.removeChild(t); }, 2600);
+}
+
+/* ============================================================
+   9. 渲染：HUD
+   ============================================================ */
+function renderHUD(){
+  if(!G || !G.p) return;
+  $('#hud-coins').textContent = G.p.coins;
+  $('#hud-hp').textContent = G.p.wounds + '/' + G.p.woundMax;
+  $('#hud-lvl').textContent = G.p.level;
+  $('#hud-food').textContent = G.p.food;
+  $('#hud-day').textContent = G.day;
+  $('#hud-locname').textContent = (LOCS[G.loc]||{}).n || '—';
+  $('#hud-career').textContent = G.p.career;
+}
+
+/* ============================================================
+   10. 渲染：主舞台
+   ============================================================ */
+function renderStage(){
+  const st = $('#stage');
+  st.innerHTML = '';
+  if(!G || !G.p) return;
+
+  const loc = LOCS[G.loc] || {n:'未知之地', k:'', d:''};
+  const head = mkEl('div','loc-head fade-in',
+    '<h2>'+esc(loc.n)+'　<span style="font-size:12px;color:#a89878;letter-spacing:1px">'+esc(loc.k)+'</span></h2>'+
+    '<p>'+esc(loc.d||'')+'</p>');
+  st.appendChild(head);
+
+  if(G.phase==='idle'){
+    const c = mkEl('div','card fade-in');
+    c.innerHTML = '<div class="evt-text">你立於'+esc(loc.n)+'之中，四顧無人相識。\n下一步該往何處去？</div>';
+    const row = mkEl('div','btn-row');
+    const b1 = mkEl('button','btn primary','🎲 擲 D100 探遭遇');
+    b1.onclick = ()=>{ SFX.click(); rollEvent(); };
+    const b2 = mkEl('button','btn ghost','🗺️ 出發前往他處');
+    b2.onclick = ()=>{ SFX.open(); openMap(); };
+    row.appendChild(b1); row.appendChild(b2);
+    c.appendChild(row);
+    st.appendChild(c);
+    return;
+  }
+
+  if(G.phase==='event' && G.ev){
+    st.appendChild(renderEventCard(G.ev));
+    return;
+  }
+
+  if(G.phase==='result' && G.resultHtml){
+    const c = mkEl('div','card fade-in');
+    c.innerHTML = G.resultHtml;
+    const row = mkEl('div','btn-row');
+    const b = mkEl('button','btn primary','繼續前行');
+    b.onclick = ()=>{ SFX.click(); G.resultHtml=null; G.phase='idle'; renderAll(); };
+    row.appendChild(b);
+    c.appendChild(row);
+    st.appendChild(c);
+    return;
+  }
+
+  if(G.phase==='combat' && G.combat){
+    renderCombat(st);
+    return;
+  }
+
+  if(G.phase==='dead'){
+    const c = mkEl('div','card fade-in');
+    c.innerHTML = G.deadHtml || '<div class="evt-text">你的江湖路到此為止。</div>';
+    const row = mkEl('div','btn-row');
+    const b = mkEl('button','btn primary','重新開始一段江湖');
+    b.onclick = ()=>{ SFX.open(); G=null; renderTitle(); };
+    row.appendChild(b);
+    c.appendChild(row);
+    st.appendChild(c);
+    return;
+  }
+}
+
+function renderEventCard(ev){
+  const typeMap = {g:['g','好運'],c:['c','機遇'],r:['r','風險'],b:['b','厄運'],m:['m','商人'],M:['M','主線']};
+  const [tc,tn] = typeMap[ev.type] || ['',''];
+  const card = mkEl('div','card fade-in t-'+ev.type);
+
+  let html = '<span class="badge '+tc+'">'+tn+'</span>';
+  html += '<div class="evt-text" id="evt-text"></div>';
+
+  if(ev.skill){
+    const skillName = SKILLS[SKILL_BY_NAME[ev.skill]] ? ev.skill : ev.skill;
+    html += '<div class="evt-check">檢定：<b>'+esc(skillName)+'</b>　TN <b>'+ev.tn+'</b></div>';
+  }
+  card.innerHTML = html;
+
+  // 打字機效果
+  const txtEl = card.querySelector('#evt-text');
+  typeWriter(txtEl, ev.text);
+
+  const row = mkEl('div','btn-row');
+
+  if(ev.type==='g'){
+    const b = mkEl('button','btn primary','收下這份好運');
+    b.onclick = ()=>{ SFX.click(); resolveGood(ev); };
+    row.appendChild(b);
+  }
+  else if(ev.type==='c'){
+    const b1 = mkEl('button','btn primary','接下此事');
+    b1.onclick = ()=>{ SFX.click(); resolveChance(ev); };
+    const b2 = mkEl('button','btn ghost','婉言推辭');
+    b2.onclick = ()=>{ SFX.click(); G.phase='idle'; G.ev=null; renderAll(); toast('你搖了搖頭，轉身離開。'); };
+    row.appendChild(b1); row.appendChild(b2);
+  }
+  else if(ev.type==='r'){
+    const b = mkEl('button','btn danger','拔刀應對');
+    b.onclick = ()=>{ SFX.click(); resolveRisk(ev); };
+    row.appendChild(b);
+  }
+  else if(ev.type==='b'){
+    const b = mkEl('button','btn danger','咬牙承受');
+    b.onclick = ()=>{ SFX.click(); resolveBad(ev); };
+    row.appendChild(b);
+  }
+  else if(ev.type==='m'){
+    const b1 = mkEl('button','btn primary','看看貨色');
+    b1.onclick = ()=>{ SFX.click(); openShop(ev); };
+    const b2 = mkEl('button','btn ghost','不作交易');
+    b2.onclick = ()=>{ SFX.click(); G.phase='idle'; G.ev=null; renderAll(); };
+    row.appendChild(b1); row.appendChild(b2);
+  }
+  else if(ev.type==='M'){
+    if(ev.skill){
+      const b = mkEl('button','btn primary','介入此事（'+ev.skill+' TN '+ev.tn+'）');
+      b.onclick = ()=>{ SFX.click(); resolveMain(ev); };
+      row.appendChild(b);
+    } else {
+      const b = mkEl('button','btn ghost','繼續前行');
+      b.onclick = ()=>{ SFX.click(); G.phase='idle'; G.ev=null; renderAll(); };
+      row.appendChild(b);
+    }
+  }
+  card.appendChild(row);
+  return card;
+}
+
+/* 打字機 */
+let twTimer = null;
+function typeWriter(el, text){
+  if(twTimer){ clearInterval(twTimer); twTimer=null; }
+  el.textContent = '';
+  el.classList.add('cursor');
+  let i = 0;
+  const speed = 14;
+  const step = ()=>{
+    if(i>=text.length){
+      clearInterval(twTimer); twTimer=null;
+      el.classList.remove('cursor');
+      return;
+    }
+    el.textContent += text.charAt(i++);
+  };
+  twTimer = setInterval(step, speed);
+  el.onclick = ()=>{
+    if(twTimer){ clearInterval(twTimer); twTimer=null; el.textContent=text; el.classList.remove('cursor'); }
+  };
+}
+
+/* ============================================================
+   11. 事件結算
+   ============================================================ */
+function rollEvent(){
+  const tbl = buildTable(G.loc);
+  const r = rnd(100);
+  let ev = null;
+  for(const e of tbl){ if(r>=e.min && r<=e.max){ ev=e; break; } }
+  if(!ev) ev = tbl[tbl.length-1];
+
+  G.lastRoll = r;
+  G.ev = JSON.parse(JSON.stringify(ev));
+  G.ev.roll = r;
+  G.phase = 'event';
+  SFX.dice();
+  renderAll();
+  logAdd('擲出 D100 = '+r+'（'+typeName(ev.type)+'）');
+}
+function typeName(t){
+  return {g:'好運',c:'機遇',r:'風險',b:'厄運',m:'商人',M:'主線'}[t] || '事件';
+}
+
+function resolveGood(ev){
+  const msg = gainTier(ev.win);
+  finishResolution('🌿 好運降臨', msg, 'good');
+}
+function resolveBad(ev){
+  const msg = loseTier(ev.lose);
+  finishResolution('🌑 厄運纏身', msg, 'bad');
+}
+function resolveChance(ev){
+  // 戰鬥型機遇
+  if(ev.skill && ev.skill.indexOf('FIGHT:')===0){
+    const p = ev.skill.split(':');
+    startCombat(p[1], parseInt(p[2]), parseInt(p[3]), parseInt(p[4]), ev);
+    return;
+  }
+  const sid = SKILL_BY_NAME[ev.skill];
+  const lvl = sid!=null ? sk(sid) : 0;
+  const res = doCheck(lvl, ev.tn);
+  const diceHtml = renderDice(res.r, res.ok, res.crit);
+  const sidName = ev.skill;
+  let msg;
+  if(res.ok){
+    msg = '<div style="color:#8fd08f;font-weight:700;letter-spacing:2px">✔ 檢定成功</div>'+
+          '<div style="margin-top:8px">'+(res.crit?'<b style="color:#e6c458">大成功！</b> ':'')+gainTier(ev.win)+'</div>';
+    SFX.good();
+    logAdd('【'+sidName+' TN '+ev.tn+'】成功');
+  }else{
+    msg = '<div style="color:#e8a0a2;font-weight:700;letter-spacing:2px">✘ 檢定失敗</div>'+
+          '<div style="margin-top:8px">'+loseTier(ev.lose)+'</div>';
+    SFX.bad();
+    logAdd('【'+sidName+' TN '+ev.tn+'】失敗');
+  }
+  finishResolution('🎲 '+sidName+' 檢定（TN '+ev.tn+'）', diceHtml+msg, res.ok?'good':'bad');
+}
+function resolveRisk(ev){
+  if(ev.skill && ev.skill.indexOf('FIGHT:')===0){
+    const p = ev.skill.split(':');
+    startCombat(p[1], parseInt(p[2]), parseInt(p[3]), parseInt(p[4]), ev, true);
+    return;
+  }
+  const sid = SKILL_BY_NAME[ev.skill];
+  const lvl = sid!=null ? sk(sid) : 0;
+  const res = doCheck(lvl, ev.tn);
+  const diceHtml = renderDice(res.r, res.ok, res.crit);
+  let msg;
+  if(res.ok){
+    msg = '<div style="color:#8fd08f;font-weight:700;letter-spacing:2px">✔ 險險避過</div>'+
+          '<div style="margin-top:8px;color:#a89878">毫髮無傷，然亦無所得。</div>';
+    SFX.good();
+    logAdd('【'+ev.skill+' TN '+ev.tn+'】成功避險');
+  }else{
+    msg = '<div style="color:#e8a0a2;font-weight:700;letter-spacing:2px">✘ 避無可避</div>'+
+          '<div style="margin-top:8px">'+loseTier(ev.lose)+'</div>';
+    SFX.bad();
+    logAdd('【'+ev.skill+' TN '+ev.tn+'】失敗受傷');
+  }
+  finishResolution('⚔️ '+ev.skill+' 檢定（TN '+ev.tn+'）', diceHtml+msg, res.ok?'good':'bad');
+}
+function resolveMain(ev){
+  const sid = SKILL_BY_NAME[ev.skill];
+  const lvl = sid!=null ? sk(sid) : 0;
+  const res = doCheck(lvl, ev.tn);
+  const diceHtml = renderDice(res.r, res.ok, res.crit);
+  let msg;
+  if(res.ok){
+    msg = '<div style="color:#e6c458;font-weight:700;letter-spacing:2px">✔ 你把握住了這一線</div>'+
+          '<div style="margin-top:8px">'+gainTier(ev.win)+'</div>';
+    SFX.good();
+    logAdd('主線【'+ev.skill+' TN '+ev.tn+'】成功');
+  }else{
+    msg = '<div style="color:#e8a0a2;font-weight:700;letter-spacing:2px">✘ 天不從人願</div>'+
+          '<div style="margin-top:8px">'+loseTier(ev.lose)+'</div>';
+    SFX.bad();
+    logAdd('主線【'+ev.skill+' TN '+ev.tn+'】失敗');
+  }
+  finishResolution('📜 主線際遇 · '+ev.skill+'（TN '+ev.tn+'）', diceHtml+msg, res.ok?'good':'bad');
+}
+function finishResolution(title, html, cls){
+  G.phase = 'result';
+  G.resultHtml = '<div style="font-size:15px;color:'+(cls==='good'?'#e6c458':'#e8a0a2')+
+    ';letter-spacing:2px;font-weight:700;margin-bottom:10px">'+title+'</div>'+html;
+  G.ev = null;
+  renderAll();
+}
+function renderDice(r, ok, crit){
+  let h = '<div class="dice-out">';
+  r.rolls.forEach(v=>{
+    let c='die';
+    if(v===10) c+=' ten';
+    else if(v===r.value) c+=' best';
+    h += '<div class="'+c+'">'+v+'</div>';
+  });
+  const verdict = crit ? '<span class="verdict crit">大成功！</span>'
+    : ok ? '<span class="verdict ok">成功</span>'
+    : '<span class="verdict no">失敗</span>';
+  h += verdict + '</div>';
+  return h;
+}
+
+/* ============================================================
+   12. 戰鬥
+   ============================================================ */
+function startCombat(name, lvl, count, dist, ev, isRisk){
+  const foes = [];
+  for(let i=0;i<count;i++) foes.push(makeEnemy(name, lvl, i+1));
+  G.combat = {
+    foes, cur:0, dist: dist||4, ev, isRisk,
+    log: [], round:1, playerFirst:true, parryUsed:false, firstAtkBonus:true
+  };
+  G.phase='combat';
+  SFX.open();
+  logAdd('遭遇戰鬥：'+name+'×'+count);
+  renderAll();
+}
+function makeEnemy(name, level, idx){
+  return {
+    name: name + (idx?(' ' + idx):''),
+    level, dodge: 4+level, body: 4+level,
+    atk: level+1, dmg: Math.max(1, level),
+    wounds: 0, woundMax: 2 + Math.floor(level/2)
+  };
+}
+function renderCombat(st){
+  const c = G.combat;
+  const f = c.foes[c.cur];
+  const wrap = mkEl('div','card fade-in t-risk');
+  wrap.innerHTML = '<span class="badge b">戰鬥</span>'+
+    '<div style="font-size:13px;color:#a89878;margin-bottom:10px">第 '+c.round+' 輪　距離 '+c.dist+' 格</div>';
+
+  // 我方
+  let h = '<div class="fighter me"><div style="flex:1">'+
+    '<div class="nm">'+esc(G.p.name)+'　<span class="st">'+esc(G.p.career)+'</span></div>'+
+    '<div class="st">閃避 '+playerDodge()+'　體魄 '+sk('body')+'　外功 '+sk('external')+'　輕功 '+sk('light')+'</div>'+
+    '<div class="hpbar me"><i style="width:'+Math.max(0,(1-G.p.wounds/G.p.woundMax)*100)+'%"></i></div>'+
+    '<div class="st">傷勢 '+G.p.wounds+' / '+G.p.woundMax+'</div></div></div>';
+  // 敵方
+  h += '<div class="fighter foe"><div style="flex:1">'+
+    '<div class="nm">'+esc(f.name)+'　<span class="st">'+f.level+' 級</span></div>'+
+    '<div class="st">閃避 '+f.dodge+'　體魄 '+f.body+'　攻擊 '+f.atk+'d10　傷害 '+f.dmg+'d10</div>'+
+    '<div class="hpbar"><i style="width:'+Math.max(0,(1-f.wounds/f.woundMax)*100)+'%"></i></div>'+
+    '<div class="st">傷勢 '+f.wounds+' / '+f.woundMax+'　（剩餘 '+c.foes.length+' 人）</div></div></div>';
+  wrap.innerHTML += h;
+
+  if(c.log.length){
+    const logBox = mkEl('div','');
+    logBox.style.cssText='margin-top:10px;max-height:170px;overflow-y:auto;border-top:1px dashed #4a3826;padding-top:8px';
+    logBox.innerHTML = c.log.slice(-8).map(l=>'<div class="log-line">'+l+'</div>').join('');
+    wrap.appendChild(logBox);
+  }
+
+  const row = mkEl('div','btn-row');
+  const atkBtn = mkEl('button','btn primary','⚔️ 出手');
+  atkBtn.onclick = ()=>{ SFX.click(); combatRound(); };
+  const fleeBtn = mkEl('button','btn ghost','🏃 脫身');
+  fleeBtn.onclick = ()=>{
+    SFX.click();
+    const res = doCheck(sk('speed'), 7);
+    if(res.ok){
+      c.log.push('<span style="color:#8fd08f">你腳下生風，脫出了戰圈。</span>');
+      G.combat=null; G.phase='idle'; renderAll(); toast('你成功脫身。');
+    }else{
+      c.log.push('<span style="color:#e8a0a2">脫身失敗，反被逼得更近！</span>');
+      G.p.wounds = Math.min(G.p.woundMax, G.p.wounds+1);
+      checkDown();
+      renderAll();
+    }
+  };
+  row.appendChild(atkBtn); row.appendChild(fleeBtn);
+  wrap.appendChild(row);
+  st.appendChild(wrap);
+}
+function playerDodge(){
+  let d = sk('dodge');
+  if(G.p.sig){
+    const s = SIGNATURES.find(x=>x.id===G.p.sig);
+    if(s && s.dodge) d += s.dodge;
+  }
+  return d;
+}
+function combatRound(){
+  const c = G.combat; if(!c) return;
+  const f = c.foes[c.cur];
+
+  // 玩家攻擊
+  let atkPool = Math.max(1, sk('external') || sk('light') || 1);
+  if(G.p.sig){
+    const s = SIGNATURES.find(x=>x.id===G.p.sig);
+    if(s && s.atk) atkPool += s.atk;
+    if(s && s.first && c.firstAtkBonus){ atkPool += s.first; }
+  }
+  c.firstAtkBonus = false;
+
+  const atk = rollPool(atkPool);
+  let hit = atk.max >= f.dodge;
+  let dmgPool = Math.max(1, sk('strength')) + weaponBonus();
+  if(G.p.sig){
+    const s = SIGNATURES.find(x=>x.id===G.p.sig);
+    if(s && s.dmg) dmgPool += s.dmg;
+  }
+
+  let logLine = '<b>你</b>擲 '+atk.rolls.join('·')+' → '+atk.max;
+  if(hit){
+    const dmg = rollPool(dmgPool);
+    const w = calcWounds(dmg, f.body);
+    f.wounds += w;
+    logLine += ' <span style="color:#8fd08f">命中！</span> 傷害 '+dmg.rolls.join('·')+' → '+w+' 傷';
+    SFX.hit();
+  }else{
+    logLine += ' <span style="color:#a89878">未中。</span>';
+  }
+  c.log.push(logLine);
+
+  if(f.wounds >= f.woundMax){
+    c.log.push('<span style="color:#e6c458">'+f.name+' 倒地不起。</span>');
+    c.foes.splice(c.cur,1);
+    if(c.cur >= c.foes.length) c.cur = 0;
+    if(c.foes.length===0){
+      combatWin();
+      return;
+    }
+  }
+
+  // 敵方反擊
+  const foe = c.foes[c.cur];
+  const fAtk = rollPool(foe.atk);
+  let pHit = fAtk.max >= playerDodge();
+
+  // 拆招
+  if(pHit && G.p.parry){
+    const p = PARRIES.find(x=>x.id===G.p.parry);
+    if(p){
+      const pl = sk(p.sk);
+      const par = doCheck(pl, fAtk.max);
+      if(par.ok){
+        pHit = false;
+        c.log.push('<span style="color:#8fd08f">你使出「'+p.n+'」，化開了這一擊。</span>');
+        if(G.p.sig){
+          const s = SIGNATURES.find(x=>x.id===G.p.sig);
+          if(s && s.reflect){ foe.wounds += 1; c.log.push('<span style="color:#e6c458">移花接玉！反震 1 傷。</span>'); }
+        }
+      }
+    }
+  }
+
+  let fline = '<b>'+foe.name+'</b> 擲 '+fAtk.rolls.join('·')+' → '+fAtk.max;
+  if(pHit){
+    const fd = rollPool(foe.dmg);
+    const w = calcWounds(fd, sk('body'));
+    G.p.wounds += w;
+    fline += ' <span style="color:#e8a0a2">命中！</span> 你受 '+w+' 傷';
+    SFX.hit();
+  }else{
+    fline += ' <span style="color:#a89878">被你避開。</span>';
+  }
+  c.log.push(fline);
+
+  c.round++;
+  if(G.p.wounds >= G.p.woundMax){ checkDown(); return; }
+  renderAll();
+}
+function calcWounds(dmgRoll, targetBody){
+  if(dmgRoll.tens >= 1) return 1 + dmgRoll.tens;
+  if(dmgRoll.max >= targetBody) return 1;
+  return 0;
+}
+function weaponBonus(){
+  const w = G.p.weapon;
+  if(w==='rare') return 2;
+  if(!w) return 0;
+  return 1;
+}
+function combatWin(){
+  const c = G.combat;
+  SFX.good();
+  G.combat = null;
+  logAdd('戰鬥勝利。');
+  if(c.ev){
+    const msg = c.isRisk ? '你擊退了來敵，但未得任何好處。' : gainTier(c.ev.win);
+    finishResolution('⚔️ 戰鬥勝利', msg + '<div style="margin-top:8px;color:#a89878">經驗：擊敗敵人（每場遊戲最多累積 3 點）。</div>', 'good');
+    addExp(1);
+  }else{
+    G.phase='idle';
+    renderAll();
+  }
+}
+function checkDown(){
+  if(G.p.wounds >= G.p.woundMax){
+    // 瀕死：投死亡與殘廢表
+    const r = d10();
+    let txt = '';
+    if(r<=4){
+      txt = '<div style="font-size:16px;color:#e8a0a2;letter-spacing:3px;margin-bottom:10px">☠ 你倒下了</div>'+
+            '<div>刀光散去，江湖上再無你的名字。死亡與殘廢表（外傷）擲出 '+r+'：快速/痛苦的死亡。</div>';
+      G.phase='dead'; G.deadHtml = txt; G.combat=null;
+      unlockAch('death','江湖路遠 · 身死道消');
+      SFX.bad();
+      renderAll();
+      return true;
+    }else{
+      const quirks = ['失明','失聰','斷肢','喉骨碎裂','可怕的傷疤','面容變形','抽搐','牙齒脫落'];
+      const q = quirks[rnd(quirks.length)-1];
+      G.p.quirks.push(q);
+      G.p.wounds = Math.max(0, G.p.woundMax-1);
+      toast('你撿回一條命，卻落下「'+q+'」的病根。','bad');
+      G.combat=null; G.phase='idle';
+      logAdd('瀕死：獲得怪癖「'+q+'」');
+      renderAll();
+      return true;
+    }
+  }
+  return false;
+}
+
+/* ============================================================
+   13. 移動 / 旅行
+   ============================================================ */
+function openMap(){
+  const mask = mkEl('div','mask');
+  const dlg = mkEl('div','dialog');
+  dlg.innerHTML = '<h3><span>🗺️ 江湖輿圖</span><button class="btn ghost" style="padding:2px 10px;font-size:12px" id="mapclose">關閉</button></h3>';
+
+  const body = mkEl('div','body');
+  // SVG 地圖
+  const xs = Object.values(LOCS).map(l=>l.x), ys = Object.values(LOCS).map(l=>l.y);
+  const minX=Math.min.apply(null,xs)-40, maxX=Math.max.apply(null,xs)+40;
+  const minY=Math.min.apply(null,ys)-40, maxY=Math.max.apply(null,ys)+40;
+  const W = 720, H = 620;
+  const sx = v => ((v-minX)/(maxX-minX))*W;
+  const sy = v => ((v-minY)/(maxY-minY))*H;
+
+  let svg = '<svg viewBox="0 0 '+W+' '+H+'" width="100%" style="min-width:520px">';
+  svg += '<rect width="'+W+'" height="'+H+'" fill="#0c0805"/>';
+  // 道路
+  const drawn = {};
+  Object.keys(ROADS).forEach(a=>{
+    Object.keys(ROADS[a]).forEach(b=>{
+      const key = [a,b].sort().join('-');
+      if(drawn[key]) return; drawn[key]=1;
+      const A=LOCS[a], B=LOCS[b];
+      if(!A||!B) return;
+      svg += '<line x1="'+sx(A.x)+'" y1="'+sy(A.y)+'" x2="'+sx(B.x)+'" y2="'+sy(B.y)+
+             '" stroke="#3a2c1c" stroke-width="1.2" stroke-dasharray="3 3"/>';
+    });
+  });
+  // 節點
+  Object.keys(LOCS).forEach(id=>{
+    const L = LOCS[id];
+    const here = id===G.loc;
+    const reach = ROADS[G.loc] && ROADS[G.loc][id]!=null;
+    const col = here ? '#e6c458' : reach ? '#c9a227' : '#6a5638';
+    svg += '<g class="mapnode" data-loc="'+id+'">';
+    svg += '<circle cx="'+sx(L.x)+'" cy="'+sy(L.y)+'" r="'+(here?8:reach?6:4.5)+
+           '" fill="'+(here?'#8a6414':reach?'#4a3826':'#241a12')+
+           '" stroke="'+col+'" stroke-width="'+(here?2.4:1.6)+'"/>';
+    svg += '<text x="'+(sx(L.x)+10)+'" y="'+(sy(L.y)+4)+'" font-size="11" fill="'+
+           (here?'#e6c458':reach?'#d4c5a2':'#7a6850')+'">'+esc(L.n)+'</text>';
+    svg += '</g>';
+  });
+  svg += '</svg>';
+
+  body.innerHTML = '<div style="font-size:12.5px;color:#a89878;margin-bottom:8px">'+
+    '🟡 金環＝你當前所在　🟡 空心＝可直達　⚫ 灰＝需經他處轉道</div>'+
+    '<div class="mapwrap">'+svg+'</div>'+
+    '<div style="font-size:12.5px;color:#a89878;margin:12px 0 6px">或從下方列表選擇目的地：</div>';
+
+  const list = mkEl('div','');
+  const roads = ROADS[G.loc] || {};
+  const ids = Object.keys(roads).sort((a,b)=>roads[a]-roads[b]);
+  if(ids.length===0){
+    list.innerHTML = '<div style="color:#a89878">此處無路可通，你被困住了。</div>';
+  }
+  ids.forEach(id=>{
+    const L = LOCS[id];
+    const dist = roads[id];
+    const days = Math.max(1, Math.ceil(dist/40));
+    const row = mkEl('div','shopitem');
+    row.innerHTML = '<div><div class="nm">'+esc(L.n)+'　<span style="font-size:11.5px;color:#a89878">'+esc(L.k)+'</span></div>'+
+      '<div class="pr">'+dist+' 里　約 '+days+' 日　需乾糧 '+days+' 份</div></div>';
+    const b = mkEl('button','btn primary','前往');
+    b.onclick = ()=>{ closeModal(); travelTo(id, dist, days); };
+    row.appendChild(b);
+    list.appendChild(row);
+  });
+  body.appendChild(list);
+  dlg.appendChild(body);
+  mask.appendChild(dlg);
+  $('#modal-root').appendChild(mask);
+  mask.querySelector('#mapclose').onclick = closeModal;
+  mask.addEventListener('click', e=>{ if(e.target===mask) closeModal(); });
+  mask.querySelectorAll('.mapnode').forEach(g=>{
+    g.onclick = ()=>{
+      const id = g.getAttribute('data-loc');
+      if(id===G.loc){ toast('你已在'+LOCS[id].n+'。'); return; }
+      const d = (ROADS[G.loc]||{})[id];
+      if(d==null){ toast('此處無直達之路，須經他處轉道。'); return; }
+      closeModal();
+      travelTo(id, d, Math.max(1, Math.ceil(d/40)));
+    };
+  });
+}
+
+function travelTo(id, dist, days){
+  G.loc = id;
+  G.day += days;
+  let msgs = [];
+  let starve = 0;
+  for(let i=0;i<days;i++){
+    if(G.p.food>0){ G.p.food--; }
+    else { starve++; }
+  }
+  msgs.push('你走了 '+days+' 日，抵達 <b>'+LOCS[id].n+'</b>。');
+  if(starve>0){
+    G.p.wounds = Math.min(G.p.woundMax, G.p.wounds + Math.ceil(starve/2));
+    msgs.push('<span style="color:#e8a0a2">⚠ 乾糧不足，你餓了 '+starve+' 天，傷勢 +'+Math.ceil(starve/2)+'。</span>');
+    SFX.bad();
+  }
+  // 每 7 天生存檢定
+  if(days>=7){
+    const res = doCheck(sk('survive'), 6);
+    if(!res.ok){
+      G.p.wounds = Math.min(G.p.woundMax, G.p.wounds+1);
+      msgs.push('<span style="color:#e8a0a2">長途跋涉令你舊傷復發（生存檢定失敗，傷勢 +1）。</span>');
+    }else{
+      msgs.push('<span style="color:#8fd08f">長途跋涉，你安然挺過（生存檢定成功）。</span>');
+    }
+  }
+  // 途中隨機遭遇
+  if(Math.random()<0.30){
+    const r = rnd(100);
+    if(r<=50) { const c = rnd(20)+5; G.p.coins+=c; msgs.push('途中遇見好心人，施捨你 '+c+' 文銅錢。'); }
+    else if(r<=80){ G.p.wounds = Math.min(G.p.woundMax, G.p.wounds+1); msgs.push('<span style="color:#e8a0a2">途中遇劫，你受了 1 點傷勢。</span>'); }
+    else { const it = LOOT_ITEMS[rnd(LOOT_ITEMS.length)-1]; addItem(it,1); msgs.push('途中拾得「'+it+'」×1。'); }
+  }
+  G.p.items['乾糧'] = G.p.items['乾糧']||0;
+
+  logAdd('抵達 '+LOCS[id].n+'（第 '+G.day+' 日）');
+  G.phase='idle'; G.ev=null; G.resultHtml=null;
+  renderAll();
+  toast(msgs.join(' ').replace(/<[^>]+>/g,''), 'good');
+  // 顯示旅行摘要
+  G.phase='result';
+  G.resultHtml = '<div style="font-size:15px;color:#e6c458;letter-spacing:2px;font-weight:700;margin-bottom:10px">🚶 旅途</div>'+
+                 msgs.map(m=>'<div style="margin-bottom:6px">'+m+'</div>').join('');
+  renderAll();
+  checkDown();
+}
+
+/* ============================================================
+   14. 商店
+   ============================================================ */
+let SHOP_STOCK = {};
+function openShop(ev){
+  let items = [];
+  const txt = ev.text || '';
+  const parts = txt.split('|');
+  for(let i=1;i<parts.length;i++){
+    const seg = parts[i].split(':');
+    if(seg.length>=3) items.push({name:seg[0], price:parseInt(seg[1]), limit:parseInt(seg[2]), sold:0});
+  }
+  if(!items.length){
+    items = [{name:'乾糧',price:6,limit:5,sold:0},{name:'金瘡藥',price:40,limit:2,sold:0}];
+  }
+  SHOP_STOCK = items;
+
+  const mask = mkEl('div','mask');
+  const dlg = mkEl('div','dialog');
+  dlg.innerHTML = '<h3><span>🏪 商人</span><button class="btn ghost" style="padding:2px 10px;font-size:12px" id="shopclose">離開</button></h3>';
+  const body = mkEl('div','body');
+  body.innerHTML = '<div style="font-size:13px;color:#a89878;margin-bottom:10px">'+
+    esc(txt.split('|')[0])+'</div>';
+  const list = mkEl('div','');
+  const rerender = ()=>{
+    list.innerHTML='';
+    SHOP_STOCK.forEach(it=>{
+      const row = mkEl('div','shopitem');
+      const left = it.limit - it.sold;
+      row.innerHTML = '<div><div class="nm">'+esc(it.name)+'</div>'+
+        '<div class="pr">'+it.price+' 文　剩 '+left+' 件</div></div>';
+      const b = mkEl('button','btn '+(left>0&&G.p.coins>=it.price?'primary':'ghost'),'購買');
+      b.disabled = !(left>0 && G.p.coins>=it.price);
+      b.onclick = ()=>{
+        if(left<=0){ toast('這件已經賣完了。'); return; }
+        if(G.p.coins<it.price){ toast('銅錢不足，還差 '+(it.price-G.p.coins)+' 文。','bad'); return; }
+        G.p.coins -= it.price;
+        it.sold++;
+        addItem(it.name,1);
+        SFX.click();
+        toast('購得「'+it.name+'」。','good');
+        rerender();
+        renderHUD();
+      };
+      row.appendChild(b);
+      list.appendChild(row);
+    });
+    body.querySelector('#shopcoins').textContent = G.p.coins;
+  };
+  body.appendChild(mkEl('div','', '<div style="font-size:12.5px;color:#a89878;margin-bottom:8px">💰 你身上有 <b id="shopcoins" style="color:#e6c458">'+G.p.coins+'</b> 文</div>'));
+  body.appendChild(list);
+  // 重新綁定（因為 innerHTML）
+  body.querySelector('#shopcoins').id='shopcoins';
+  rerender();
+  dlg.appendChild(body);
+  mask.appendChild(dlg);
+  $('#modal-root').appendChild(mask);
+  mask.querySelector('#shopclose').onclick = ()=>{
+    closeModal();
+    G.phase='idle'; G.ev=null; renderAll();
+  };
+  mask.addEventListener('click', e=>{ if(e.target===mask){ mask.querySelector('#shopclose').click(); } });
+}
+
+function closeModal(){
+  const r = $('#modal-root');
+  while(r.firstChild) r.removeChild(r.firstChild);
+}
+
+/* ============================================================
+   15. 紀錄 / 成就
+   ============================================================ */
+function logAdd(text){
+  if(!G) return;
+  G.log.push({d:G.day, t:text});
+  if(G.log.length>200) G.log.shift();
+}
+function openLog(){
+  const mask = mkEl('div','mask');
+  const dlg = mkEl('div','dialog');
+  dlg.innerHTML = '<h3><span>📜 江湖紀錄</span><button class="btn ghost" style="padding:2px 10px;font-size:12px" id="lc">關閉</button></h3>';
+  const body = mkEl('div','body');
+  body.innerHTML = '<div class="tabbar">'+
+    '<button data-tab="hist" class="on">行旅紀錄</button>'+
+    '<button data-tab="ach">成就</button></div><div id="tabbody"></div>';
+  dlg.appendChild(body);
+  mask.appendChild(dlg);
+  $('#modal-root').appendChild(mask);
+  mask.querySelector('#lc').onclick = closeModal;
+  mask.addEventListener('click', e=>{ if(e.target===mask) closeModal(); });
+
+  const tb = body.querySelector('#tabbody');
+  const renderTab = (tab)=>{
+    if(tab==='hist'){
+      if(!G.log.length){ tb.innerHTML='<div style="color:#a89878">尚無紀錄。</div>'; return; }
+      tb.innerHTML = G.log.slice().reverse().map(l=>
+        '<div class="log-line"><span class="t">第 '+l.d+' 日</span>'+esc(l.t)+'</div>').join('');
+    }else{
+      if(!ACH.length){ tb.innerHTML='<div style="color:#a89878">尚未解鎖任何成就。</div>'; return; }
+      tb.innerHTML = ACH.map(a=>
+        '<div class="log-line">🏆 '+esc(a.label)+'<span class="t" style="float:right">'+esc(a.date)+'</span></div>').join('');
+    }
+  };
+  renderTab('hist');
+  body.querySelectorAll('.tabbar button').forEach(b=>{
+    b.onclick = ()=>{
+      body.querySelectorAll('.tabbar button').forEach(x=>x.classList.remove('on'));
+      b.classList.add('on');
+      renderTab(b.getAttribute('data-tab'));
+    };
+  });
+}
+
+/* ============================================================
+   16. 角色面板
+   ============================================================ */
+function openChar(){
+  if(!G||!G.p){ toast('尚未創建角色。'); return; }
+  const mask = mkEl('div','mask');
+  const dlg = mkEl('div','dialog');
+  dlg.innerHTML = '<h3><span>🧍 角色卡</span><button class="btn ghost" style="padding:2px 10px;font-size:12px" id="cc">關閉</button></h3>';
+  const body = mkEl('div','body');
+  const p = G.p;
+  let h = '<h4>基本</h4><p><b class="k">姓名：</b>'+esc(p.name)+'　<b class="k">職業：</b>'+esc(p.career)+'<br>'+
+    '<b class="k">等級：</b>'+p.level+'　<b class="k">傷勢：</b>'+p.wounds+'/'+p.woundMax+
+    '　<b class="k">殺氣：</b>'+p.level+'（暗值 '+p.kills+'）<br>'+
+    '<b class="k">銅錢：</b>'+p.coins+' 文　<b class="k">乾糧：</b>'+(p.items['乾糧']||0)+' 份<br>'+
+    '<b class="k">酒量上限：</b>'+p.level+' 斤</p>';
+
+  h += '<h4>招牌絕技</h4><p>'+(SIGNATURES.find(x=>x.id===p.sig)||{n:'—',d:''}).n+'：'+
+       (SIGNATURES.find(x=>x.id===p.sig)||{d:''}).d+'</p>';
+  h += '<h4>拆招</h4><p>'+(PARRIES.find(x=>x.id===p.parry)||{n:'—'}).n+'（'+
+       (SKILLS[(PARRIES.find(x=>x.id===p.parry)||{sk:'light'}).sk]||{n:'—'}).n+'）</p>';
+
+  h += '<h4>特殊資源</h4><p>'+(p.perk?esc(p.perk.label)+(p.perk.amt?('（'+p.perk.amt+'）'):''):'無特殊資源')+'</p>';
+
+  h += '<h4>技能</h4><div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(130px,1fr));gap:6px">';
+  Object.keys(SKILLS).forEach(id=>{
+    const s = SKILLS[id];
+    const v = p.skills[id]||0;
+    h += '<div style="font-size:12.5px;padding:4px 8px;border:1px solid #4a3826;border-radius:6px;background:rgba(0,0,0,.24)">'+
+      esc(s.n)+' <b style="color:#e6c458;float:right">'+v+'</b></div>';
+  });
+  h += '</div>';
+
+  if(p.quirks.length){
+    h += '<h4>怪癖</h4><p>'+p.quirks.map(q=>esc(q)).join('、')+'</p>';
+  }
+  const items = Object.keys(p.items||{}).filter(k=>p.items[k]>0);
+  h += '<h4>行囊</h4><p>'+(items.length?items.map(k=>esc(k)+'×'+p.items[k]).join('、'):'空空如也')+'</p>';
+
+  body.innerHTML = h;
+  dlg.appendChild(body);
+  mask.appendChild(dlg);
+  $('#modal-root').appendChild(mask);
+  mask.querySelector('#cc').onclick = closeModal;
+  mask.addEventListener('click', e=>{ if(e.target===mask) closeModal(); });
+}
+
+/* ============================================================
+   17. 存檔 / 讀檔
+   ============================================================ */
+function openSave(){
+  const mask = mkEl('div','mask');
+  const dlg = mkEl('div','dialog');
+  dlg.innerHTML = '<h3><span>💾 存檔</span><button class="btn ghost" style="padding:2px 10px;font-size:12px" id="sc">關閉</button></h3>';
+  const body = mkEl('div','body');
+  const has = !!localStorage.getItem(SAVE_KEY);
+  let h = '<p>存檔會保存在此瀏覽器的本機儲存空間中。</p>';
+  if(has){
+    try{
+      const d = JSON.parse(localStorage.getItem(SAVE_KEY));
+      h += '<p style="font-size:12.5px;color:#a89878">現有存檔：'+esc(d.p.name)+'（'+esc(d.p.career)+'）第 '+d.day+' 日 · '+
+           esc((LOCS[d.loc]||{}).n||'')+' · 第 '+d.p.level+' 級</p>';
+    }catch(e){}
+  }
+  body.innerHTML = h;
+  const row = mkEl('div','btn-row');
+  const b1 = mkEl('button','btn primary','💾 儲存進度');
+  b1.onclick = ()=>{
+    if(!G||!G.p){ toast('尚未開始遊戲。','bad'); return; }
+    try{
+      localStorage.setItem(SAVE_KEY, JSON.stringify(G));
+      SFX.good(); toast('已儲存。','good');
+    }catch(e){ toast('儲存失敗：'+e.message,'bad'); }
+  };
+  const b2 = mkEl('button','btn '+(has?'primary':'ghost'),'📂 讀取進度');
+  b2.disabled = !has;
+  b2.onclick = ()=>{
+    try{
+      const d = JSON.parse(localStorage.getItem(SAVE_KEY));
+      if(!d||!d.p){ toast('存檔損壞。','bad'); return; }
+      G = d; G.phase = 'idle'; G.ev=null; G.combat=null; G.resultHtml=null;
+      closeModal(); renderAll();
+      SFX.good(); toast('讀取成功。','good');
+    }catch(e){ toast('讀取失敗：'+e.message,'bad'); }
+  };
+  const b3 = mkEl('button','btn ghost','🗑️ 刪除存檔');
+  b3.disabled = !has;
+  b3.onclick = ()=>{ localStorage.removeItem(SAVE_KEY); closeModal(); toast('存檔已刪除。'); };
+  row.appendChild(b1); row.appendChild(b2); row.appendChild(b3);
+  body.appendChild(row);
+
+  // 音效開關
+  const srow = mkEl('div','btn-row');
+  const sb = mkEl('button','btn ghost', (soundOn?'🔊 音效：開':'🔇 音效：關'));
+  sb.onclick = ()=>{ soundOn=!soundOn; sb.textContent = soundOn?'🔊 音效：開':'🔇 音效：關'; if(soundOn) SFX.click(); };
+  srow.appendChild(sb);
+  body.appendChild(mkEl('h4','','設定'));
+  body.appendChild(srow);
+
+  dlg.appendChild(body);
+  mask.appendChild(dlg);
+  $('#modal-root').appendChild(mask);
+  mask.querySelector('#sc').onclick = closeModal;
+  mask.addEventListener('click', e=>{ if(e.target===mask) closeModal(); });
+}
+
+/* ============================================================
+   18. 說明文件
+   ============================================================ */
+function openHelp(firstTime){
+  const mask = mkEl('div','mask');
+  const dlg = mkEl('div','dialog');
+  dlg.innerHTML = '<h3><span>📖 江湖入門</span>'+(firstTime?'':'<button class="btn ghost" style="padding:2px 10px;font-size:12px" id="hc">關閉</button>')+'</h3>';
+  const body = mkEl('div','body');
+  body.innerHTML = `
+<h4>一、遊戲目標</h4>
+<p>你是一名無門無派的獨行客，從地圖正中的 <b class="k">落雁城</b> 出發。
+每到一處，擲一次 <b class="k">D100</b>，看看遇上什麼事。
+你可以一路接任務、做買賣、戰強敵、結恩怨、升等級，直到走完你想走的主線，或迎來你選定的結局。
+<span class="hl">這遊戲沒有唯一的「勝利條件」</span>——活下來、走得更遠、解鎖更多結局，就是你的成就。</p>
+
+<h4>二、看懂畫面</h4>
+<p>請看畫面最上方的 <b class="k">🟡 資訊列</b>：</p>
+<ul>
+<li>💰 <b>銅錢</b>：括號外的數字就是你身上的錢，買賣、賄賂、住宿都靠它。</li>
+<li>❤️ <b>傷勢</b>：左邊是目前的傷勢，右邊是上限。傷勢累積到上限就會<b class="wn">瀕死</b>！</li>
+<li>⭐ <b>等級</b>：1–9 級，等級越高，抗性與技能越強。</li>
+<li>🍚 <b>乾糧</b>：旅行每天吃 1 份，吃完會餓肚子並受傷。</li>
+<li>📅 <b>天數</b>：你在江湖上走過的日子。</li>
+</ul>
+<p>再往下一行是 <b class="k">當前地點</b> 與你的 <b class="k">職業</b>。畫面最下方是 <b class="k">底部導航列</b>：</p>
+<ul>
+<li>📖 <b>說明</b>：就是這一頁。</li>
+<li>🗺️ <b>移動</b>：打開輿圖，選擇下一個去處（會顯示距離、天數與所需乾糧）。</li>
+<li>🧍 <b>角色</b>：查看角色卡、技能、行囊與怪癖。</li>
+<li>💾 <b>存檔</b>：儲存 / 讀取 / 刪除進度，也能開關音效。</li>
+<li>📜 <b>紀錄</b>：查看走過的路線與已解鎖的成就。</li>
+</ul>
+
+<h4>三、操作步驟</h4>
+<p><b>步驟 1</b>　在起始畫面點「<b class="k">踏入江湖</b>」，輸入姓名、選擇職業，分配技能點數，選招牌絕技與拆招，最後擲一次 D100 決定特殊資源。</p>
+<p><b>步驟 2</b>　進入落雁城後，點畫面中央的 <b class="k">🎲 擲 D100 探遭遇</b>。</p>
+<p><b>步驟 3</b>　依事件類型處理：</p>
+<ul>
+<li>🌿 <b>好運（01–30）</b>：直接獲得收穫，無須檢定。</li>
+<li>🔵 <b>機遇（31–60）</b>：可「接下」或「婉拒」。接下後須擲技能檢定，成功有賞、失敗受損。</li>
+<li>⚔️ <b>風險（61–75）</b>：躲不過，只能擲技能檢定或拔刀應戰。成功無收益，失敗按檔位受損。</li>
+<li>🌑 <b>厄運（76–85）</b>：直接結算損失，沒有轉圜餘地。</li>
+<li>🏪 <b>商人（86–94）</b>：自願交易，高價出售、限量售完即止。</li>
+<li>📜 <b>主線（95–100）</b>：依「前置—檢定—結算—推進」流程執行。</li>
+</ul>
+<p><b>步驟 4</b>　事件處理完後，點「<b class="k">繼續前行</b>」回到待機狀態，再決定要留在原地擲骰，或打開輿圖移動。</p>
+<p><b>步驟 5</b>　移動時系統會自動扣除天數與乾糧，並可能觸發途中遭遇。每 7 天會自動做一次生存檢定（TN 6）。</p>
+
+<h4>四、技能檢定怎麼看</h4>
+<p>技能等級 <b class="k">0 級</b>＝投 2d10 取<b>最低</b>；<b class="k">1 級</b>＝投 1d10；<b class="k">2 級</b>＝投 2d10 取最高；<b class="k">3 級</b>＝投 3d10 取最高。
+骰出的<b class="k">最大值 ≥ TN</b> 即為成功；擲出 <b class="k">10</b> 是大成功。</p>
+<p>TN 標準是 <b class="k">6</b>，困難 <b class="k">8</b>，極難 <b class="k">9–10</b>。</p>
+
+<h4>五、戰鬥</h4>
+<p>戰鬥中你會看到雙方的 <b class="k">閃避</b>、<b class="k">體魄</b> 與傷勢條。</p>
+<ul>
+<li>你攻擊時，投 <b class="k">外功</b> 骰池，最大值 ≥ 敵人閃避即命中。</li>
+<li>命中後投 <b class="k">力量 + 武器加值</b> 的傷害骰池：最大值 ≥ 敵人体魄＝1 傷；擲出 10 則傷害更高。</li>
+<li>敵人反擊時同理，投 ≥ 你的<b class="k">閃避</b> 才會命中。</li>
+<li>你有<b class="k">拆招</b>時，會自動嘗試化解敵人的攻擊。</li>
+<li>傷勢累積到上限＝<b class="wn">瀕死</b>，將投死亡與殘廢表，可能身死或落下殘疾。</li>
+</ul>
+
+<h4>六、特殊機制與小訣竅</h4>
+<ul>
+<li><b class="k">機遇可以婉拒</b>：沒把握的檢定，搖頭走開不會有任何損失——這是最好的保命符。</li>
+<li><b class="k">風險躲不掉</b>：遇到風險，先確認自己的技能等級夠不夠，否則會受傷。</li>
+<li><b class="k">乾糧是命脈</b>：移動前先確認乾糧夠不夠，長途旅行前可在商人處補貨。</li>
+<li><b class="k">聲望與勢力</b>：主線事件的成敗會影響十大勢力對你的觀感（本版以文字提示呈現）。</li>
+<li><b class="k">成就系統</b>：走到結局（包含失敗結局）都會解鎖成就，鼓勵你重複遊玩。</li>
+</ul>
+
+<h4>七、存檔</h4>
+<p>點底部 <b class="k">💾 存檔</b> 可隨時儲存或讀取。存檔保存在你的瀏覽器本機，換裝置或清除瀏覽器資料就會消失。</p>
+`;
+  dlg.appendChild(body);
+  const foot = mkEl('div','foot');
+  const ok = mkEl('button','btn primary', firstTime ? '我準備好了，開始遊戲' : '我明白了');
+  ok.onclick = ()=>{
+    SFX.open();
+    closeModal();
+    if(firstTime){ startCreate(); }
+  };
+  foot.appendChild(ok);
+  dlg.appendChild(foot);
+  mask.appendChild(dlg);
+  $('#modal-root').appendChild(mask);
+  if(!firstTime){
+    mask.querySelector('#hc').onclick = closeModal;
+    mask.addEventListener('click', e=>{ if(e.target===mask) closeModal(); });
+  }
+}
+
+/* ============================================================
+   19. 標題畫面
+   ============================================================ */
+function renderTitle(){
+  const st = $('#stage');
+  st.innerHTML = '';
+  const wrap = mkEl('div','fade-in');
+  wrap.style.cssText = 'display:flex;flex-direction:column;align-items:center;justify-content:center;min-height:70dvh;text-align:center;padding:20px 0';
+  wrap.innerHTML = `
+    <div style="font-size:44px;letter-spacing:10px;color:#c9a227;text-shadow:0 0 30px rgba(201,162,39,.45),0 3px 0 #000;margin-bottom:6px">無情刀</div>
+    <div style="font-size:26px;letter-spacing:14px;color:#d4c5a2;margin-bottom:22px">獨行志</div>
+    <div style="font-size:12.5px;color:#a89878;line-height:2;letter-spacing:1px;max-width:340px">
+      一人、一骰、一冊即可開局<br>
+      江湖裡無門無派的獨行客<br>
+      從地圖正中的落雁城出發
+    </div>
+    <div style="width:120px;height:1px;background:linear-gradient(90deg,transparent,#c9a227,transparent);margin:26px 0"></div>
+  `;
+  const b1 = mkEl('button','btn primary','踏入江湖');
+  b1.style.cssText = 'font-size:16px;padding:13px 42px;letter-spacing:5px';
+  b1.onclick = ()=>{ SFX.open(); openHelp(true); };
+  wrap.appendChild(b1);
+  const has = !!localStorage.getItem(SAVE_KEY);
+  if(has){
+    const b2 = mkEl('button','btn ghost','繼續前塵');
+    b2.style.cssText = 'margin-top:14px;padding:10px 32px';
+    b2.onclick = ()=>{
+      try{
+        G = JSON.parse(localStorage.getItem(SAVE_KEY));
+        G.phase='idle'; G.ev=null; G.combat=null; G.resultHtml=null;
+        SFX.open(); renderAll();
+      }catch(e){ toast('存檔損壞。','bad'); }
+    };
+    wrap.appendChild(b2);
+  }
+  const b3 = mkEl('button','btn ghost','江湖入門');
+  b3.style.cssText = 'margin-top:10px;padding:8px 26px;font-size:13px';
+  b3.onclick = ()=>{ SFX.open(); openHelp(false); };
+  wrap.appendChild(b3);
+
+  st.appendChild(wrap);
+}
+
+/* ============================================================
+   20. 創角
+   ============================================================ */
+let C = null; // 創角暫存
+
+function startCreate(){
+  C = {
+    name:'', career:'', sig:'sg1', parry:'p1',
+    skills:{}, perk:null, rolled:false
+  };
+  // 初始化技能
+  Object.keys(SKILLS).forEach(k=>{ C.skills[k] = SKILLS[k].base; });
+  renderCreate();
+}
+function catUsed(catId){
+  let u=0;
+  Object.keys(SKILLS).forEach(k=>{
+    if(SKILLS[k].cat===catId) u += (C.skills[k]-SKILLS[k].base);
+  });
+  return u;
+}
+function renderCreate(){
+  const st = $('#stage');
+  st.innerHTML='';
+  const wrap = mkEl('div','fade-in');
+  wrap.innerHTML = '<div class="loc-head"><h2>創建角色</h2><p>選招牌絕技、拆招、資源、技能、怪癖、職業；記下角色卡數據。</p></div>';
+
+  // 姓名
+  const f1 = mkEl('div','field');
+  f1.innerHTML = '<label>① 姓名</label><input id="in-name" placeholder="為你的獨行客取個名字" value="'+esc(C.name)+'">';
+  wrap.appendChild(f1);
+  f1.querySelector('#in-name').oninput = e=>{ C.name = e.target.value; };
+
+  // 職業
+  const f2 = mkEl('div','field');
+  let opts = '<option value="">— 請選擇職業 —</option>';
+  CAREERS.forEach(c=>{ opts += '<option value="'+esc(c.n)+'"'+(C.career===c.n?' selected':'')+'>'+esc(c.n)+'（工錢 '+c.pay+'）</option>'; });
+  f2.innerHTML = '<label>② 職業（起始錢財 ＝ 職業起始工錢 × 2）</label><select id="in-career">'+opts+'</select>'+
+    '<div id="career-info" style="font-size:12px;color:#a89878;margin-top:6px"></div>';
+  wrap.appendChild(f2);
+  const sel = f2.querySelector('#in-career');
+  const info = f2.querySelector('#career-info');
+  const updInfo = ()=>{
+    const c = CAREERS.find(x=>x.n===C.career);
+    info.innerHTML = c ? ('前置條件：'+esc(c.pre)+'　·　起始銅錢：<b style="color:#e6c458">'+(c.pay*2)+'</b> 文') : '';
+  };
+  sel.onchange = e=>{ C.career = e.target.value; updInfo(); };
+  updInfo();
+
+  // 技能分配
+  const skBox = mkEl('div','');
+  skBox.innerHTML = '<div style="font-size:12.5px;color:#a89878;margin:6px 0 10px">③ 技能分配（每級 1 點，單項最高 3 級；防禦類基礎 5，每點 +1）</div>';
+  CATS.forEach(cat=>{
+    const box = mkEl('div','skillcat');
+    const left = cat.pool - catUsed(cat.id);
+    const hd = mkEl('div','hd');
+    hd.innerHTML = '<span>'+cat.n+'　<span style="font-size:11px;color:#a89878">'+cat.hint+'</span></span>'+
+                   '<span class="pts">剩餘 <b style="color:#e6c458">'+left+'</b> / '+cat.pool+'</span>';
+    box.appendChild(hd);
+    const bd = mkEl('div','bd');
+    Object.keys(SKILLS).forEach(k=>{
+      if(SKILLS[k].cat!==cat.id) return;
+      const s = SKILLS[k];
+      const chip = mkEl('div','sk-chip');
+      chip.innerHTML = '<span class="nm">'+esc(s.n)+'</span><button data-k="'+k+'" data-d="-1">−</button>'+
+        '<span class="v" id="v-'+k+'">'+C.skills[k]+'</span><button data-k="'+k+'" data-d="1">＋</button>';
+      bd.appendChild(chip);
+    });
+    box.appendChild(bd);
+    skBox.appendChild(box);
+  });
+  wrap.appendChild(skBox);
+
+  // 招牌絕技 / 拆招
+  const f3 = mkEl('div','field');
+  let sigOpts = '';
+  SIGNATURES.forEach(s=>{ sigOpts += '<option value="'+s.id+'"'+(C.sig===s.id?' selected':'')+'>'+esc(s.n)+'　—　'+esc(s.d)+'</option>'; });
+  f3.innerHTML = '<label>④ 招牌絕技（選 1 項）</label><select id="in-sig">'+sigOpts+'</select>';
+  wrap.appendChild(f3);
+  f3.querySelector('#in-sig').onchange = e=>{ C.sig=e.target.value; };
+
+  const f4 = mkEl('div','field');
+  let parOpts = '';
+  PARRIES.forEach(p=>{ parOpts += '<option value="'+p.id+'"'+(C.parry===p.id?' selected':'')+'>'+esc(p.n)+'（'+esc(SKILLS[p.sk].n)+'）</option>'; });
+  f4.innerHTML = '<label>⑤ 拆招（選 1 項）</label><select id="in-parry">'+parOpts+'</select>';
+  wrap.appendChild(f4);
+  f4.querySelector('#in-parry').onchange = e=>{ C.parry=e.target.value; };
+
+  // 資源
+  const f5 = mkEl('div','field');
+  f5.innerHTML = '<label>⑥ 特殊資源（投 1 次 D100 決定）</label>'+
+    '<div id="res-out" style="font-size:13px;color:#d4c5a2;padding:10px;border:1px solid #4a3826;border-radius:8px;background:rgba(0,0,0,.24);min-height:44px">'+
+    (C.rolled ? ('你擲出 <b style="color:#e6c458">'+C.rollVal+'</b>：<b>'+esc(C.perk.n)+'</b><br><span style="font-size:12px;color:#a89878">'+esc(C.perk.d)+'</span>')
+              : '尚未擲骰。')+'</div>';
+  wrap.appendChild(f5);
+  const rb = mkEl('button','btn ghost','🎲 擲 D100 決定資源');
+  rb.style.marginTop='8px';
+  rb.onclick = ()=>{
+    SFX.dice();
+    const v = rnd(100);
+    C.rollVal = v;
+    let r = RESOURCES[RESOURCES.length-1];
+    for(const x of RESOURCES){ if(v>=x.min && v<=x.max){ r=x; break; } }
+    C.perk = r; C.rolled = true;
+    f5.querySelector('#res-out').innerHTML = '你擲出 <b style="color:#e6c458">'+v+'</b>：<b>'+esc(r.n)+'</b><br>'+
+      '<span style="font-size:12px;color:#a89878">'+esc(r.d)+'</span>';
+    rb.disabled = true;
+  };
+  if(C.rolled) rb.disabled = true;
+  f5.appendChild(rb);
+
+  // 開始
+  const row = mkEl('div','btn-row');
+  const go = mkEl('button','btn primary','⚔️ 仗刀入江湖');
+  go.onclick = ()=>finishCreate();
+  row.appendChild(go);
+  wrap.appendChild(row);
+
+  st.appendChild(wrap);
+
+  // 技能加減事件
+  wrap.querySelectorAll('.sk-chip button').forEach(b=>{
+    b.onclick = ()=>{
+      const k = b.getAttribute('data-k');
+      const d = parseInt(b.getAttribute('data-d'));
+      const s = SKILLS[k];
+      const cat = CATS.find(c=>c.id===s.cat);
+      const nv = C.skills[k] + d;
+      if(nv < s.base || nv > s.max) return;
+      if(d>0 && catUsed(s.cat) >= cat.pool) { toast('「'+cat.n+'」的點數已用盡。','bad'); return; }
+      C.skills[k] = nv;
+      SFX.click();
+      renderCreate();
+      // 保留輸入
+      document.querySelector('#in-name').value = C.name;
+    };
+  });
+}
+
+function finishCreate(){
+  if(!C.name.trim()){ toast('請先輸入姓名。','bad'); return; }
+  if(!C.career){ toast('請選擇一個職業。','bad'); return; }
+  const career = CAREERS.find(x=>x.n===C.career);
+
+  const p = {
+    name:C.name.trim(),
+    career:C.career,
+    level:1, wounds:0, woundMax:3,
+    kills:0,
+    coins: career.pay*2,
+    food: 5,
+    items:{ '乾糧':5 },
+    skills: JSON.parse(JSON.stringify(C.skills)),
+    sig:C.sig, parry:C.parry,
+    quirks:[],
+    perk:null,
+    weapon:'刀'
+  };
+  // 資源套用
+  if(C.perk) C.perk.f(p);
+  if(p.perk && p.perk.type==='rare') p.weapon='rare';
+  if(p.perk && p.perk.amt && p.perk.type==='office') p.coins += p.perk.amt;
+
+  G = {
+    p, loc:'L01', day:1,
+    phase:'idle', ev:null, resultHtml:null, combat:null,
+    log:[], lastRoll:0
+  };
+  logAdd('你從落雁城開始了江湖路。');
+  unlockAch('start','初入江湖');
+  SFX.open();
+  renderAll();
+  toast('你的江湖路開始了。','good');
+  // 初次進城擲一次落雁城事件
+  setTimeout(()=>{ if(G && G.phase==='idle') rollEvent(); }, 420);
+}
+
+/* ============================================================
+   21. 升級 / 經驗
+   ============================================================ */
+let expPool = 0;
+function addExp(n){
+  expPool += n;
+  if(expPool >= 3) expPool = 3;
+  const need = {2:1,3:2,4:3,5:4,6:5,7:6,8:7,9:8};
+  if(G.p.level < 9 && expPool >= need[G.p.level+1]){
+    G.p.level++;
+    if(G.p.level===4){ G.p.woundMax=4; }
+    if(G.p.level===7){ G.p.woundMax=5; }
+    toast('🎉 升級！你現在是 '+G.p.level+' 級。','good');
+    logAdd('升級至 '+G.p.level+' 級');
+  }
+}
+
+/* ============================================================
+   22. 全域渲染
+   ============================================================ */
+function renderAll(){
+  renderHUD();
+  if(!G || !G.p){ renderTitle(); return; }
+  renderStage();
+}
+
+/* ============================================================
+   23. 導航
+   ============================================================ */
+document.querySelectorAll('#nav button').forEach(b=>{
+  b.onclick = ()=>{
+    const k = b.getAttribute('data-nav');
+    SFX.click();
+    if(k==='help') openHelp(false);
+    else if(k==='map'){ if(!G||!G.p){toast('尚未開始遊戲。','bad');return;} if(G.phase==='combat'){toast('戰鬥中無法離開。','bad');return;} openMap(); }
+    else if(k==='char') openChar();
+    else if(k==='save') openSave();
+    else if(k==='log') openLog();
+  };
+});
+
+/* ============================================================
+   24. 啟動
+   ============================================================ */
+loadAch();
+renderTitle();
+
+// 防止 iOS 雙擊縮放
+document.addEventListener('dblclick', e=>{ e.preventDefault(); }, {passive:false});
+</script>
+</body>
+</html>
