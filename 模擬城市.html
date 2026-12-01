@@ -6,31 +6,29 @@
 <title>迷你市長 v6 — 模擬城市</title>
 <style>
   :root{
-    --cell:30px;
+    --cell:22px;
     --panel:#1e222a; --panel2:#262b35; --border:#333a47;
     --text:#e6e9ef; --muted:#8b93a3;
     --accent:#4a9eff; --green:#3ecf8e; --red:#ff6b6b; --yellow:#e8b923;
-    --orange:#ffaa00; --cyan:#00aaff; --pink:#ff6b9d;
+    --orange:#ffaa00; --cyan:#00aaff;
   }
   *{box-sizing:border-box;}
   body{
     margin:0;padding:14px;min-height:100vh;color:var(--text);
     background:radial-gradient(1200px 600px at 50% -10%,#1d2530,#0f1216 70%);
     font-family:system-ui,-apple-system,"PingFang TC","Microsoft JhengHei",sans-serif;
-    overflow-x:hidden;
   }
-  .wrap{max-width:1160px;margin:0 auto;}
+  .wrap{max-width:1280px;margin:0 auto;}
 
-  /* HUD */
   .hud{
     display:flex;flex-wrap:wrap;gap:12px;align-items:center;
     background:var(--panel);border:1px solid var(--border);
-    border-radius:12px;padding:10px 15px;margin-bottom:11px;
+    border-radius:12px;padding:11px 16px;margin-bottom:12px;
     box-shadow:0 8px 24px rgba(0,0,0,.35);
   }
-  .stat{display:flex;flex-direction:column;gap:1px;min-width:58px;}
+  .stat{display:flex;flex-direction:column;gap:1px;min-width:60px;}
   .stat .label{font-size:10.5px;color:var(--muted);letter-spacing:.5px;}
-  .stat .value{font-size:16.5px;font-weight:700;font-variant-numeric:tabular-nums;}
+  .stat .value{font-size:17px;font-weight:700;font-variant-numeric:tabular-nums;}
   .spacer{flex:1;}
 
   .btn{
@@ -42,18 +40,13 @@
   .btn:active{transform:translateY(1px);}
   .btn.paused{background:#4a3a12;border-color:#a8821a;color:#ffd257;}
   .btn.small{padding:4px 9px;font-size:11.5px;}
-  .btn.icon{padding:6px 10px;}
 
   .stage-badge{
-    display:inline-flex;align-items:center;gap:5px;
+    display:inline-flex;align-items:center;gap:6px;
     background:linear-gradient(180deg,#22354f,#1b2839);
     border:1px solid var(--accent);border-radius:99px;
-    padding:4px 11px;font-size:12px;font-weight:700;color:var(--accent);
-  }
-  .weather-badge{
-    display:inline-flex;align-items:center;gap:4px;
-    background:var(--panel2);border:1px solid var(--border);
-    border-radius:99px;padding:4px 10px;font-size:12px;font-weight:600;
+    padding:5px 13px;font-size:12.5px;font-weight:700;
+    transition:.3s;color:var(--accent);
   }
 
   .speed-group{
@@ -62,7 +55,7 @@
   }
   .speed-btn{
     background:transparent;color:var(--muted);border:none;
-    padding:5px 9px;border-radius:6px;font-size:12px;font-weight:700;
+    padding:5px 10px;border-radius:6px;font-size:12px;font-weight:700;
     cursor:pointer;font-family:inherit;transition:.15s;
   }
   .speed-btn:hover{color:var(--text);}
@@ -74,7 +67,7 @@
   .layer-bar{display:flex;gap:5px;flex-wrap:wrap;align-items:center;}
   .layer-btn{
     background:var(--panel2);color:var(--muted);border:1px solid var(--border);
-    border-radius:99px;padding:4px 10px;font-size:11px;cursor:pointer;
+    border-radius:99px;padding:4px 11px;font-size:11.5px;cursor:pointer;
     font-family:inherit;font-weight:600;transition:.15s;
   }
   .layer-btn:hover{color:var(--text);border-color:#4a5468;}
@@ -83,36 +76,14 @@
 
   .map-wrap{
     overflow:auto;background:var(--panel);border:1px solid var(--border);
-    border-radius:12px;padding:9px;box-shadow:0 8px 24px rgba(0,0,0,.35);
-    position:relative;
+    border-radius:12px;padding:6px;box-shadow:0 8px 24px rgba(0,0,0,.35);
+    max-height:78vh;
   }
-  .weather-overlay{
-    position:absolute;inset:9px;pointer-events:none;border-radius:6px;overflow:hidden;
-  }
-  .raindrop{
-    position:absolute;width:1.5px;height:12px;
-    background:linear-gradient(to bottom,rgba(170,200,255,0),rgba(170,200,255,.6));
-    animation:rainFall linear infinite;
-  }
-  .snowflake{
-    position:absolute;width:3px;height:3px;border-radius:50%;
-    background:rgba(255,255,255,.85);
-    animation:snowFall linear infinite;
-  }
-  @keyframes rainFall{
-    from{transform:translateY(-20px);}
-    to{transform:translateY(500px);}
-  }
-  @keyframes snowFall{
-    from{transform:translate(0,-10px);}
-    to{transform:translate(20px,500px);}
-  }
-  .night-tint{
-    position:absolute;inset:9px;pointer-events:none;border-radius:6px;
-    background:rgba(20,25,55,0);transition:background .8s;
-  }
+  .canvas-stack{position:relative;display:inline-block;line-height:0;}
+  .canvas-stack canvas{display:block;}
+  #mapDynamic{position:absolute;top:0;left:0;cursor:crosshair;}
 
-  .sidebar{width:335px;flex:0 0 auto;display:flex;flex-direction:column;gap:9px;}
+  .sidebar{width:320px;flex:0 0 auto;display:flex;flex-direction:column;gap:9px;}
 
   .card{
     background:var(--panel);border:1px solid var(--border);
@@ -133,59 +104,6 @@
   details.card[open] > summary::after{transform:rotate(180deg);}
   details.card[open] > summary{margin-bottom:8px;}
 
-  .grid{
-    display:grid;
-    grid-template-columns:repeat(20,var(--cell));
-    grid-template-rows:repeat(20,var(--cell));
-    border-radius:6px;overflow:hidden;
-    touch-action:none;user-select:none;
-    outline:1px solid #3a4150;
-    position:relative;
-  }
-  .cell{
-    width:var(--cell);height:var(--cell);
-    display:flex;align-items:center;justify-content:center;
-    font-size:calc(var(--cell)*.6);line-height:1;
-    cursor:pointer;position:relative;
-    box-shadow:inset 0 0 0 1px rgba(0,0,0,.10);
-    transition:filter .1s;
-  }
-  .cell:hover{filter:brightness(1.25);}
-  .cell.empty{background:#5b8c3e;}
-  .cell.road{background:#4a505c;}
-  .cell.res{background:#3d6fa8;}
-  .cell.com{background:#b8862b;}
-  .cell.ind{background:#7a5c46;}
-  .cell.park{background:#2e7d4f;}
-  .cell.power{background:#a8902a;}
-  .cell.water{background:#2a6a8a;}
-  .cell.waste{background:#5a5a5a;}
-  .cell.police{background:#3a4f8a;}
-  .cell.fire{background:#8a3a3a;}
-  .cell.school{background:#6a5a8a;}
-  .cell.hospital{background:#8a5a6a;}
-  .cell.university{background:#6a4a8a;}
-  .cell.library{background:#4a6a8a;}
-  .cell.stadium{background:#8a6a3a;}
-  .cell.disconnected{opacity:.45;box-shadow:inset 0 0 0 2px #ff6b6b !important;}
-  .cell.no-power{box-shadow:inset 0 0 0 2px var(--orange);}
-  .cell.no-water{box-shadow:inset 0 0 0 2px var(--cyan);}
-  .cell.no-power.no-water{box-shadow:inset 0 0 0 2px #ff00aa;}
-  .cell.layer-view{font-size:calc(var(--cell)*.4);}
-  .cell.crime::before{
-    content:'⚠';position:absolute;top:0;left:1px;
-    font-size:calc(var(--cell)*.4);color:#ff4444;
-    text-shadow:0 0 3px rgba(0,0,0,.8);line-height:1;
-  }
-
-  .cell[data-level]:not([data-level=""])::after{
-    content:attr(data-level);
-    position:absolute;top:1px;right:1px;
-    font-size:8px;font-weight:700;
-    background:rgba(0,0,0,.65);color:#ffd257;
-    padding:0 3px;border-radius:4px;line-height:1.35;
-  }
-
   .tools{display:grid;grid-template-columns:repeat(4,1fr);gap:4px;}
   .tool{
     display:flex;flex-direction:column;align-items:center;gap:0;
@@ -204,7 +122,7 @@
   .tool .tname{font-size:9.5px;font-weight:700;}
   .tool .tcost{font-size:8.5px;color:var(--muted);font-variant-numeric:tabular-nums;}
 
-  .advisor-list{list-style:none;margin:0;padding:0;font-size:11.5px;line-height:1.5;}
+  .advisor-list{list-style:none;margin:0;padding:0;font-size:12px;line-height:1.5;}
   .advisor-list li{
     padding:5px 8px;border-radius:6px;margin-bottom:4px;
     background:#21262f;border-left:3px solid var(--accent);
@@ -252,26 +170,6 @@
   .util-item .ul{font-size:9.5px;color:var(--muted);}
   .util-item .uv{font-size:13px;font-weight:700;font-variant-numeric:tabular-nums;}
 
-  /* Tutorial */
-  #tutorial{
-    position:fixed;left:50%;top:80px;transform:translateX(-50%);
-    background:linear-gradient(180deg,#22354f,#1b2839);
-    border:1px solid var(--accent);border-radius:12px;
-    padding:14px 22px;min-width:280px;max-width:420px;
-    box-shadow:0 12px 40px rgba(74,158,255,.35);
-    z-index:50;display:none;text-align:center;
-    transition:opacity .3s;
-  }
-  #tutorial.show{display:block;}
-  #tutorial .tstep{font-size:11px;color:var(--accent);font-weight:700;letter-spacing:1px;margin-bottom:4px;}
-  #tutorial .tmsg{font-size:15px;font-weight:700;line-height:1.5;}
-  #tutorial .tprogress{margin-top:10px;height:4px;background:#2c3240;border-radius:99px;overflow:hidden;}
-  #tutorial .tprogress > i{display:block;height:100%;background:var(--accent);border-radius:99px;transition:.3s;}
-  #tutorial .tskip{
-    margin-top:8px;background:transparent;color:var(--muted);border:none;
-    font-size:10.5px;cursor:pointer;text-decoration:underline;font-family:inherit;
-  }
-
   #toast{
     position:fixed;left:50%;bottom:34px;transform:translate(-50%,20px);
     background:#2a1d1d;border:1px solid #6b3a3a;color:#ffb3b3;
@@ -282,10 +180,17 @@
   #toast.show{opacity:1;transform:translate(-50%,0);}
   #toast.good{background:#1d2a1d;border-color:#3a6b3a;color:#b3ffb3;}
 
-  @media (max-width:920px){
-    :root{--cell:26px;}
+  @media (max-width:1300px){
+    .sidebar{width:280px;}
+  }
+  @media (max-width:1100px){
+    .main{flex-direction:column;}
     .sidebar{width:100%;}
+  }
+  @media (max-width:600px){
     .tools{grid-template-columns:repeat(3,1fr);}
+    .hud{gap:8px;padding:9px 11px;}
+    .stat .value{font-size:15px;}
   }
 </style>
 </head>
@@ -299,14 +204,12 @@
     <div class="stat"><span class="label">幸福度</span><span class="value" id="happy">55</span></div>
     <div class="spacer"></div>
     <div class="stage-badge" id="stageBadge">🏘️ 村落</div>
-    <div class="weather-badge" id="weatherBadge">☀️ 晴天</div>
     <div class="stat"><span class="label">日期</span><span class="value" id="date">2025/01</span></div>
     <div class="speed-group">
       <button class="speed-btn active" data-speed="1">1x</button>
       <button class="speed-btn" data-speed="2">2x</button>
       <button class="speed-btn" data-speed="4">4x</button>
     </div>
-    <button class="btn icon" id="soundBtn" title="音效開關">🔊</button>
     <button class="btn" id="undoBtn" title="Ctrl+Z">↩</button>
     <button class="btn" id="pauseBtn">⏸ 暫停</button>
     <button class="btn" id="resetBtn" title="重新開始">⟲</button>
@@ -316,23 +219,24 @@
     <div class="map-col">
       <div class="layer-bar" id="layerBar">
         <button class="layer-btn active" data-layer="normal">一般</button>
-        <button class="layer-btn" data-layer="traffic">交通</button>
-        <button class="layer-btn" data-layer="crime">治安</button>
         <button class="layer-btn" data-layer="pollution">污染</button>
         <button class="layer-btn" data-layer="landvalue">地價</button>
         <button class="layer-btn" data-layer="service">服務</button>
         <button class="layer-btn" data-layer="power">電力</button>
         <button class="layer-btn" data-layer="water">水源</button>
+        <button class="layer-btn" data-layer="traffic">交通</button>
+        <button class="layer-btn" data-layer="connected">道路</button>
         <span class="sep"></span>
         <button class="btn small" id="zoomOut">－</button>
         <button class="btn small" id="zoomIn">＋</button>
       </div>
       <div class="map-wrap">
-        <div class="grid" id="grid"></div>
-        <div class="night-tint" id="nightTint"></div>
-        <div class="weather-overlay" id="weatherOverlay"></div>
+        <div class="canvas-stack" id="canvasStack">
+          <canvas id="mapStatic"></canvas>
+          <canvas id="mapDynamic"></canvas>
+        </div>
       </div>
-      <p class="hint" style="margin:0 4px;">拖曳連續建造 ｜ 1~9、0 切換工具 ｜ 空白鍵暫停 ｜ Ctrl+Z 撤銷</p>
+      <p class="hint" style="margin:0 4px;">拖曳連續建造 ｜ 1~9、0 切換工具 ｜ 空白鍵暫停 ｜ Ctrl+Z 撤銷 ｜ 黃點＝通勤市民</p>
     </div>
 
     <aside class="sidebar">
@@ -351,7 +255,6 @@
       <div class="card">
         <h3>建設工具</h3>
         <div class="tools" id="tools"></div>
-        <p class="hint">🏠🏬🏭 需道路＋電力＋水；服務與基礎設施需道路。</p>
       </div>
 
       <div class="card">
@@ -366,7 +269,6 @@
         <div class="budget-row"><span class="bname">消防</span><input type="range" min="50" max="150" step="10" value="100" data-budget="fire"><span class="bval" id="bFire">100%</span></div>
         <div class="budget-row"><span class="bname">教育</span><input type="range" min="50" max="150" step="10" value="100" data-budget="edu"><span class="bval" id="bEdu">100%</span></div>
         <div class="budget-row"><span class="bname">醫療</span><input type="range" min="50" max="150" step="10" value="100" data-budget="health"><span class="bval" id="bHealth">100%</span></div>
-        <p class="hint">預算越高 → 覆蓋與效果越強，支出也越高。</p>
       </details>
 
       <div class="card">
@@ -389,8 +291,6 @@
         <div class="row"><span>平均地價</span><span id="landval">0</span></div>
         <div class="row"><span>平均污染</span><span id="pollution">0</span></div>
         <div class="row"><span>道路擁擠</span><span id="cong">0</span></div>
-        <div class="row"><span>平均教育</span><span id="eduLvl">0</span></div>
-        <div class="row"><span>犯罪率</span><span id="crimeRate">0%</span></div>
         <div class="row"><span>未連接</span><span id="disc">0</span></div>
         <div class="bar"><i id="happyBar"></i></div>
       </div>
@@ -398,7 +298,7 @@
       <details class="card">
         <summary>政策</summary>
         <label class="policy"><input type="checkbox" data-policy="eco"><div><div class="pname">🌿 環保法規</div><div class="pdesc">工業污染 -50%，工業維護 +30%</div></div></label>
-        <label class="policy"><input type="checkbox" data-policy="transit"><div><div class="pname">🚌 公共交通</div><div class="pdesc">每月 -$600，幸福度 +8，擁擠 -30%</div></div></label>
+        <label class="policy"><input type="checkbox" data-policy="transit"><div><div class="pname">🚌 公共交通</div><div class="pdesc">每月 -$600，幸福度 +8</div></div></label>
         <label class="policy"><input type="checkbox" data-policy="healthcare"><div><div class="pname">🏥 免費醫療</div><div class="pdesc">每月 -$900，幸福度 +12</div></div></label>
         <label class="policy"><input type="checkbox" data-policy="subsidy"><div><div class="pname">💰 企業補貼</div><div class="pdesc">每月 -$400，商業／工業需求 +25%</div></div></label>
       </details>
@@ -420,13 +320,6 @@
   </div>
 </div>
 
-<div id="tutorial">
-  <div class="tstep" id="tutStep">步驟 1 / 7</div>
-  <div class="tmsg" id="tutMsg">先鋪幾條道路 🛣️</div>
-  <div class="tprogress"><i id="tutProg" style="width:0%"></i></div>
-  <button class="tskip" id="tutSkip">跳過教學</button>
-</div>
-
 <div id="toast"></div>
 
 <script>
@@ -436,16 +329,15 @@
 /* ============================================================
    常數
    ============================================================ */
-const SIZE = 20, N = SIZE * SIZE;
+const SIZE = 40, N = SIZE * SIZE;
 const BASE_TICK_MS = 2000;
 const INCOME_PER_CAPITA = 60;
 const SAVE_KEY = 'minicity_v6';
 const SAVE_VERSION = 6;
-const ROAD_CAPACITY = 5;
 
 const B = {
   empty:     { name:'空地',   cost:0,    upkeep:0,   icon:'' },
-  road:      { name:'道路',   cost:50,   upkeep:3,   icon:'' },
+  road:      { name:'道路',   cost:50,   upkeep:2,   icon:'' },
   res:       { name:'住宅',   cost:800,  upkeep:20,  icon:'🏠', levels:[25,50,90] },
   com:       { name:'商業',   cost:1200, upkeep:30,  icon:'🏬', levels:[15,30,50] },
   ind:       { name:'工業',   cost:1500, upkeep:40,  icon:'🏭', levels:[25,45,70] },
@@ -460,6 +352,24 @@ const B = {
   university:{ name:'大學',   cost:6000, upkeep:250, icon:'🎓', service:'edu',     radius:7 },
   library:   { name:'圖書館', cost:1800, upkeep:50,  icon:'📚', service:'edu',     radius:3 },
   stadium:   { name:'體育場', cost:8000, upkeep:200, icon:'🏟️', service:'leisure', radius:6 },
+};
+
+/* 建築變體外觀：同類型有 2~3 種不同顏色 + 圖示 */
+const VARIANTS = {
+  res: [
+    { icon:'🏠', color:'#3d6fa8' },
+    { icon:'🏡', color:'#4a7ab8' },
+    { icon:'🏘️', color:'#356098' },
+  ],
+  com: [
+    { icon:'🏬', color:'#b8862b' },
+    { icon:'🏪', color:'#c8962b' },
+    { icon:'🏢', color:'#a8762b' },
+  ],
+  ind: [
+    { icon:'🏭', color:'#7a5c46' },
+    { icon:'🏗️', color:'#8a6c56' },
+  ],
 };
 
 const NEEDS_ROAD = new Set(['res','com','ind','police','fire','school','hospital','power','water','waste','university','library','stadium']);
@@ -487,14 +397,6 @@ const TOOLS = [
   { id:'demolish',   label:'拆除',   icon:'⛏️' },
 ];
 
-const WEATHERS = {
-  sunny:  { name:'晴天', icon:'☀️', happy: 3,  taxMul: 1.00, fireMul: 1.0, powerMul: 1.0 },
-  cloudy: { name:'陰天', icon:'☁️', happy: 0,  taxMul: 1.00, fireMul: 0.8, powerMul: 1.0 },
-  rain:   { name:'雨天', icon:'🌧️', happy: -2, taxMul: 0.95, fireMul: 0.4, powerMul: 1.0 },
-  storm:  { name:'暴雨', icon:'⛈️', happy: -6, taxMul: 0.85, fireMul: 0.15,powerMul: 1.1 },
-  snow:   { name:'下雪', icon:'❄️', happy: -4, taxMul: 0.90, fireMul: 0.5, powerMul: 1.25 },
-};
-
 /* ============================================================
    狀態
    ============================================================ */
@@ -504,14 +406,12 @@ const state = {
   year: 2025, month: 1,
   grid: new Array(N).fill('empty'),
   levels: new Array(N).fill(0),
-  tool: 'road', layer: 'normal', paused: false,
-  speed: 1, sound: true,
-  weather: 'sunny',
+  variants: new Array(N).fill(0),
+  tool: 'road', layer: 'normal', paused: false, speed: 1,
   lastIncome: 0, lastUpkeep: 0,
   budgets: { police:100, fire:100, edu:100, health:100 },
   policies: { eco:false, transit:false, healthcare:false, subsidy:false },
   log: [], history: [], achievements: [],
-  tutorialStep: 0, tutorialDone: false,
   _cache: null, _env: null,
 };
 const undoStack = [];
@@ -526,7 +426,7 @@ const fmt = n => Math.round(n).toLocaleString('en-US');
 let lastToastAt = 0;
 function toast(msg, good){
   const now = Date.now();
-  if (now - lastToastAt < 550) return;
+  if (now - lastToastAt < 600) return;
   lastToastAt = now;
   const t = $('toast');
   t.textContent = msg;
@@ -546,33 +446,6 @@ function renderLog(){
 }
 
 /* ============================================================
-   音效
-   ============================================================ */
-let audioCtx = null;
-function beep(freq, dur, type = 'sine', vol = 0.08){
-  if (!state.sound) return;
-  try {
-    if (!audioCtx) audioCtx = new (window.AudioContext || window.webkitAudioContext)();
-    const osc = audioCtx.createOscillator();
-    const gain = audioCtx.createGain();
-    osc.type = type;
-    osc.frequency.value = freq;
-    gain.gain.setValueAtTime(vol, audioCtx.currentTime);
-    gain.gain.exponentialRampToValueAtTime(0.001, audioCtx.currentTime + dur);
-    osc.connect(gain); gain.connect(audioCtx.destination);
-    osc.start(); osc.stop(audioCtx.currentTime + dur);
-  } catch(e) {}
-}
-const sfx = {
-  build:    () => beep(660, 0.08, 'triangle', 0.06),
-  demolish: () => beep(220, 0.1, 'sawtooth', 0.05),
-  error:    () => beep(160, 0.15, 'square', 0.05),
-  event:    () => { beep(880,0.1,'sine',0.05); setTimeout(()=>beep(1100,0.1,'sine',0.05),80); },
-  achievement: () => { beep(880,0.1,'sine',0.07); setTimeout(()=>beep(1100,0.1,'sine',0.07),90); setTimeout(()=>beep(1320,0.15,'sine',0.07),180); },
-  upgrade:  () => { beep(523,0.08,'sine',0.06); setTimeout(()=>beep(784,0.12,'sine',0.06),80); },
-};
-
-/* ============================================================
    城市階段
    ============================================================ */
 const STAGES = [
@@ -588,29 +461,35 @@ function getStage(){
   for (const st of STAGES) if (state.population >= st.min) s = st;
   return s;
 }
-function renderStage(){
-  const st = getStage();
-  const el = $('stageBadge');
-  el.textContent = st.icon + ' ' + st.name;
-  el.style.borderColor = st.color;
-  el.style.color = st.color;
-  const w = WEATHERS[state.weather];
-  $('weatherBadge').textContent = w.icon + ' ' + w.name;
+
+/* ============================================================
+   Canvas 設置
+   ============================================================ */
+const mapStatic  = $('mapStatic');
+const mapDynamic = $('mapDynamic');
+const sctx = mapStatic.getContext('2d');
+const dctx = mapDynamic.getContext('2d');
+
+let cellSize = parseInt(localStorage.getItem('minicity_cell_v6') || '22', 10);
+let canvasW = 0, canvasH = 0;
+let needsStaticRedraw = true;
+
+function applyCanvasSize(){
+  cellSize = clamp(cellSize, 12, 40);
+  canvasW = SIZE * cellSize;
+  canvasH = SIZE * cellSize;
+  mapStatic.width = canvasW;
+  mapStatic.height = canvasH;
+  mapDynamic.width = canvasW;
+  mapDynamic.height = canvasH;
+  document.documentElement.style.setProperty('--cell', cellSize + 'px');
+  localStorage.setItem('minicity_cell_v6', cellSize);
+  needsStaticRedraw = true;
 }
 
 /* ============================================================
-   地圖建立
+   工具列
    ============================================================ */
-const gridEl = $('grid');
-const cells = [];
-for (let i = 0; i < N; i++){
-  const d = document.createElement('div');
-  d.className = 'cell empty';
-  d.dataset.i = i;
-  gridEl.appendChild(d);
-  cells.push(d);
-}
-
 const toolsEl = $('tools');
 TOOLS.forEach(t => {
   const b = document.createElement('button');
@@ -638,6 +517,15 @@ function isConnected(i){
       || (y > 0        && state.grid[i - SIZE] === 'road')
       || (y < SIZE - 1 && state.grid[i + SIZE] === 'road');
 }
+function getNeighbors(i){
+  const x = i % SIZE, y = (i / SIZE) | 0;
+  const out = [];
+  if (x > 0)        out.push(i - 1);
+  if (x < SIZE - 1) out.push(i + 1);
+  if (y > 0)        out.push(i - SIZE);
+  if (y < SIZE - 1) out.push(i + SIZE);
+  return out;
+}
 
 /* ============================================================
    基礎設施
@@ -658,6 +546,7 @@ function computeInfra(){
     const def = B[t];
     if (!def || !def.service) continue;
     if (NEEDS_ROAD.has(t) && !isConnected(i)) continue;
+
     let radius = def.radius;
     let strength = 1;
     const bkey = SERVICE_BUDGET[def.service];
@@ -685,38 +574,148 @@ function computeInfra(){
 }
 
 /* ============================================================
-   交通流量
+   通勤模擬
    ============================================================ */
-function computeTraffic(){
-  const traffic = new Float32Array(N);
+const commuters = [];
+const bfsPrev = new Int32Array(N);
+const bfsVisit = new Uint8Array(N);
+
+function rebuildCommuters(){
+  commuters.length = 0;
+
+  const workplaces = new Set();
   for (let i = 0; i < N; i++){
-    if (state.grid[i] !== 'road') continue;
-    const x = i % SIZE, y = (i / SIZE) | 0;
-    let flow = 0;
+    const t = state.grid[i];
+    if ((t === 'com' || t === 'ind') && isConnected(i)){
+      for (const nb of getNeighbors(i)){
+        if (state.grid[nb] === 'road') workplaces.add(nb);
+      }
+    }
+  }
+  if (!workplaces.size) return;
+
+  for (let i = 0; i < N; i++){
+    if (state.grid[i] !== 'res' || !isConnected(i)) continue;
+    const starts = [];
+    for (const nb of getNeighbors(i)){
+      if (state.grid[nb] === 'road') starts.push(nb);
+    }
+    if (!starts.length) continue;
+
+    const path = bfsPath(starts, workplaces);
+    if (!path || path.length < 2) continue;
+
+    const count = Math.min(3, 1 + Math.floor(state.levels[i] / 1));
+    const cycleLen = path.length * 2;
+    for (let k = 0; k < count; k++){
+      commuters.push({
+        path,
+        cycle: cycleLen,
+        t: Math.random() * cycleLen,
+        speed: 3 + Math.random() * 2.5,
+        color: '#ffd257',
+        size: 2.2 + Math.random() * 0.8,
+      });
+    }
+  }
+}
+
+function bfsPath(starts, goalsSet){
+  bfsVisit.fill(0);
+  const queue = [];
+  for (const s of starts){
+    if (bfsVisit[s]) continue;
+    bfsVisit[s] = 1;
+    bfsPrev[s] = -1;
+    queue.push(s);
+  }
+  let head = 0, endNode = -1;
+  while (head < queue.length){
+    const cur = queue[head++];
+    if (goalsSet.has(cur)){ endNode = cur; break; }
+    const x = cur % SIZE, y = (cur / SIZE) | 0;
     for (const [dx,dy] of [[-1,0],[1,0],[0,-1],[0,1]]){
       const nx = x+dx, ny = y+dy;
-      if (nx<0||ny<0||nx>=SIZE||ny>=SIZE) continue;
-      const t = state.grid[ny*SIZE+nx];
-      if (t === 'res'){
-        flow += 0.6 + state.levels[ny*SIZE+nx] * 0.3;
-        if (state.population > 0 && RCI.has(t)) flow += 0.2;
-      } else if (t === 'com') flow += 0.35 + state.levels[ny*SIZE+nx] * 0.15;
-      else if (t === 'ind')   flow += 0.45 + state.levels[ny*SIZE+nx] * 0.2;
+      if (nx < 0 || ny < 0 || nx >= SIZE || ny >= SIZE) continue;
+      const ni = ny * SIZE + nx;
+      if (bfsVisit[ni]) continue;
+      if (state.grid[ni] !== 'road') continue;
+      bfsVisit[ni] = 1;
+      bfsPrev[ni] = cur;
+      queue.push(ni);
     }
-    if (state.policies.transit) flow *= 0.7;
-    traffic[i] = flow;
   }
-  return traffic;
+  if (endNode === -1) return null;
+  const path = [];
+  let cur = endNode;
+  while (cur !== -1){
+    path.push(cur);
+    cur = bfsPrev[cur];
+  }
+  return path.reverse();
+}
+
+function getCommitterPos(c){
+  const L = c.path.length;
+  if (L === 0) return null;
+  const total = L * 2;
+  let t = c.t % total;
+  if (t < 0) t += total;
+  let idx, frac;
+  if (t < L){
+    idx = Math.min(L - 1, Math.floor(t));
+    frac = t - idx;
+    const a = c.path[idx];
+    const b = idx + 1 < L ? c.path[idx + 1] : c.path[idx];
+    return lerp(a, b, frac);
+  } else {
+    const p = t - L;
+    idx = Math.min(L - 1, Math.floor(p));
+    frac = p - idx;
+    const a = c.path[L - 1 - idx];
+    const b = L - 1 - idx - 1 >= 0 ? c.path[L - 1 - idx - 1] : a;
+    return lerp(a, b, frac);
+  }
+}
+function lerp(a, b, t){
+  const ax = (a % SIZE) + 0.5;
+  const ay = ((a / SIZE) | 0) + 0.5;
+  const bx = (b % SIZE) + 0.5;
+  const by = ((b / SIZE) | 0) + 0.5;
+  return {
+    x: (ax + (bx - ax) * t) * cellSize,
+    y: (ay + (by - ay) * t) * cellSize,
+  };
+}
+
+let commuteTimer = null;
+function scheduleCommuteRebuild(){
+  if (commuteTimer) return;
+  commuteTimer = setTimeout(() => {
+    commuteTimer = null;
+    rebuildCommuters();
+    invalidate();
+  }, 180);
+}
+
+function computeRoadLoad(){
+  const load = new Float32Array(N);
+  for (const c of commuters){
+    for (const idx of c.path){
+      load[idx] += 1;
+    }
+  }
+  return load;
 }
 
 /* ============================================================
-   分析（含快取）
+   分析
    ============================================================ */
 function analyze(){
   if (state._cache) return state._cache;
 
   const infra = computeInfra();
-  const traffic = computeTraffic();
+  const roadLoad = computeRoadLoad();
   const pollution = new Float32Array(N);
   const parkNear  = new Float32Array(N);
 
@@ -745,7 +744,6 @@ function analyze(){
     }
   }
 
-  /* 地價 */
   const landValue = new Float32Array(N);
   for (let i = 0; i < N; i++){
     let v = 4;
@@ -760,12 +758,9 @@ function analyze(){
     landValue[i] = clamp(v, 0, 20);
   }
 
-  /* 統計 */
   let res=0, com=0, ind=0, park=0, road=0, capacity=0, jobs=0, upkeep=0, disconnected=0;
   let pollSum=0, safetySum=0, eduSum=0, healthSum=0, leisureSum=0, landSum=0, congSum=0, resCount=0;
   let powCover=0, watCover=0, wasCover=0, rciCount=0;
-  let crimeRateSum = 0, eduLvlSum = 0;
-  let resTaxBonus = 0, comTaxBonus = 0, indTaxBonus = 0;
 
   for (let i = 0; i < N; i++){
     const t = state.grid[i];
@@ -800,34 +795,28 @@ function analyze(){
         cap *= 1 + infra.health[i] * 0.15;
         capacity += Math.round(cap);
       }
-      const crime = Math.max(0, 0.35 - infra.safety[i] * 0.4);
-      crimeRateSum += crime;
-      eduLvlSum    += infra.edu[i];
-      resTaxBonus  += state.levels[i] * 0.08;
-      pollSum      += pollution[i];
-      safetySum    += infra.safety[i];
-      eduSum       += infra.edu[i];
-      healthSum    += infra.health[i];
-      leisureSum   += infra.leisure[i];
-      landSum      += landValue[i];
+      pollSum   += pollution[i];
+      safetySum += infra.safety[i];
+      eduSum    += infra.edu[i];
+      healthSum += infra.health[i];
+      leisureSum+= infra.leisure[i];
+      landSum   += landValue[i];
       const x = i % SIZE, y = (i / SIZE) | 0;
       let cong = 0;
       for (const [dx,dy] of [[-1,0],[1,0],[0,-1],[0,1]]){
         const nx = x+dx, ny = y+dy;
         if (nx < 0 || ny < 0 || nx >= SIZE || ny >= SIZE) continue;
-        if (state.grid[ny*SIZE + nx] === 'road')
-          cong = Math.max(cong, traffic[ny*SIZE + nx]);
+        const ni = ny*SIZE + nx;
+        if (state.grid[ni] === 'road') cong = Math.max(cong, roadLoad[ni]);
       }
-      congSum += Math.max(0, cong - ROAD_CAPACITY);
+      congSum += cong;
       resCount++;
     } else if (t === 'com'){
       com++;
-      comTaxBonus += state.levels[i] * 0.10;
       if (infra.power[i] >= 0.05 && infra.water[i] >= 0.05)
         jobs += B.com.levels[state.levels[i]];
     } else if (t === 'ind'){
       ind++;
-      indTaxBonus += state.levels[i] * 0.10;
       if (infra.power[i] >= 0.05 && infra.water[i] >= 0.05)
         jobs += B.ind.levels[state.levels[i]];
     } else if (t === 'park'){ park++; }
@@ -844,7 +833,6 @@ function analyze(){
   const avgLeisure = resCount ? leisureSum / resCount : 0;
   const avgLand    = resCount ? landSum    / resCount : 0;
   const congestion = resCount ? congSum    / resCount : 0;
-  const crimeRate  = resCount ? crimeRateSum / resCount : 0;
 
   let resDemand = clamp((jobs * 2 + 15 - state.population) / 80, -1, 1);
   let comDemand = clamp((state.population * 0.35 - com * 15) / 60, -1, 1);
@@ -854,18 +842,17 @@ function analyze(){
     indDemand = clamp(indDemand + 0.25, -1, 1);
   }
 
-  const env = { pollution, parkNear, landValue, traffic,
+  const env = { pollution, parkNear, landValue, roadLoad,
                 power: infra.power, water: infra.water, waste: infra.waste,
                 safety: infra.safety, fire: infra.fire, edu: infra.edu,
                 health: infra.health, leisure: infra.leisure };
 
   const result = {
     env, res, com, ind, park, road, capacity, jobs, upkeep, policyCost, disconnected,
-    avgPoll, avgSafety, avgEdu, avgHealth, avgLeisure, avgLand, congestion, crimeRate,
+    avgPoll, avgSafety, avgEdu, avgHealth, avgLeisure, avgLand, congestion,
     powCover: rciCount ? powCover/rciCount : 0,
     watCover: rciCount ? watCover/rciCount : 0,
     wasCover: rciCount ? wasCover/rciCount : 0,
-    resTaxBonus, comTaxBonus, indTaxBonus,
     resDemand, comDemand, indDemand,
   };
   state._cache = result;
@@ -875,76 +862,70 @@ function analyze(){
 function invalidate(){ state._cache = null; }
 
 /* ============================================================
-   渲染
+   Canvas 渲染
    ============================================================ */
-function layerBg(i){
-  const env = state._env;
+function cellBg(i){
   const t = state.grid[i];
-  if (state.layer === 'traffic'){
-    if (t === 'road'){
-      const f = env.traffic[i];
-      const a = Math.min(1, f / (ROAD_CAPACITY * 1.6));
-      return `rgb(${Math.round(60 + a*195)},${Math.round(60 + a*30)},${Math.round(60 - a*40)})`;
-    }
-    if (RCI.has(t)) return '#2a2a2a';
-    return '#1a1a1a';
-  }
-  if (state.layer === 'crime'){
-    if (!RCI.has(t)) return t === 'road' ? '#4a505c' : '#1a1a1a';
-    const v = Math.min(1, (0.35 - env.safety[i] * 0.4) / 0.35);
-    return `rgb(${Math.round(60 + v*195)},${Math.round(60 + v*30)},${Math.round(60 + v*30)})`;
-  }
   if (state.layer === 'pollution'){
-    const a = Math.min(1, env.pollution[i] / 8);
+    const a = Math.min(1, state._env.pollution[i] / 8);
     return `rgb(${Math.round(90 + a*165)},${Math.round(140 - a*100)},${Math.round(62 - a*40)})`;
   }
   if (state.layer === 'landvalue'){
-    const v = Math.min(1, env.landValue[i] / 20);
+    const v = Math.min(1, state._env.landValue[i] / 20);
     return `rgb(${Math.round(70 + v*175)},${Math.round(110 + v*120)},${Math.round(150 + v*105)})`;
   }
   if (state.layer === 'service'){
     if (t === 'road') return '#4a505c';
     if (!RCI.has(t)) return '#2a3a2a';
-    const s = (env.safety[i] + env.edu[i] + env.health[i]) / 3;
+    const s = (state._env.safety[i] + state._env.edu[i] + state._env.health[i]) / 3;
     return `rgb(${Math.round(50 + s*180)},${Math.round(90 + s*160)},${Math.round(50 + s*120)})`;
   }
   if (state.layer === 'power'){
     if (t === 'road') return '#4a505c';
     if (!RCI.has(t)) return '#1a1a1a';
-    const v = Math.min(1, env.power[i]);
+    const v = Math.min(1, state._env.power[i]);
     return `rgb(${Math.round(60 + v*195)},${Math.round(60 + v*150)},${Math.round(30 + v*20)})`;
   }
   if (state.layer === 'water'){
     if (t === 'road') return '#4a505c';
     if (!RCI.has(t)) return '#1a1a1a';
-    const v = Math.min(1, env.water[i]);
+    const v = Math.min(1, state._env.water[i]);
     return `rgb(${Math.round(30 + v*10)},${Math.round(60 + v*100)},${Math.round(100 + v*155)})`;
   }
+  if (state.layer === 'traffic'){
+    if (t === 'empty') return '#3a4a2e';
+    if (t !== 'road') return '#5b8c3e';
+    const v = Math.min(1, state._env.roadLoad[i] / 8);
+    return `rgb(${Math.round(60 + v*195)},${Math.round(120 - v*110)},${Math.round(60 - v*40)})`;
+  }
+  if (state.layer === 'connected'){
+    if (t === 'empty') return '#3a4a2e';
+    if (t === 'road') return '#4a505c';
+    return isConnected(i) ? '#3ecf8e' : '#ff6b6b';
+  }
+  if (t === 'empty') return '#5b8c3e';
+  if (t === 'road')  return '#4a505c';
+  if (VARIANTS[t])   return VARIANTS[t][state.variants[i] % VARIANTS[t].length].color;
+  if (t === 'park')  return '#2e7d4f';
+  if (t === 'power') return '#a8902a';
+  if (t === 'water') return '#2a6a8a';
+  if (t === 'waste') return '#5a5a5a';
+  if (t === 'police')return '#3a4f8a';
+  if (t === 'fire')  return '#8a3a3a';
+  if (t === 'school')return '#6a5a8a';
+  if (t === 'hospital') return '#8a5a6a';
+  if (t === 'university') return '#6a4a8a';
+  if (t === 'library') return '#4a6a8a';
+  if (t === 'stadium') return '#8a6a3a';
   return '#5b8c3e';
 }
-function layerTitle(i){
-  const env = state._env;
-  if (state.layer === 'traffic'){
-    if (state.grid[i] === 'road') return `流量：${env.traffic[i].toFixed(1)} / ${ROAD_CAPACITY}`;
-    return '';
-  }
-  if (state.layer === 'crime'){
-    const c = Math.max(0, 0.35 - env.safety[i] * 0.4);
-    return `犯罪風險：${(c*100).toFixed(0)}%`;
-  }
-  if (state.layer === 'pollution')  return `污染：${env.pollution[i].toFixed(1)}`;
-  if (state.layer === 'landvalue')  return `地價：${env.landValue[i].toFixed(1)} / 20`;
-  if (state.layer === 'service')
-    return `警 ${env.safety[i].toFixed(2)} ｜ 消 ${env.fire[i].toFixed(2)} ｜ 教 ${env.edu[i].toFixed(2)} ｜ 醫 ${env.health[i].toFixed(2)} ｜ 娛 ${env.leisure[i].toFixed(2)}`;
-  if (state.layer === 'power') return `電力覆蓋：${(env.power[i]*100).toFixed(0)}%`;
-  if (state.layer === 'water') return `水源覆蓋：${(env.water[i]*100).toFixed(0)}%`;
-  return '';
-}
+
 function cellStatus(i){
+  if (!state._env) return '';
   const t = state.grid[i];
   if (t === 'empty' || t === 'road') return '';
   if (NEEDS_ROAD.has(t) && !isConnected(i)) return 'disconnected';
-  if (RCI.has(t) && state._env){
+  if (RCI.has(t)){
     const np = state._env.power[i] < 0.05;
     const nw = state._env.water[i] < 0.05;
     if (np && nw) return 'no-power no-water';
@@ -953,100 +934,128 @@ function cellStatus(i){
   }
   return '';
 }
-function paintCell(i){
-  const t = state.grid[i];
-  const el = cells[i];
 
-  if (state.layer !== 'normal'){
-    if (!state._env) analyze();
-    el.className = 'cell layer-view';
-    el.style.background = layerBg(i);
-    el.textContent = (t !== 'empty' && t !== 'road') ? B[t].icon : '';
-    el.title = layerTitle(i);
-    el.dataset.level = '';
-    return;
+function drawStaticMap(){
+  if (!state._env) analyze();
+  sctx.clearRect(0, 0, canvasW, canvasH);
+  const cs = cellSize;
+  const fontSize = Math.max(9, Math.floor(cs * 0.6));
+
+  for (let i = 0; i < N; i++){
+    const x = (i % SIZE) * cs;
+    const y = ((i / SIZE) | 0) * cs;
+    const t = state.grid[i];
+    const bg = cellBg(i);
+
+    sctx.fillStyle = bg;
+    sctx.fillRect(x, y, cs, cs);
+
+    // 圖示
+    if (state.layer === 'normal' && t !== 'empty' && t !== 'road'){
+      const icon = VARIANTS[t] ? VARIANTS[t][state.variants[i] % VARIANTS[t].length].icon : B[t].icon;
+      if (icon){
+        sctx.font = fontSize + 'px system-ui, "Apple Color Emoji", "Segoe UI Emoji"';
+        sctx.textAlign = 'center';
+        sctx.textBaseline = 'middle';
+        sctx.fillText(icon, x + cs / 2, y + cs / 2 + 1);
+      }
+    }
+
+    // 網格線
+    sctx.strokeStyle = 'rgba(0,0,0,0.12)';
+    sctx.lineWidth = 1;
+    sctx.strokeRect(x + 0.5, y + 0.5, cs - 1, cs - 1);
+
+    // 等級徽章
+    if (state.layer === 'normal' && RCI.has(t) && state.levels[i] >= 1){
+      const bw = Math.max(10, Math.floor(cs * 0.4));
+      sctx.fillStyle = 'rgba(0,0,0,0.65)';
+      sctx.fillRect(x + cs - bw - 1, y + 1, bw, bw);
+      sctx.fillStyle = '#ffd257';
+      sctx.font = 'bold ' + Math.max(8, Math.floor(bw * 0.75)) + 'px system-ui';
+      sctx.textAlign = 'center';
+      sctx.textBaseline = 'middle';
+      sctx.fillText(String(state.levels[i] + 1), x + cs - bw/2 - 1, y + bw/2 + 1);
+    }
+
+    // 狀態邊框
+    const st = cellStatus(i);
+    if (st){
+      let color = '#ff6b6b';
+      if (st === 'no-power') color = '#ffaa00';
+      else if (st === 'no-water') color = '#00aaff';
+      else if (st === 'no-power no-water') color = '#ff00aa';
+      sctx.strokeStyle = color;
+      sctx.lineWidth = 2;
+      sctx.strokeRect(x + 1, y + 1, cs - 2, cs - 2);
+    }
+  }
+}
+
+let hoverCell = -1;
+
+function drawDynamicMap(){
+  dctx.clearRect(0, 0, canvasW, canvasH);
+  const cs = cellSize;
+
+  // 懸停高亮
+  if (hoverCell >= 0 && !dragging){
+    const x = (hoverCell % SIZE) * cs;
+    const y = ((hoverCell / SIZE) | 0) * cs;
+    dctx.strokeStyle = 'rgba(255,255,255,0.7)';
+    dctx.lineWidth = 2;
+    dctx.strokeRect(x + 1, y + 1, cs - 2, cs - 2);
   }
 
-  el.style.background = '';
-  let cls = 'cell ' + t;
-  const st = cellStatus(i);
-  if (st) cls += ' ' + st;
-  if (t === 'res' && state._env && state._env.safety[i] < 0.05) cls += ' crime';
-  el.className = cls;
-  el.textContent = B[t].icon;
-  const lvl = state.levels[i];
-  el.dataset.level = (RCI.has(t) && lvl >= 1) ? String(lvl + 1) : '';
-  let tip = B[t].name;
-  if (RCI.has(t)) tip += `（${LEVEL_NAMES[lvl]}）`;
-  if (st === 'disconnected') tip += '（未連接道路）';
-  else if (st.includes('no-power')) tip += '（缺電）';
-  else if (st.includes('no-water')) tip += '（缺水）';
-  el.title = tip;
-}
-function paintAround(i){
-  const x = i % SIZE, y = (i / SIZE) | 0;
-  if (x > 0)        paintCell(i - 1);
-  if (x < SIZE - 1) paintCell(i + 1);
-  if (y > 0)        paintCell(i - SIZE);
-  if (y < SIZE - 1) paintCell(i + SIZE);
-}
-function renderAll(){ for (let i = 0; i < N; i++) paintCell(i); }
-
-function setLayer(layer){
-  state.layer = layer;
-  document.querySelectorAll('.layer-btn').forEach(b =>
-    b.classList.toggle('active', b.dataset.layer === layer));
-  renderAll();
-}
-function popAnim(i){
-  if (state.grid[i] === 'empty') return;
-  cells[i].animate(
-    [{ transform:'scale(.55)' }, { transform:'scale(1)' }],
-    { duration:220, easing:'ease-out' }
-  );
+  // 通勤者
+  for (const c of commuters){
+    const pos = getCommitterPos(c);
+    if (!pos) continue;
+    dctx.fillStyle = c.color;
+    dctx.beginPath();
+    dctx.arc(pos.x, pos.y, c.size, 0, Math.PI * 2);
+    dctx.fill();
+  }
 }
 
 /* ============================================================
-   天氣視覺
+   動畫循環
    ============================================================ */
-const weatherOverlay = $('weatherOverlay');
-const nightTint = $('nightTint');
-function renderWeather(){
-  weatherOverlay.innerHTML = '';
-  const w = state.weather;
-  if (w === 'rain' || w === 'storm'){
-    const count = w === 'storm' ? 50 : 25;
-    for (let i = 0; i < count; i++){
-      const d = document.createElement('div');
-      d.className = 'raindrop';
-      d.style.left = Math.random() * 100 + '%';
-      d.style.animationDuration = (0.4 + Math.random() * 0.3) + 's';
-      d.style.animationDelay = (Math.random() * 2) + 's';
-      weatherOverlay.appendChild(d);
-    }
-  } else if (w === 'snow'){
-    for (let i = 0; i < 40; i++){
-      const d = document.createElement('div');
-      d.className = 'snowflake';
-      d.style.left = Math.random() * 100 + '%';
-      d.style.animationDuration = (3 + Math.random() * 3) + 's';
-      d.style.animationDelay = (Math.random() * 4) + 's';
-      weatherOverlay.appendChild(d);
+let lastFrame = 0;
+function animate(now){
+  const dt = Math.min(50, now - lastFrame) / 1000;
+  lastFrame = now;
+
+  if (state.speed > 0 && !state.paused){
+    for (const c of commuters){
+      c.t += c.speed * dt * state.speed;
     }
   }
 
-  /* 夜間色調（月份奇偶交替模擬晝夜） */
-  const isNight = state.month % 2 === 0;
-  nightTint.style.background = isNight ? 'rgba(20,25,70,.18)' : 'rgba(20,25,55,0)';
+  if (needsStaticRedraw){
+    drawStaticMap();
+    needsStaticRedraw = false;
+  }
+  drawDynamicMap();
+  requestAnimationFrame(animate);
 }
+
+function requestStaticRedraw(){ needsStaticRedraw = true; }
 
 /* ============================================================
    建造 / 拆除 / 撤銷
    ============================================================ */
 function pushUndo(i, delta){
-  undoStack.push({ i, prev: state.grid[i], prevLvl: state.levels[i], delta });
-  if (undoStack.length > 80) undoStack.shift();
+  undoStack.push({
+    i,
+    prev: state.grid[i],
+    prevLvl: state.levels[i],
+    prevVar: state.variants[i],
+    delta,
+  });
+  if (undoStack.length > 100) undoStack.shift();
 }
+
 function buildAt(i){
   if (i == null || i < 0 || i >= N) return;
   const cur = state.grid[i];
@@ -1058,32 +1067,45 @@ function buildAt(i){
     state.money += refund;
     state.grid[i] = 'empty';
     state.levels[i] = 0;
-    invalidate(); paintCell(i); paintAround(i); updateUI();
-    sfx.demolish();
+    state.variants[i] = 0;
+    invalidate();
+    requestStaticRedraw();
+    scheduleCommuteRebuild();
+    updateUI();
     return;
   }
 
   if (cur !== 'empty') return;
   const cost = B[state.tool].cost;
-  if (state.money < cost){ toast('資金不足！'); sfx.error(); return; }
+  if (state.money < cost){ toast('資金不足！'); return; }
 
   pushUndo(i, -cost);
   state.money -= cost;
   state.grid[i] = state.tool;
   state.levels[i] = 0;
-  invalidate(); paintCell(i); paintAround(i);
-  popAnim(i); updateUI();
-  sfx.build();
+  // 隨機變體
+  const variants = VARIANTS[state.tool];
+  state.variants[i] = variants ? Math.floor(Math.random() * variants.length) : 0;
+
+  invalidate();
+  requestStaticRedraw();
+  scheduleCommuteRebuild();
+  updateUI();
 }
+
 function undo(){
   if (!undoStack.length){ toast('沒有可撤銷的動作'); return; }
   const last = undoStack.pop();
   state.grid[last.i] = last.prev;
   state.levels[last.i] = last.prevLvl || 0;
+  state.variants[last.i] = last.prevVar || 0;
   state.money -= last.delta;
-  invalidate(); paintCell(last.i); paintAround(last.i); updateUI();
-  sfx.demolish();
+  invalidate();
+  requestStaticRedraw();
+  scheduleCommuteRebuild();
+  updateUI();
 }
+
 function selectTool(id){
   state.tool = id;
   document.querySelectorAll('.tool').forEach(b =>
@@ -1094,24 +1116,37 @@ function selectTool(id){
    輸入
    ============================================================ */
 let dragging = false;
-gridEl.addEventListener('pointerdown', e => {
-  const cell = e.target.closest('.cell');
-  if (!cell) return;
+
+function pointToCell(clientX, clientY){
+  const rect = mapDynamic.getBoundingClientRect();
+  const x = (clientX - rect.left) / cellSize;
+  const y = (clientY - rect.top) / cellSize;
+  const ix = Math.floor(x);
+  const iy = Math.floor(y);
+  if (ix < 0 || ix >= SIZE || iy < 0 || iy >= SIZE) return -1;
+  return iy * SIZE + ix;
+}
+
+mapDynamic.addEventListener('pointerdown', e => {
   e.preventDefault();
+  const i = pointToCell(e.clientX, e.clientY);
+  if (i < 0) return;
   dragging = true;
-  buildAt(+cell.dataset.i);
+  buildAt(i);
+  try { mapDynamic.setPointerCapture(e.pointerId); } catch (err) {}
 });
-window.addEventListener('pointermove', e => {
-  if (!dragging) return;
-  const el = document.elementFromPoint(e.clientX, e.clientY);
-  if (el && el.classList && el.classList.contains('cell')) buildAt(+el.dataset.i);
+
+mapDynamic.addEventListener('pointermove', e => {
+  const i = pointToCell(e.clientX, e.clientY);
+  hoverCell = i;
+  if (dragging && i >= 0) buildAt(i);
 });
-window.addEventListener('pointerup',     () => dragging = false);
-window.addEventListener('pointercancel', () => dragging = false);
-window.addEventListener('blur',          () => dragging = false);
+
+window.addEventListener('pointerup', () => { dragging = false; });
+window.addEventListener('pointercancel', () => { dragging = false; });
+mapDynamic.addEventListener('pointerleave', () => { hoverCell = -1; });
 
 window.addEventListener('keydown', e => {
-  if (e.target.tagName === 'INPUT') return;
   const n = parseInt(e.key, 10);
   if (!isNaN(n)){
     if (n >= 1 && n <= 9) selectTool(TOOLS[n - 1].id);
@@ -1122,16 +1157,16 @@ window.addEventListener('keydown', e => {
 });
 
 /* ============================================================
-   隨機事件
+   事件
    ============================================================ */
 const EVENTS = [
-  { w:3, run(){ state.money += 2000; addLog('📈 經濟繁榮 +$2,000'); sfx.event(); } },
-  { w:3, run(){ state.money += 1200; addLog('🏭 工業外銷訂單 +$1,200'); sfx.event(); } },
-  { w:2, run(){ state.money += 800;  addLog('🎪 觀光熱潮 +$800'); sfx.event(); } },
+  { w:3, run(){ state.money += 2000; addLog('📈 經濟繁榮，稅收超額 +$2,000'); } },
+  { w:3, run(){ state.money += 1200; addLog('🏭 工業外銷訂單 +$1,200'); } },
+  { w:2, run(){ state.money += 800;  addLog('🎪 觀光熱潮 +$800'); } },
   { w:2, run(){
       const add = Math.max(1, Math.round(state.population * 0.04));
       state.population += add;
-      addLog(`🚶 人口湧入 +${add} 位市民`); sfx.event();
+      addLog(`🚶 人口湧入，新增 ${add} 位市民`);
   } },
   { w:2, run(){ state.money -= 500; addLog('🔥 老舊管線維修 -$500'); } },
 ];
@@ -1146,8 +1181,7 @@ function rollEvent(){
 }
 
 function rollFire(){
-  const w = WEATHERS[state.weather];
-  if (Math.random() > 0.05 * w.fireMul) return;
+  if (Math.random() > 0.05) return;
   const s = analyze();
   const cand = [];
   for (let i = 0; i < N; i++)
@@ -1159,7 +1193,6 @@ function rollFire(){
   state.money -= loss;
   addLog(`🚨 火災！損失 $${loss.toLocaleString()}`);
   toast('火災發生！建議增設消防局');
-  sfx.event();
 }
 
 function rollQuake(){
@@ -1169,43 +1202,37 @@ function rollQuake(){
   for (let i = 0; i < N; i++)
     if (RCI.has(state.grid[i]) && isConnected(i)) cand.push(i);
   if (!cand.length) return;
+
   const count = 1 + Math.floor(Math.random() * 2);
   let destroyed = 0;
+  const s = analyze();
   for (let k = 0; k < count; k++){
     const idx = cand[Math.floor(Math.random() * cand.length)];
     if (state.grid[idx] === 'empty') continue;
-    const s = analyze();
     if (Math.random() < s.env.fire[idx] * 0.6) continue;
-    state.grid[idx] = 'empty'; state.levels[idx] = 0;
-    paintCell(idx); paintAround(idx);
+    state.grid[idx] = 'empty';
+    state.levels[idx] = 0;
+    state.variants[idx] = 0;
     destroyed++;
   }
   if (destroyed > 0){
     invalidate();
+    requestStaticRedraw();
+    scheduleCommuteRebuild();
     addLog(`🌋 地震！${destroyed} 棟建築倒塌`);
     toast('地震發生！請加强防災');
-    sfx.event();
     document.body.animate([
-      {transform:'translate(0,0)'},{transform:'translate(-4px,2px)'},
-      {transform:'translate(4px,-2px)'},{transform:'translate(-2px,-4px)'},
-      {transform:'translate(0,0)'}
-    ], {duration:400});
+      { transform:'translate(0,0)' },
+      { transform:'translate(-4px,2px)' },
+      { transform:'translate(4px,-2px)' },
+      { transform:'translate(-2px,-4px)' },
+      { transform:'translate(0,0)' }
+    ], { duration:400 });
   }
 }
 
-function rollCrime(){
-  const s = analyze();
-  if (s.res === 0 || s.crimeRate < 0.05) return;
-  if (Math.random() > s.crimeRate * 0.7) return;
-  const loss = Math.round(state.population * (2 + Math.random() * 3));
-  if (loss < 50) return;
-  state.money -= loss;
-  addLog(`🚔 治安事件！損失 $${loss.toLocaleString()}`);
-  sfx.event();
-}
-
 /* ============================================================
-   建築升級 & 教育
+   建築升級
    ============================================================ */
 function updateLevels(){
   if (!state._env) analyze();
@@ -1221,27 +1248,15 @@ function updateLevels(){
     const canUp = (lvl === 0 && land > 8) || (lvl === 1 && land > 14);
     if (canUp && Math.random() < 0.45){
       state.levels[i] = lvl + 1;
-      paintCell(i); popAnim(i);
       ups++;
       if (ups <= 3) addLog(`🏗️ ${B[t].name}升級至 ${LEVEL_NAMES[lvl + 1]}`);
     }
   }
   if (ups > 3) addLog(`🏗️ 共 ${ups} 棟建築完成升級`);
-  if (ups > 0){ invalidate(); sfx.upgrade(); }
-}
-
-/* ============================================================
-   天氣輪替
-   ============================================================ */
-function rollWeather(){
-  if (state.month % 3 !== 0) return;
-  const keys = ['sunny','sunny','cloudy','cloudy','rain','rain','storm','snow'];
-  const next = keys[Math.floor(Math.random() * keys.length)];
-  if (next !== state.weather){
-    state.weather = next;
-    addLog(`🌤️ 天氣轉為${WEATHERS[next].name}`);
-    renderWeather();
-    renderStage();
+  if (ups > 0){
+    invalidate();
+    requestStaticRedraw();
+    scheduleCommuteRebuild();
   }
 }
 
@@ -1254,28 +1269,31 @@ function getTips(){
   const push = (p, msg, cls) => tips.push({ p, msg, cls });
 
   if (state.money < 0) push(0, '⚠️ 市庫赤字！提高稅率或降低預算。', 'warn');
-  else if (state.money < 5000) push(4, '💰 資金吃緊，注意支出。', 'warn');
+  else if (state.money < 5000) push(4, '💰 資金吃緊，注意支出節奏。', 'warn');
+
   if (s.disconnected > 0) push(0, `🔌 ${s.disconnected} 棟建築未連接道路。`, 'warn');
+
   if (state.population > 30 && s.jobs < state.population * 0.45)
-    push(1, '🏭 失業率偏高，建設商業／工業區。', 'warn');
+    push(1, '🏭 失業率偏高，建設商業／工業區創造就業。', 'warn');
 
   if (s.resDemand > 0.4) push(1, '🏠 住宅需求高，擴建住宅區。');
   if (s.comDemand > 0.4) push(2, '🏬 商業需求高，增設商業區。');
   if (s.indDemand > 0.4) push(3, '🏭 工業需求高，可開闢工業區。');
 
   if (s.res + s.com + s.ind > 3){
-    if (s.powCover < 0.7) push(1, '⚡ 電力覆蓋不足。', 'warn');
-    if (s.watCover < 0.7) push(1, '💧 水源覆蓋不足。', 'warn');
-    if (s.wasCover < 0.6) push(3, '🗑️ 垃圾處理不足，地價受損。', 'warn');
+    if (s.powCover < 0.7) push(1, '⚡ 電力覆蓋不足，增設發電廠。', 'warn');
+    if (s.watCover < 0.7) push(1, '💧 水源覆蓋不足，增設水塔。', 'warn');
+    if (s.wasCover < 0.6) push(3, '🗑️ 垃圾處理不足，影響地價。', 'warn');
   }
-  if (s.avgPoll > 3) push(2, '🌫️ 污染偏高，增設公園或啟用環保法規。');
-  if (s.congestion > 2) push(2, '🚗 道路擁擠，考慮增設道路或啟用公共交通。');
-  if (s.crimeRate > 0.15) push(1, '🚔 犯罪率偏高，增設警察局或提高治安預算。', 'warn');
-  if (s.avgEdu < 0.3 && s.res > 3) push(3, '🏫 教育資源不足。');
-  if (s.avgHealth < 0.3 && s.res > 5) push(3, '🏥 醫療資源不足。');
-  if (s.avgLeisure < 0.2 && s.res > 5) push(4, '🎭 休閒設施不足。');
 
-  if (!tips.length) push(9, '🌱 城市穩定發展，繼續擴張！', 'info');
+  if (s.avgPoll > 3)        push(2, '🌫️ 污染偏高，增設公園或啟用環保法規。');
+  if (s.congestion > 3)     push(2, '🚗 道路擁擠，考慮拓寬路網或分散車流。');
+  if (s.avgSafety < 0.3 && s.res > 3)  push(2, '🚓 警力覆蓋不足。');
+  if (s.avgEdu < 0.3 && s.res > 3)     push(3, '🏫 教育資源不足。');
+  if (s.avgHealth < 0.3 && s.res > 5)  push(3, '🏥 醫療資源不足。');
+  if (s.avgLeisure < 0.2 && s.res > 5) push(4, '🎭 休閒設施不足，市民感到無聊。');
+
+  if (!tips.length) push(9, '🌱 城市穩定發展，繼續擴張吧！', 'info');
   return tips.sort((a,b) => a.p - b.p).slice(0, 3);
 }
 function renderAdvisor(){
@@ -1290,9 +1308,7 @@ function renderAdvisor(){
 function tick(){
   if (state.paused) return;
   const s = analyze();
-  const w = WEATHERS[state.weather];
 
-  /* 幸福度 */
   let h = 50;
   h += Math.min(s.park * 4, 20);
   h += s.avgSafety * 10;
@@ -1300,10 +1316,9 @@ function tick(){
   h += s.avgHealth * 8;
   h += s.avgLeisure * 8;
   h -= Math.min(s.avgPoll * 4, 25);
-  h -= Math.min(s.congestion * 1.5, 12);
+  h -= Math.min(s.congestion * 1.2, 12);
   h -= Math.max(0, state.taxRate - 12) * 3;
   h += Math.max(0, 6 - state.taxRate) * 1.5;
-  h += w.happy;
   if (state.policies.transit)    h += 8;
   if (state.policies.healthcare) h += 12;
   if (state.population > 0){
@@ -1312,7 +1327,6 @@ function tick(){
   }
   h = clamp(h, 0, 100);
 
-  /* 人口 */
   const target = Math.min(s.capacity, s.jobs * 2 + 12);
   let pop = state.population;
   if (pop < target){
@@ -1325,10 +1339,7 @@ function tick(){
   state.population = Math.max(0, Math.round(pop));
   state.happiness = h;
 
-  /* 財政 */
-  const baseIncome = state.population * (state.taxRate / 100) * INCOME_PER_CAPITA;
-  const bonus = 1 + s.resTaxBonus * 0.3 + s.comTaxBonus * 0.2 + s.indTaxBonus * 0.2;
-  const income = Math.round(baseIncome * bonus * w.taxMul);
+  const income = Math.round(state.population * (state.taxRate / 100) * INCOME_PER_CAPITA);
   const upkeep = s.upkeep;
   state.money += income - upkeep;
   state.lastIncome = income;
@@ -1341,22 +1352,21 @@ function tick(){
 
   rollFire();
   rollQuake();
-  rollCrime();
   if (state.month % 6 === 0) updateLevels();
 
   state.month++;
   if (state.month > 12){ state.month = 1; state.year++; }
-  rollWeather();
 
   state.history.push({
-    pop: state.population, money: state.money, happy: Math.round(state.happiness),
+    pop: state.population,
+    money: state.money,
+    happy: Math.round(state.happiness),
   });
   if (state.history.length > 60) state.history.shift();
 
   invalidate();
   rollEvent();
   checkAchievements();
-  updateTutorial();
   updateUI();
   save();
 }
@@ -1367,82 +1377,26 @@ function tick(){
 function checkAchievements(){
   const s = analyze();
   const list = [
-    { id:'pop100',  cond: state.population >= 100,  msg:'🏆 人口達 100' },
-    { id:'pop500',  cond: state.population >= 500,  msg:'🏆 人口達 500' },
-    { id:'pop1000', cond: state.population >= 1000, msg:'🏆 人口達 1,000' },
-    { id:'pop2000', cond: state.population >= 2000, msg:'🏆 特大城市' },
-    { id:'rich',    cond: state.money >= 100000,    msg:'🏆 資金達 $100,000' },
-    { id:'happy80', cond: state.happiness >= 80,    msg:'🏆 幸福度達 80' },
-    { id:'powered', cond: s.powCover >= 0.9,        msg:'🏆 九成 RCI 有電' },
-    { id:'watered', cond: s.watCover >= 0.9,        msg:'🏆 九成 RCI 有水' },
-    { id:'lvl3',    cond: state.levels.some(l => l >= 2), msg:'🏆 首棟 3 級建築' },
-    { id:'safe',    cond: s.res > 5 && s.crimeRate < 0.05, msg:'🏆 零犯罪城市' },
-    { id:'smooth',  cond: s.res > 10 && s.congestion < 0.5, msg:'🏆 交通順暢' },
+    { id:'pop100',   cond: state.population >= 100,   msg:'🏆 人口達 100' },
+    { id:'pop500',   cond: state.population >= 500,   msg:'🏆 人口達 500' },
+    { id:'pop1000',  cond: state.population >= 1000,  msg:'🏆 人口達 1,000' },
+    { id:'pop2000',  cond: state.population >= 2000,  msg:'🏆 特大城市' },
+    { id:'rich',     cond: state.money >= 100000,     msg:'🏆 資金達 $100,000' },
+    { id:'happy80',  cond: state.happiness >= 80,     msg:'🏆 幸福度達 80' },
+    { id:'powered',  cond: s.powCover >= 0.9,         msg:'🏆 九成 RCI 有電' },
+    { id:'watered',  cond: s.watCover >= 0.9,         msg:'🏆 九成 RCI 有水' },
+    { id:'lvl3',     cond: state.levels.some(l => l >= 2), msg:'🏆 首棟 3 級建築' },
+    { id:'policies', cond: Object.values(state.policies).every(v => v), msg:'🏆 政策全開' },
+    { id:'commute',  cond: commuters.length >= 30,    msg:'🏆 30 位通勤市民' },
   ];
   for (const a of list){
     if (!state.achievements.includes(a.id) && a.cond){
       state.achievements.push(a.id);
       addLog(a.msg, true);
-      toast(a.msg.replace('🏆 ',''), true);
-      sfx.achievement();
+      toast(a.msg.replace('🏆 ','' ), true);
     }
   }
 }
-
-/* ============================================================
-   教程
-   ============================================================ */
-const TUTORIAL_STEPS = [
-  { check: () => state.grid.filter(t => t === 'road').length >= 5, msg: '先鋪 5 條道路 🛣️', tip: '選擇「道路」工具，在地圖上拖曳鋪路。' },
-  { check: () => state.grid.filter(t => t === 'power').length >= 1, msg: '蓋 1 座發電廠 ⚡', tip: '發電廠是城市的心臟。' },
-  { check: () => state.grid.filter(t => t === 'water').length >= 1, msg: '蓋 1 座水塔 💧', tip: '水塔提供乾淨水源。' },
-  { check: () => state.grid.filter(t => t === 'res').length >= 3, msg: '沿路蓋 3 棟住宅 🏠', tip: '住宅必須緊鄰道路、有電有水。' },
-  { check: () => state.grid.filter(t => t === 'com').length >= 1, msg: '蓋 1 棟商業 🏬', tip: '商業提供就業與稅收。' },
-  { check: () => state.grid.filter(t => t === 'park').length >= 1, msg: '蓋 1 座公園 🌳', tip: '公園提升地價與幸福度。' },
-  { check: () => state.population >= 20, msg: '等人口成長到 20 人 📈', tip: '調整稅率、維持幸福度，市民自然會搬來。' },
-];
-
-function updateTutorial(){
-  if (state.tutorialDone) return;
-  const idx = state.tutorialStep;
-  if (idx >= TUTORIAL_STEPS.length){
-    state.tutorialDone = true;
-    $('tutorial').classList.remove('show');
-    addLog('🎓 教學完成！開始打造你的城市吧。', true);
-    toast('教學完成！', true);
-    sfx.achievement();
-    return;
-  }
-  const step = TUTORIAL_STEPS[idx];
-  if (step.check()){
-    state.tutorialStep++;
-    if (state.tutorialStep >= TUTORIAL_STEPS.length){
-      state.tutorialDone = true;
-      $('tutorial').classList.remove('show');
-      addLog('🎓 教學完成！', true);
-      toast('教學完成！', true);
-      sfx.achievement();
-    } else {
-      renderTutorial();
-    }
-  }
-}
-function renderTutorial(){
-  if (state.tutorialDone) return;
-  const idx = state.tutorialStep;
-  if (idx >= TUTORIAL_STEPS.length) return;
-  const step = TUTORIAL_STEPS[idx];
-  $('tutorial').classList.add('show');
-  $('tutStep').textContent = `步驟 ${idx + 1} / ${TUTORIAL_STEPS.length}`;
-  $('tutMsg').textContent = step.msg;
-  $('tutProg').style.width = ((idx) / TUTORIAL_STEPS.length * 100) + '%';
-}
-$('tutSkip').addEventListener('click', () => {
-  state.tutorialDone = true;
-  $('tutorial').classList.remove('show');
-  addLog('⏭️ 已跳過教學');
-  save();
-});
 
 /* ============================================================
    UI
@@ -1478,9 +1432,6 @@ function updateUI(){
   $('landval').textContent = s.avgLand.toFixed(1);
   $('cong').textContent = s.congestion.toFixed(1);
   $('cong').style.color = s.congestion > 1 ? 'var(--yellow)' : '';
-  $('eduLvl').textContent = s.avgEdu.toFixed(2);
-  $('crimeRate').textContent = (s.crimeRate * 100).toFixed(0) + '%';
-  $('crimeRate').style.color = s.crimeRate > 0.1 ? 'var(--red)' : '';
 
   const bar = $('happyBar');
   bar.style.width = h + '%';
@@ -1503,7 +1454,12 @@ function updateUI(){
     btn.classList.toggle('poor', state.money < B[id].cost);
   });
 
-  renderStage();
+  const stage = getStage();
+  const badge = $('stageBadge');
+  badge.textContent = stage.icon + ' ' + stage.name;
+  badge.style.borderColor = stage.color;
+  badge.style.color = stage.color;
+
   renderAdvisor();
   drawChart();
 }
@@ -1527,7 +1483,9 @@ function drawChart(){
   const maxPop = Math.max(10, ...hist.map(h => h.pop));
   const maxMoney = Math.max(1000, ...hist.map(h => Math.max(0, h.money)));
   const drawLine = (key, max, color) => {
-    ctx.strokeStyle = color; ctx.lineWidth = 1.8; ctx.beginPath();
+    ctx.strokeStyle = color;
+    ctx.lineWidth = 1.8;
+    ctx.beginPath();
     hist.forEach((h, i) => {
       const x = (i / (hist.length - 1)) * (W - 4) + 2;
       const y = H - (Math.max(0, h[key]) / max) * (H - 10) - 5;
@@ -1572,24 +1530,21 @@ document.querySelectorAll('.policy input').forEach(cb => {
 /* ============================================================
    縮放
    ============================================================ */
-let cellSize = parseInt(localStorage.getItem('minicity_cell') || '30', 10);
-function applyZoom(){
-  cellSize = clamp(cellSize, 18, 42);
-  document.documentElement.style.setProperty('--cell', cellSize + 'px');
-  localStorage.setItem('minicity_cell', cellSize);
-}
-$('zoomIn').addEventListener('click',  () => { cellSize += 3; applyZoom(); });
-$('zoomOut').addEventListener('click', () => { cellSize -= 3; applyZoom(); });
+$('zoomIn').addEventListener('click',  () => { cellSize += 3; applyCanvasSize(); });
+$('zoomOut').addEventListener('click', () => { cellSize -= 3; applyCanvasSize(); });
 
 /* ============================================================
-   速度 & 音效
+   速度控制
    ============================================================ */
 let timerId = null;
 function scheduleTick(){
   if (timerId) clearTimeout(timerId);
   if (state.paused) return;
   const ms = Math.max(250, BASE_TICK_MS / state.speed);
-  timerId = setTimeout(() => { tick(); scheduleTick(); }, ms);
+  timerId = setTimeout(() => {
+    tick();
+    scheduleTick();
+  }, ms);
 }
 document.querySelectorAll('.speed-btn').forEach(b => {
   b.addEventListener('click', () => {
@@ -1599,15 +1554,9 @@ document.querySelectorAll('.speed-btn').forEach(b => {
     scheduleTick();
   });
 });
-$('soundBtn').addEventListener('click', () => {
-  state.sound = !state.sound;
-  $('soundBtn').textContent = state.sound ? '🔊' : '🔇';
-  if (state.sound) sfx.build();
-  save();
-});
 
 /* ============================================================
-   存檔
+   存檔 / 讀檔
    ============================================================ */
 function save(){
   try {
@@ -1616,13 +1565,11 @@ function save(){
       money: state.money, taxRate: state.taxRate,
       population: state.population, happiness: state.happiness,
       year: state.year, month: state.month,
-      grid: state.grid, levels: state.levels,
+      grid: state.grid, levels: state.levels, variants: state.variants,
       budgets: state.budgets, policies: state.policies,
-      weather: state.weather, sound: state.sound,
       log: state.log, history: state.history, achievements: state.achievements,
-      tutorialStep: state.tutorialStep, tutorialDone: state.tutorialDone,
     }));
-  } catch(e) {}
+  } catch (e) {}
 }
 function load(){
   try {
@@ -1641,17 +1588,16 @@ function load(){
     state.levels       = Array.isArray(d.levels) && d.levels.length === N
                          ? d.levels.map(v => clamp(v|0, 0, 2))
                          : new Array(N).fill(0);
+    state.variants     = Array.isArray(d.variants) && d.variants.length === N
+                         ? d.variants.map(v => clamp(v|0, 0, 2))
+                         : new Array(N).fill(0);
     state.budgets      = Object.assign({ police:100, fire:100, edu:100, health:100 }, d.budgets || {});
     state.policies     = Object.assign({ eco:false, transit:false, healthcare:false, subsidy:false }, d.policies || {});
-    state.weather      = WEATHERS[d.weather] ? d.weather : 'sunny';
-    state.sound        = d.sound !== undefined ? !!d.sound : true;
     state.log          = Array.isArray(d.log) ? d.log.slice(0, 7) : [];
     state.history      = Array.isArray(d.history) ? d.history.slice(-60) : [];
     state.achievements = Array.isArray(d.achievements) ? d.achievements : [];
-    state.tutorialStep = d.tutorialStep || 0;
-    state.tutorialDone = !!d.tutorialDone;
     return true;
-  } catch(e) { return false; }
+  } catch (e) { return false; }
 }
 
 /* ============================================================
@@ -1677,7 +1623,7 @@ $('resetBtn').addEventListener('click', () => {
    初始化
    ============================================================ */
 function init(){
-  applyZoom();
+  applyCanvasSize();
   const restored = load();
 
   taxEl.value = state.taxRate;
@@ -1691,22 +1637,23 @@ function init(){
     const label = $('b' + k.charAt(0).toUpperCase() + k.slice(1));
     if (label) label.textContent = state.budgets[k] + '%';
   });
-  $('soundBtn').textContent = state.sound ? '🔊' : '🔇';
 
-  invalidate(); analyze();
-  renderAll();
+  invalidate();
+  analyze();
+  rebuildCommuters();
   renderLog();
-  renderWeather();
   selectTool('road');
   updateUI();
+  requestStaticRedraw();
 
   if (restored){
     addLog('💾 已載入上次存檔');
   } else {
-    addLog('🏗️ 歡迎，市長！跟隨上方教學開始建設。');
+    addLog('🏗️ 歡迎，市長！先鋪道路，再蓋發電廠與水塔。');
+    setTimeout(() => toast('先鋪道路 → 發電廠 → 水塔 → 住宅'), 400);
   }
-  renderTutorial();
 
+  requestAnimationFrame(animate);
   scheduleTick();
   setInterval(save, 5000);
 }
