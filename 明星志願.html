@@ -157,11 +157,13 @@ body::before{content:'';position:fixed;inset:0;z-index:0;pointer-events:none;bac
 .npc-bar i{display:block;height:100%;background:linear-gradient(90deg,var(--purple),var(--pink));border-radius:99px;transition:width .4s}
 .npc-actions{display:flex;gap:6px}
 .rank-list{display:grid;gap:7px}
-.rank-row{display:flex;align-items:center;gap:10px;padding:9px 12px;border-radius:10px;background:rgba(255,255,255,.04);font-size:12.5px}
+.rank-row{display:flex;align-items:center;gap:10px;padding:9px 12px;border-radius:10px;background:rgba(255,255,255,.04);font-size:12.5px;flex-wrap:wrap}
 .rank-row.me{background:linear-gradient(90deg,rgba(245,196,81,.18),rgba(232,121,168,.10));border:1px solid rgba(245,196,81,.35)}
 .rank-pos{font-weight:800;color:var(--gold);width:22px;text-align:center}
-.rank-name{flex:1}
+.rank-name{flex:1;display:flex;align-items:center;gap:6px;flex-wrap:wrap}
 .rank-fame{color:var(--dim);font-size:11.5px}
+.duel-btn{background:rgba(232,121,168,.2);color:var(--pink);border:1px solid rgba(232,121,168,.4);padding:3px 9px;border-radius:7px;font-size:10.5px;font-weight:700;cursor:pointer;font-family:inherit;transition:.15s}
+.duel-btn:hover{background:rgba(232,121,168,.35);border-color:rgba(232,121,168,.7)}
 
 /* 動態分頁 */
 .feed-status{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin-bottom:14px}
@@ -241,7 +243,7 @@ body::before{content:'';position:fixed;inset:0;z-index:0;pointer-events:none;bac
 .persona-attr{font-size:10.5px;color:#c3bde0;margin-bottom:4px;letter-spacing:.3px}
 .persona-perk{font-size:11px;color:var(--green);font-weight:700}
 
-/* 成就解鎖彈窗 */
+/* 成就 / 里程碑彈窗 */
 .achieve-popup{text-align:center;padding:10px 0}
 .achieve-icon{font-size:64px;margin-bottom:12px;animation:achievePop .6s cubic-bezier(.3,1.6,.5,1)}
 @keyframes achievePop{0%{transform:scale(0) rotate(-180deg)}100%{transform:scale(1) rotate(0)}}
@@ -261,6 +263,16 @@ body::before{content:'';position:fixed;inset:0;z-index:0;pointer-events:none;bac
 .title-track{display:flex;flex-wrap:wrap;gap:6px;margin-top:8px}
 .title-pip{font-size:10.5px;padding:3px 9px;border-radius:99px;background:rgba(120,120,140,.2);color:#7d7698;font-weight:700}
 .title-pip.on{background:linear-gradient(135deg,rgba(245,196,81,.3),rgba(232,121,168,.25));color:var(--gold)}
+
+/* 里程碑列表 */
+.milestone-list{display:grid;gap:8px}
+.milestone-item{display:flex;align-items:center;gap:10px;padding:10px 12px;border-radius:10px;background:rgba(255,255,255,.035);font-size:12px}
+.milestone-item.on{background:linear-gradient(90deg,rgba(245,196,81,.16),rgba(232,121,168,.08));border:1px solid rgba(245,196,81,.35)}
+.milestone-item .mi{font-size:20px;width:28px;text-align:center}
+.milestone-item .mn{font-weight:700;margin-bottom:2px}
+.milestone-item .md{font-size:10.5px;color:var(--dim)}
+.milestone-item .mb{margin-left:auto;font-size:10.5px;color:var(--green);font-weight:700}
+.milestone-item:not(.on) .mb{color:var(--dim)}
 
 /* Toast & 浮字 */
 #toast{position:fixed;left:50%;bottom:36px;transform:translate(-50%,20px);z-index:200;background:rgba(30,24,58,.96);border:1px solid rgba(155,123,255,.5);padding:11px 22px;border-radius:99px;font-size:13px;opacity:0;pointer-events:none;transition:.25s;box-shadow:0 10px 34px rgba(0,0,0,.6)}
@@ -402,7 +414,7 @@ const SPECIALTIES = [
     stamCostMul:0.85, tag:'綜藝報酬 +50%，體力消耗 -15%' },
 ];
 
-// 称号系统
+// 稱號系統
 const TITLES = [
   { id:'nobody', name:'無名小卒', icon:'🌱', fame:0, desc:'剛入行的新人', bonus:{} },
   { id:'newcomer', name:'潛力新人', icon:'🌿', fame:50, desc:'開始受到關注', bonus:{ trainCostMul:0.95 } },
@@ -410,6 +422,18 @@ const TITLES = [
   { id:'star', name:'人氣新星', icon:'⭐', fame:350, desc:'站穩腳步的新星', bonus:{ fameMul:1.08 } },
   { id:'celebrity', name:'當紅明星', icon:'✨', fame:600, desc:'家喻戶曉的明星', bonus:{ payMul:1.10, fameMul:1.10 } },
   { id:'superstar', name:'超級巨星', icon:'🌟', fame:850, desc:'無人不知的巨星', bonus:{ payMul:1.15, fameMul:1.15, fanMul:1.15 } },
+];
+
+// 生涯里程碑（一次性永久加成）
+const MILESTONES = [
+  { id:'m100', fame:100, name:'初露鋒芒', icon:'🌱', title:'業界開始注意到你',
+    bonus:{ trainCostMul:0.95 }, bonusText:'訓練費用永久 -5%' },
+  { id:'m300', fame:300, name:'聲名鵲起', icon:'🌟', title:'你的名字出現在各大媒體',
+    bonus:{ payMul:1.05 }, bonusText:'所有片酬永久 +5%' },
+  { id:'m600', fame:600, name:'家喻戶曉', icon:'✨', title:'走在路上會被認出來',
+    bonus:{ fanMul:1.10 }, bonusText:'粉絲成長永久 +10%' },
+  { id:'m900', fame:900, name:'傳奇降臨', icon:'👑', title:'你已經是華語圈的標誌性人物',
+    bonus:{ fameMul:1.10, payMul:1.10 }, bonusText:'名氣與片酬永久各 +10%' },
 ];
 
 const NPCS = [
@@ -477,6 +501,9 @@ const ITEMS = [
   { id:'lucky',  name:'幸運符',   icon:'🍀', price:5, desc:'下一場試鏡成功率 +25%' },
   { id:'book',   name:'名師講義', icon:'📖', price:4, desc:'下一堂訓練效果翻倍' },
   { id:'insight',name:'靈光丹',   icon:'💊', price:8, desc:'下一堂訓練必定頓悟（屬性 +8）' },
+  { id:'assistant',name:'臨時助理',icon:'🧑‍💼',price:8, desc:'接下來 3 個月行動力上限 +1' },
+  { id:'pr',     name:'公關通稿', icon:'📰', price:6, desc:'下一次社交貼文必定爆紅' },
+  { id:'consultant',name:'談判顧問',icon:'💼',price:7, desc:'下一次試鏡談判必定成功' },
 ];
 
 const ACHIEVEMENTS = [
@@ -494,6 +521,7 @@ const ACHIEVEMENTS = [
   { id:'insight_master',name:'頓悟大師',icon:'💡', desc:'累積 5 次頓悟',                 check:()=>G.stats.insights>=5, reward:{money:20} },
   { id:'s_works_3',    name:'經典製造機',icon:'🏆', desc:'擁有 3 部 S 級作品',            check:()=>G.works.filter(w=>w.score>=90).length>=3, reward:{fame:50} },
   { id:'negotiator',   name:'談判高手', icon:'🤝', desc:'成功談判 5 次片酬',              check:()=>G.stats.negoWins>=5, reward:{money:30} },
+  { id:'duelist',      name:'宿敵終結者',icon:'⚔️', desc:'贏得 3 場宿敵對決',              check:()=>G.stats.duelWins>=3, reward:{fame:30} },
   { id:'superstar_title',name:'超級巨星',icon:'🌟', desc:'名氣達到 850 解鎖最高稱號',      check:()=>G.fame>=850, reward:{money:40} },
   { id:'grand_slam',   name:'大滿貫',   icon:'👑', desc:'金曲、金鐘、金馬、金像全部獲獎', check:()=>{
       const s=new Set(G.awards.map(a=>a.award));
@@ -520,7 +548,7 @@ const RANDOM_EVENTS = [
     effect:()=>({ fans:+ri(80,180), loyal:+ri(40,80), fame:+ri(4,10), money:+ri(1,3) }) },
 ];
 
-// 状态事件（低体力/低心情/高黑粉时触发）
+// 狀態事件
 const STATE_EVENTS = [
   { id:'exhausted', icon:'😵', name:'片場暈倒', condition:()=>G.stamina<20 && Math.random()<0.5,
     desc:'連日操勞，你在片場暈倒了，被緊急送醫',
@@ -623,6 +651,7 @@ const SFX = {
   award(){ [523,659,784,1047].forEach((f,i)=>setTimeout(()=>this.beep(f,0.22,'triangle',0.06), i*130)); },
   achieve(){ [659,784,988,1319].forEach((f,i)=>setTimeout(()=>this.beep(f,0.28,'triangle',0.07), i*140)); },
   nego(){ [440,554,659].forEach((f,i)=>setTimeout(()=>this.beep(f,0.14,'square',0.04), i*100)); },
+  duel(){ [330,392,523,659].forEach((f,i)=>setTimeout(()=>this.beep(f,0.16,'sawtooth',0.05), i*110)); },
 };
 document.addEventListener('click', e=>{ if(e.target.tagName==='BUTTON') SFX.click(); });
 
@@ -654,15 +683,13 @@ function currentTitle(){
   for (const x of TITLES){ if (G.fame >= x.fame) t = x; }
   return t;
 }
-function prevTitle(){
-  let prev = null;
-  for (const x of TITLES){ if (G.fame >= x.fame) prev = x; }
-  const idx = TITLES.indexOf(prev);
-  return idx > 0 ? TITLES[idx-1] : null;
-}
 function nextTitle(){
   for (const x of TITLES){ if (G.fame < x.fame) return x; }
   return null;
+}
+
+function effectiveMaxAp(){
+  return (G.maxAp || 3) + (G.assistantMonths > 0 ? 1 : 0);
 }
 
 function toast(msg){
@@ -750,6 +777,18 @@ function calcBonus(){
     if (tt.bonus.fanMul) b.fanMul *= tt.bonus.fanMul;
   }
 
+  // 里程碑永久加成
+  if (G.milestones){
+    MILESTONES.forEach(m=>{
+      if (G.milestones.includes(m.id) && m.bonus){
+        if (m.bonus.trainCostMul) b.trainCostMul *= m.bonus.trainCostMul;
+        if (m.bonus.payMul) b.payMul *= m.bonus.payMul;
+        if (m.bonus.fameMul) b.fameMul *= m.bonus.fameMul;
+        if (m.bonus.fanMul) b.fanMul *= m.bonus.fanMul;
+      }
+    });
+  }
+
   if (hasSkill('method')) b.scoreMul.tv *= 1.08;
   if (hasSkill('filmking')) b.successAdd.acting += 0.10;
   if (hasSkill('chameleon')){ b.scoreMul.tv *= 1.15; b.scoreMul.movie *= 1.15; }
@@ -781,8 +820,8 @@ function newGameFlow(){
     attrs:{ acting:22, sing:20, dance:18, charm:25, talk:16 },
     yearScore:{ tv:0, movie:0, album:0 },
     works:[], awards:[], offers:[], logs:[],
-    inventory:{ energy:0, mood:0, lucky:0, book:0, insight:0 },
-    buffs:{ lucky:0, trainBoost:1, insight:0 },
+    inventory:{ energy:0, mood:0, lucky:0, book:0, insight:0, assistant:0, pr:0, consultant:0 },
+    buffs:{ lucky:0, trainBoost:1, insight:0, pr:0, consultant:0 },
     npcs:{ director:10, producer:10, musician:10, reporter:10, fanclub:10 },
     personaId:'rookie', agencyId:'small', specialty:null,
     loyalFans: 0, antiFans: 0,
@@ -794,10 +833,12 @@ function newGameFlow(){
     monthlyGoal: null,
     companyTask: null,
     quarterEarned: 0,
-    stats: { viralHits:0, insights:0, flops:0, negoWins:0 },
+    stats: { viralHits:0, insights:0, flops:0, negoWins:0, duelWins:0 },
     yearlyStats: null,
     pendingAchievements: [],
     currentTitle: 'nobody',
+    milestones: [],
+    assistantMonths: 0,
   };
   _oid = 1;
   genRivals();
@@ -912,7 +953,7 @@ function startWithChoices(){
   log(`🎯 專精：${s.tag}`,'good');
   log(`🎯 本月目標：${G.monthlyGoal.desc}`,'t');
   log(`🏢 公司任務：${G.companyTask.desc}`,'t');
-  log(`💡 提示：名氣提升會解鎖稱號，帶來永久加成！`,'t');
+  log(`💡 提示：名氣達到 100/300/600/900 會觸發里程碑永久加成！`,'t');
   render();
 }
 
@@ -966,13 +1007,14 @@ function completeCompanyTask(){
   log(`🏢 公司任務達成！${t.desc}，獲得 ${parts.join('、')}`,'award');
   toast('🏢 公司任務完成！');
   SFX.award();
+  checkTitleUpgrade();
   renderStatusBar();
 }
 
 /* =========================================================
    存檔系統
 ========================================================= */
-const SAVE_KEY = 'starmaker_v7';
+const SAVE_KEY = 'starmaker_v8';
 function getSlots(){
   try{ const s = localStorage.getItem(SAVE_KEY); return s ? JSON.parse(s) : {}; }
   catch(e){ return {}; }
@@ -989,15 +1031,23 @@ function loadFromSlot(slot){
   if (!s || !s.data) return false;
   G = s.data;
   // 兼容性填充
-  if (!G.buffs) G.buffs = {lucky:0, trainBoost:1, insight:0};
+  if (!G.buffs) G.buffs = {lucky:0, trainBoost:1, insight:0, pr:0, consultant:0};
   if (G.buffs.insight === undefined) G.buffs.insight = 0;
-  if (!G.inventory) G.inventory = {energy:0, mood:0, lucky:0, book:0, insight:0};
+  if (G.buffs.pr === undefined) G.buffs.pr = 0;
+  if (G.buffs.consultant === undefined) G.buffs.consultant = 0;
+  if (!G.inventory) G.inventory = {energy:0, mood:0, lucky:0, book:0, insight:0, assistant:0, pr:0, consultant:0};
   if (G.inventory.insight === undefined) G.inventory.insight = 0;
+  if (G.inventory.assistant === undefined) G.inventory.assistant = 0;
+  if (G.inventory.pr === undefined) G.inventory.pr = 0;
+  if (G.inventory.consultant === undefined) G.inventory.consultant = 0;
   if (typeof G.fans === 'undefined') G.fans = 0;
   if (typeof G.loyalFans === 'undefined') G.loyalFans = Math.floor(G.fans*0.6);
   if (typeof G.antiFans === 'undefined') G.antiFans = 0;
-  if (!G.stats) G.stats = {viralHits:0, insights:0, flops:0, negoWins:0};
+  if (!G.stats) G.stats = {viralHits:0, insights:0, flops:0, negoWins:0, duelWins:0};
   if (G.stats.negoWins === undefined) G.stats.negoWins = 0;
+  if (G.stats.duelWins === undefined) G.stats.duelWins = 0;
+  if (!G.milestones) G.milestones = [];
+  if (typeof G.assistantMonths === 'undefined') G.assistantMonths = 0;
   if (!G.unlocked) G.unlocked = [];
   if (typeof G.muted === 'undefined') G.muted = false;
   if (!G.npcs) G.npcs = { director:10, producer:10, musician:10, reporter:10, fanclub:10 };
@@ -1118,6 +1168,89 @@ function getRanking(){
 }
 
 /* =========================================================
+   宿敵對決
+========================================================= */
+function startDuel(idx){
+  if (G.ended) return;
+  const r = G.rivals[idx];
+  if (!r) return;
+  if (G.ap < 2) return toast('行動力不足（需 2 點）');
+  if (r.fame < 30) return toast('對方名氣太低，不值得一戰');
+
+  const chance = clamp(0.5 + (G.fame - r.fame)/400, 0.15, 0.85);
+  const myWinFame = Math.floor(r.fame * 0.15);
+  const myLoseFame = Math.floor(G.fame * 0.10);
+
+  openModal(`
+    <h2>⚔️ 宿敵對決</h2>
+    <div style="text-align:center;margin-bottom:16px">
+      <div style="font-size:17px;font-weight:800;margin-bottom:6px">你 vs ${r.name}</div>
+      <div style="color:var(--dim);font-size:12.5px">名氣 ${G.fame} vs ${r.fame}</div>
+    </div>
+    <div class="summary-grid">
+      <div class="summary-card ${chance>=0.5?'up':''}">
+        <div class="summary-card-label">預估勝率</div>
+        <div class="summary-card-value">${Math.round(chance*100)}%</div>
+      </div>
+      <div class="summary-card">
+        <div class="summary-card-label">行動力消耗</div>
+        <div class="summary-card-value">2 點</div>
+      </div>
+    </div>
+    <div style="font-size:11.5px;color:var(--dim);line-height:1.9;margin-bottom:14px;padding:12px;background:rgba(255,255,255,.03);border-radius:10px">
+      ⚔️ <b style="color:var(--green)">勝利</b>：名氣約 +${myWinFame}，對手名氣下降<br>
+      💢 <b style="color:var(--red)">失敗</b>：名氣約 -${myLoseFame}，對手名氣上升
+    </div>
+    <div class="nego-choice">
+      <button class="nego-btn safe" onclick="closeModal()">
+        <div class="nego-title">❌ 取消</div>
+        <div class="nego-desc">不冒這個險</div>
+      </button>
+      <button class="nego-btn risk" onclick="resolveDuel(${idx})">
+        <div class="nego-title">⚔️ 開戰</div>
+        <div class="nego-desc">消耗 2 行動力，勝負一瞬間</div>
+      </button>
+    </div>
+  `);
+}
+
+function resolveDuel(idx){
+  const r = G.rivals[idx];
+  if (!r){ closeModal(); return; }
+  if (G.ap < 2){ closeModal(); return toast('行動力不足'); }
+
+  G.ap -= 2;
+  const chance = clamp(0.5 + (G.fame - r.fame)/400, 0.15, 0.85);
+  const success = Math.random() < chance;
+
+  if (success){
+    const fameGain = Math.floor(r.fame * 0.15);
+    const rivalLoss = Math.floor(r.fame * 0.10);
+    G.fame = Math.min(1000, G.fame + fameGain);
+    r.fame = Math.max(0, r.fame - rivalLoss);
+    G.mood = Math.min(100, G.mood + 8);
+    G.stats.duelWins++;
+    log(`⚔️ 對決勝利！擊敗 ${r.name}，名氣 +${fameGain}，對手名氣 -${rivalLoss}`, 'award');
+    toast(`⚔️ 擊敗 ${r.name}！`);
+    floatText(`+${fameGain} 名氣`, 'var(--gold)');
+    SFX.award();
+  } else {
+    const fameLoss = Math.floor(G.fame * 0.10);
+    const rivalGain = Math.floor(G.fame * 0.08);
+    G.fame = Math.max(0, G.fame - fameLoss);
+    r.fame = Math.min(1200, r.fame + rivalGain);
+    G.mood = Math.max(0, G.mood - 10);
+    log(`⚔️ 對決失敗…被 ${r.name} 擊敗，名氣 -${fameLoss}，對手名氣 +${rivalGain}`, 'bad');
+    toast(`⚔️ 敗給了 ${r.name}`);
+    floatText(`-${fameLoss} 名氣`, 'var(--red)');
+    SFX.fail();
+  }
+
+  checkTitleUpgrade();
+  closeModal();
+}
+
+/* =========================================================
    趨勢
 ========================================================= */
 function weightedPick(list){
@@ -1160,7 +1293,7 @@ function checkGoalComplete(){
 }
 
 /* =========================================================
-   抉择事件
+   抉擇事件
 ========================================================= */
 function triggerChoiceEvent(){
   const eligible = CHOICE_EVENTS.filter(e => G.fame >= (e.minFame||0));
@@ -1216,7 +1349,7 @@ function applyEffects(eff){
 }
 
 /* =========================================================
-   稱號檢查
+   稱號 & 里程碑檢查
 ========================================================= */
 function checkTitleUpgrade(){
   const prev = G.currentTitle;
@@ -1231,16 +1364,41 @@ function checkTitleUpgrade(){
   }
 }
 
+function checkMilestones(){
+  MILESTONES.forEach(m=>{
+    if (!G.milestones.includes(m.id) && G.fame >= m.fame){
+      G.milestones.push(m.id);
+      showMilestonePopup(m);
+      log(`🏅 生涯里程碑：${m.name}！${m.bonusText}`, 'award');
+      SFX.achieve();
+      toast(`🏅 里程碑：${m.name}`);
+    }
+  });
+}
+
+function showMilestonePopup(m){
+  openModal(`
+    <div class="achieve-popup">
+      <div class="achieve-icon">${m.icon}</div>
+      <div class="achieve-title">生涯里程碑</div>
+      <div class="achieve-desc">「${m.name}」<br>${m.title}</div>
+      <div class="achieve-reward">✨ ${m.bonusText}</div>
+      <button class="btn" style="padding:11px 32px" onclick="closeModal()">繼續前進</button>
+    </div>
+  `);
+}
+
 /* =========================================================
    試鏡談判
 ========================================================= */
 function startNegotiation(o){
   const T = TYPES[o.type];
   const b = calcBonus();
-  // 谈判成功率
   const baseChance = 0.50 + G.fame/2000 + npcLevel('producer')/200 + (b.payMul-1)*0.2;
-  const chance = clamp(baseChance, 0.15, 0.85);
-  _pendingNegotiation = { o, chance };
+  let chance = clamp(baseChance, 0.15, 0.85);
+  const guarantee = G.buffs.consultant > 0;
+  if (guarantee) chance = 1.0;
+  _pendingNegotiation = { o, chance, guarantee };
 
   openModal(`
     <h2>🎬 試鏡成功！</h2>
@@ -1259,8 +1417,8 @@ function startNegotiation(o){
       </button>
       <button class="nego-btn risk" onclick="resolveNegotiation(false)">
         <div class="nego-title">🤝 談判加碼</div>
-        <div class="nego-desc">爭取更高片酬，但可能惹怒製作方</div>
-        <div class="nego-odds">成功 ${Math.round(chance*100)}% ／ 片酬 +50%</div>
+        <div class="nego-desc">${guarantee?'💼 談判顧問出手，必定成功':'爭取更高片酬，但可能惹怒製作方'}</div>
+        <div class="nego-odds" ${guarantee?'style="color:var(--green)"':''}>成功 ${Math.round(chance*100)}% ／ 片酬 +50%</div>
       </button>
     </div>
   `);
@@ -1270,7 +1428,7 @@ function startNegotiation(o){
 function resolveNegotiation(accept){
   const neg = _pendingNegotiation;
   if (!neg) return;
-  const { o, chance } = neg;
+  const { o, chance, guarantee } = neg;
   _pendingNegotiation = null;
   const T = TYPES[o.type];
   const b = calcBonus();
@@ -1281,14 +1439,21 @@ function resolveNegotiation(accept){
     return;
   }
 
-  // 谈判
+  if (guarantee){
+    G.buffs.consultant = 0;
+    G.stats.negoWins++;
+    closeModal();
+    log(`💼 談判顧問出手！成功爭取 +50% 片酬`, 'award');
+    finishOffer(o, T, b, 1.5, true);
+    return;
+  }
+
   if (Math.random() < chance){
     G.stats.negoWins++;
     closeModal();
     log(`🤝 談判成功！片酬提高 50%`,'good');
     finishOffer(o, T, b, 1.5, true);
   } else {
-    // 谈判失败：失去角色
     G.mood = Math.max(0, G.mood - 15);
     log(`💢 談判失敗！製作方不高興，你失去了《${o.name}》這個角色`,'bad');
     floatText('談判失敗', 'var(--red)');
@@ -1323,7 +1488,6 @@ function finishOffer(o, T, b, payMultiplier, negotiated){
     if (G.year===1) G.firstYearWorks++;
   }
 
-  // 年度统计
   if (G.yearlyStats){
     G.yearlyStats.income += netPay;
     G.yearlyStats.works++;
@@ -1426,7 +1590,6 @@ function takeOffer(id){
 
   if (Math.random()<chance){
     if (usedLucky) log('　🍀 幸運符生效，成功率提升！','t');
-    // 试镜成功 → 进入谈判
     startNegotiation(o);
   } else {
     G.ap-=1;
@@ -1560,7 +1723,7 @@ function refreshOffers(){
 }
 
 /* =========================================================
-   社交媒体
+   社交媒體
 ========================================================= */
 function doFeedAction(id){
   if (G.ended) return;
@@ -1579,6 +1742,23 @@ function doFeedAction(id){
 }
 
 function doPost(){
+  // 公關通稿必爆紅
+  if (G.buffs.pr > 0){
+    G.buffs.pr = 0;
+    const fans = ri(800,2500);
+    const fame = ri(15,35);
+    const loyal = ri(200,500);
+    G.fans += fans;
+    G.fame = Math.min(1000, G.fame + fame);
+    G.loyalFans += loyal;
+    G.stats.viralHits++;
+    log(`📰 公關通稿發威！貼文爆紅！粉絲 +${fans}，名氣 +${fame}，鐵粉 +${loyal}`, 'award');
+    floatText('📰 通稿爆紅！', 'var(--pink)');
+    SFX.award();
+    checkTitleUpgrade();
+    render();
+    return;
+  }
   const roll = Math.random();
   if (roll < 0.55){
     const fans = ri(30,100);
@@ -1712,6 +1892,22 @@ function useItem(id){
     if (G.buffs.insight>0) return toast('靈光丹效果已存在');
     G.buffs.insight=1;
     toast('💊 下一堂訓練必定頓悟');
+  }
+  if (id==='assistant'){
+    if (G.assistantMonths > 0) return toast('助理合約尚未結束');
+    G.assistantMonths = 3;
+    toast('🧑‍💼 助理上任！3 個月內行動力上限 +1');
+    log(`🧑‍💼 聘請臨時助理，接下來 3 個月行動力上限 +1`, 'good');
+  }
+  if (id==='pr'){
+    if (G.buffs.pr>0) return toast('公關通稿已待用');
+    G.buffs.pr=1;
+    toast('📰 公關通稿待用，下一則貼文必定爆紅');
+  }
+  if (id==='consultant'){
+    if (G.buffs.consultant>0) return toast('談判顧問已待用');
+    G.buffs.consultant=1;
+    toast('💼 談判顧問待用，下一次談判必定成功');
   }
   G.inventory[id]--;
   log(`使用道具「${item.name}」`,'good');
@@ -1874,11 +2070,15 @@ function endMonth(){
   if (G.busy) return;
   G.busy = true;
 
-  // 隨機事件 & 狀態事件
+  // 助理計時
+  if (G.assistantMonths > 0){
+    G.assistantMonths--;
+    if (G.assistantMonths === 0) log('🧑‍💼 臨時助理合約到期', 't');
+  }
+
   if (Math.random() < 0.35) triggerRandomEvent();
   if (Math.random() < 0.20) triggerStateEvent();
 
-  // 粉丝被动收入
   const loyalIncome = G.loyalFans * 0.0005;
   const normalIncome = Math.max(0, G.fans - G.loyalFans) * 0.0002;
   const antiLoss = G.antiFans * 0.0001;
@@ -1896,7 +2096,6 @@ function endMonth(){
   let isNewbieYear = false;
   let sWorksIncome = 0;
 
-  // 季度任务刷新
   if (G.month === 4 || G.month === 7 || G.month === 10){
     if (G.companyTask && !G.companyTask.done){
       log(`🏢 公司任務未完成，下季再接再厲`,'bad');
@@ -1909,7 +2108,6 @@ function endMonth(){
     doneYear = G.year;
     isNewbieYear = (doneYear === 2);
 
-    // S级作品持续收益
     const sWorks = G.works.filter(w => w.score >= 90);
     if (sWorks.length > 0){
       sWorksIncome = sWorks.length * 3;
@@ -1926,7 +2124,6 @@ function endMonth(){
       endGame();
       return;
     }
-    // 第二年免费重选专精
     if (G.year === 2){
       setTimeout(()=>{
         if (confirm('新的一年，是否要變更專精路線？\n（第二年首次變更免費，之後需 ¥30 萬）')) {
@@ -1942,7 +2139,7 @@ function endMonth(){
   rollTrend();
   newMonthlyGoal();
 
-  G.ap = G.maxAp;
+  G.ap = effectiveMaxAp();
   G.stamina = Math.min(100, G.stamina+25);
   G.mood = Math.min(100, G.mood+3);
   G.offers = [];
@@ -1952,7 +2149,6 @@ function endMonth(){
   G.busy = false;
 
   if (awardResults){
-    // 先显示年度总结，再进入颁奖
     _pendingAwardResults = awardResults;
     _pendingAwardYear = doneYear;
     _pendingAwardNewbie = isNewbieYear;
@@ -1960,7 +2156,6 @@ function endMonth(){
     setTimeout(()=>{
       openModal(buildYearlySummary(doneYear, sWorksIncome));
       SFX.award();
-      // 重置年度统计
       G.yearlyStats = initYearlyStats();
       G.yearlyStats.fameStart = G.fame;
       G.yearlyStats.fansStart = G.fans;
@@ -2100,6 +2295,7 @@ function endGame(){
   const sp = spec();
   const persona = PERSONAS.find(p=>p.id===G.personaId) || PERSONAS[0];
   const tt = currentTitle();
+  const milestonesUnlocked = G.milestones ? G.milestones.length : 0;
 
   openModal(`
     <h2>十年星途 · 最終結算</h2>
@@ -2111,12 +2307,14 @@ function endGame(){
     <div class="work-row"><span>🏢</span><b>經紀公司</b><span class="dim">${agency().name}</span></div>
     ${sp?`<div class="work-row"><span>${sp.icon}</span><b>專精路線</b><span class="dim">${sp.name}</span></div>`:''}
     <div class="work-row"><span>${tt.icon}</span><b>最終稱號</b><span class="dim" style="color:var(--gold)">${tt.name}</span></div>
+    <div class="work-row"><span>🏅</span><b>生涯里程碑</b><span class="dim">${milestonesUnlocked}/4</span></div>
     <div class="work-row"><span>🎯</span><b>最終名氣</b><span class="dim">${G.fame}</span></div>
     <div class="work-row"><span>💕</span><b>粉絲總數</b><span class="dim">${fmtNum(G.fans)}（鐵粉 ${fmtNum(G.loyalFans)}）</span></div>
     <div class="work-row"><span>🎞️</span><b>作品總數</b><span class="dim">${totalWorks} 部（S 級 ${sWorks} 部）</span></div>
     <div class="work-row"><span>🏆</span><b>獲獎總數</b><span class="dim">${awardCount} 座</span></div>
     <div class="work-row"><span>💡</span><b>頓悟次數</b><span class="dim">${G.stats.insights} 次</span></div>
     <div class="work-row"><span>🤝</span><b>談判成功</b><span class="dim">${G.stats.negoWins} 次</span></div>
+    <div class="work-row"><span>⚔️</span><b>決鬥勝利</b><span class="dim">${G.stats.duelWins} 次</span></div>
     <div class="work-row"><span>📱</span><b>爆紅次數</b><span class="dim">${G.stats.viralHits} 次</span></div>
     <div class="work-row"><span>💰</span><b>累積資產</b><span class="dim">¥${G.money.toFixed(1)} 萬</span></div>
     <div style="margin:16px 0 8px;font-size:12px;color:var(--dim);letter-spacing:1px">🏅 最終名氣排行榜</div>
@@ -2152,12 +2350,14 @@ function render(){
   renderMain();
   renderLog();
   checkAchievements();
+  checkMilestones();
   if (!G.ended) saveToSlot(0);
 }
 
 function renderHUD(){
+  const maxAp = effectiveMaxAp();
   document.getElementById('hud-time').textContent = `第 ${G.year} 年 ${G.month} 月`;
-  document.getElementById('hud-ap').textContent = '●'.repeat(G.ap) + '○'.repeat(Math.max(0,G.maxAp-G.ap));
+  document.getElementById('hud-ap').textContent = '●'.repeat(G.ap) + '○'.repeat(Math.max(0,maxAp-G.ap));
   document.getElementById('hud-money').textContent = fmtMoney(G.money);
   document.getElementById('hud-fame').textContent = G.fame;
   document.getElementById('hud-fans').textContent = fmtNum(G.fans);
@@ -2218,9 +2418,14 @@ function renderStats(){
   const p = PERSONAS.find(x=>x.id===G.personaId) || PERSONAS[0];
   const a = agency();
   const sp = spec();
+  let assistantLine = '';
+  if (G.assistantMonths > 0){
+    assistantLine = `<div>🧑‍💼 助理：剩餘 ${G.assistantMonths} 個月（行動力上限 +1）</div>`;
+  }
   document.getElementById('identityBox').innerHTML = `
     <div>${p.icon} 身份：<b style="color:var(--text)">${p.name}</b>${sp?`<span class="spec-badge">${sp.icon} ${sp.name}</span>`:''}</div>
     <div>🏢 公司：<b style="color:var(--text)">${a.name}</b>（抽成 ${Math.round(a.commission*100)}%）</div>
+    ${assistantLine}
     <div>📅 本年度作品分：📺 ${G.yearScore.tv} ／ 🎬 ${G.yearScore.movie} ／ 💿 ${G.yearScore.album}</div>
   `;
 
@@ -2365,6 +2570,9 @@ function renderShop(){
   if (G.buffs.lucky>0) buffs.push(`🍀 幸運符 +${G.buffs.lucky}% 試鏡成功率`);
   if (G.buffs.trainBoost>1) buffs.push(`📖 名師講義 訓練效果 x${G.buffs.trainBoost}`);
   if (G.buffs.insight>0) buffs.push(`💊 靈光丹 下一堂訓練必定頓悟`);
+  if (G.buffs.pr>0) buffs.push(`📰 公關通稿待用（下則貼文必爆紅）`);
+  if (G.buffs.consultant>0) buffs.push(`💼 談判顧問待用（下次談判必成功）`);
+  if (G.assistantMonths>0) buffs.push(`🧑‍💼 臨時助理 剩 ${G.assistantMonths} 個月`);
   const buffHtml = buffs.length
     ? `<div class="buff-bar">${buffs.map(b=>`<span>${b}</span>`).join('')}</div>`
     : '';
@@ -2406,9 +2614,17 @@ function renderSocial(){
   const ranking = getRanking();
   const rankHtml = ranking.map((r,i)=>{
     const medal = i===0?'🥇':i===1?'🥈':i===2?'🥉':(i+1)+'.';
+    let duelBtn = '';
+    if (!r.me && r.fame >= 30){
+      const originalIdx = G.rivals.findIndex(x => x.name === r.name);
+      if (originalIdx >= 0){
+        const canDuel = G.ap >= 2;
+        duelBtn = `<button class="duel-btn" ${canDuel?'':'disabled style="opacity:.4"'} onclick="startDuel(${originalIdx})">⚔️ 對決</button>`;
+      }
+    }
     return `<div class="rank-row ${r.me?'me':''}">
       <span class="rank-pos">${medal}</span>
-      <span class="rank-name">${r.name}${r.me?' 👈':''}</span>
+      <span class="rank-name">${r.name}${r.me?' 👈':''}${duelBtn}</span>
       <span class="rank-fame">名氣 ${r.fame}</span>
     </div>`;
   }).join('');
@@ -2417,7 +2633,7 @@ function renderSocial(){
     <h2 class="panel-title" style="margin-top:0">🤝 人際關係</h2>
     <div class="npc-list">${npcHtml}</div>
     <div class="divider"></div>
-    <h2 class="panel-title">🏅 名氣排行榜</h2>
+    <h2 class="panel-title">🏅 名氣排行榜 <span style="font-size:10px;color:var(--dim);font-weight:400;margin-left:6px">（可發起宿敵對決，需 2 行動力）</span></h2>
     <div class="rank-list">${rankHtml}</div>
   `;
 }
@@ -2445,10 +2661,21 @@ function renderArchive(){
     return `<span class="skill-tag ${on?'on':''}" title="${s.desc}">${s.icon} ${s.name} ${on?'✓':`(${ATTR_NAME[s.attr]}${s.req})`}</span>`;
   }).join('');
 
-  // 称号轨迹
   const titlesHtml = TITLES.map(t=>{
     const unlocked = G.fame >= t.fame;
     return `<span class="title-pip ${unlocked?'on':''}" title="${t.desc}">${t.icon} ${t.name}</span>`;
+  }).join('');
+
+  const milestoneHtml = MILESTONES.map(m=>{
+    const on = G.milestones.includes(m.id);
+    return `<div class="milestone-item ${on?'on':''}">
+      <span class="mi">${on?m.icon:'🔒'}</span>
+      <div>
+        <div class="mn">${m.name} <span style="font-size:10px;color:var(--dim);font-weight:400">名氣 ${m.fame}</span></div>
+        <div class="md">${on?m.bonusText:'尚未達成'}</div>
+      </div>
+      <span class="mb">${on?'✓ 已解鎖':''}</span>
+    </div>`;
   }).join('');
 
   const achHtml = ACHIEVEMENTS.map(a=>{
@@ -2472,6 +2699,9 @@ function renderArchive(){
     <div class="divider"></div>
     <h2 class="panel-title">👑 稱號軌跡</h2>
     <div class="title-track">${titlesHtml}</div>
+    <div class="divider"></div>
+    <h2 class="panel-title">🏅 生涯里程碑</h2>
+    <div class="milestone-list">${milestoneHtml}</div>
     <div class="divider"></div>
     <h2 class="panel-title">⚡ 已習得技能</h2>
     <div style="line-height:2">${skillsHtml}</div>
