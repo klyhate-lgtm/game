@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>迷你市長 v6 — 模擬城市</title>
+<title>迷你市長 v7 — 模擬城市</title>
 <style>
   :root{
     --cell:22px;
@@ -18,7 +18,7 @@
     background:radial-gradient(1200px 600px at 50% -10%,#1d2530,#0f1216 70%);
     font-family:system-ui,-apple-system,"PingFang TC","Microsoft JhengHei",sans-serif;
   }
-  .wrap{max-width:1280px;margin:0 auto;}
+  .wrap{max-width:1320px;margin:0 auto;}
 
   .hud{
     display:flex;flex-wrap:wrap;gap:12px;align-items:center;
@@ -77,13 +77,13 @@
   .map-wrap{
     overflow:auto;background:var(--panel);border:1px solid var(--border);
     border-radius:12px;padding:6px;box-shadow:0 8px 24px rgba(0,0,0,.35);
-    max-height:78vh;
+    max-height:78vh;position:relative;
   }
   .canvas-stack{position:relative;display:inline-block;line-height:0;}
   .canvas-stack canvas{display:block;}
   #mapDynamic{position:absolute;top:0;left:0;cursor:crosshair;}
 
-  .sidebar{width:320px;flex:0 0 auto;display:flex;flex-direction:column;gap:9px;}
+  .sidebar{width:340px;flex:0 0 auto;display:flex;flex-direction:column;gap:9px;}
 
   .card{
     background:var(--panel);border:1px solid var(--border);
@@ -104,11 +104,25 @@
   details.card[open] > summary::after{transform:rotate(180deg);}
   details.card[open] > summary{margin-bottom:8px;}
 
-  .tools{display:grid;grid-template-columns:repeat(4,1fr);gap:4px;}
+  /* 小地圖 */
+  #minimap{
+    display:block;width:100%;height:auto;
+    border-radius:6px;background:#161a20;cursor:pointer;
+    image-rendering: pixelated;
+  }
+
+  /* 工具分組 */
+  .tool-group{margin-bottom:8px;}
+  .tool-group:last-child{margin-bottom:0;}
+  .tool-group-title{
+    font-size:10px;color:var(--muted);font-weight:700;
+    letter-spacing:.8px;margin:0 0 4px 2px;text-transform:uppercase;
+  }
+  .tools{display:grid;grid-template-columns:repeat(4,1fr);gap:3px;}
   .tool{
     display:flex;flex-direction:column;align-items:center;gap:0;
-    background:var(--panel2);border:1px solid var(--border);border-radius:7px;
-    padding:5px 2px;cursor:pointer;color:var(--text);text-align:center;
+    background:var(--panel2);border:1px solid var(--border);border-radius:6px;
+    padding:4px 1px;cursor:pointer;color:var(--text);text-align:center;
     transition:.15s;font-family:inherit;
   }
   .tool:hover{background:#31384a;transform:translateY(-1px);}
@@ -118,9 +132,9 @@
     box-shadow:0 0 0 1px var(--accent);
   }
   .tool.poor{opacity:.4;}
-  .tool .ticon{font-size:13px;line-height:1.1;}
-  .tool .tname{font-size:9.5px;font-weight:700;}
-  .tool .tcost{font-size:8.5px;color:var(--muted);font-variant-numeric:tabular-nums;}
+  .tool .ticon{font-size:12px;line-height:1.1;}
+  .tool .tname{font-size:9px;font-weight:700;margin-top:1px;}
+  .tool .tcost{font-size:8px;color:var(--muted);font-variant-numeric:tabular-nums;}
 
   .advisor-list{list-style:none;margin:0;padding:0;font-size:12px;line-height:1.5;}
   .advisor-list li{
@@ -180,9 +194,7 @@
   #toast.show{opacity:1;transform:translate(-50%,0);}
   #toast.good{background:#1d2a1d;border-color:#3a6b3a;color:#b3ffb3;}
 
-  @media (max-width:1300px){
-    .sidebar{width:280px;}
-  }
+  @media (max-width:1300px){ .sidebar{width:290px;} }
   @media (max-width:1100px){
     .main{flex-direction:column;}
     .sidebar{width:100%;}
@@ -230,7 +242,7 @@
         <button class="btn small" id="zoomOut">－</button>
         <button class="btn small" id="zoomIn">＋</button>
       </div>
-      <div class="map-wrap">
+      <div class="map-wrap" id="mapWrap">
         <div class="canvas-stack" id="canvasStack">
           <canvas id="mapStatic"></canvas>
           <canvas id="mapDynamic"></canvas>
@@ -240,6 +252,12 @@
     </div>
 
     <aside class="sidebar">
+      <div class="card">
+        <h3>城市導覽</h3>
+        <canvas id="minimap" width="240" height="240"></canvas>
+        <p class="hint">點擊小地圖快速跳轉到城市角落。</p>
+      </div>
+
       <div class="card">
         <h3>市政顧問</h3>
         <ul class="advisor-list" id="advisorList"></ul>
@@ -254,7 +272,7 @@
 
       <div class="card">
         <h3>建設工具</h3>
-        <div class="tools" id="tools"></div>
+        <div id="toolsRoot"></div>
       </div>
 
       <div class="card">
@@ -332,12 +350,14 @@
 const SIZE = 40, N = SIZE * SIZE;
 const BASE_TICK_MS = 2000;
 const INCOME_PER_CAPITA = 60;
-const SAVE_KEY = 'minicity_v6';
-const SAVE_VERSION = 6;
+const SAVE_KEY = 'minicity_v7';
+const SAVE_VERSION = 7;
 
 const B = {
   empty:     { name:'空地',   cost:0,    upkeep:0,   icon:'' },
-  road:      { name:'道路',   cost:50,   upkeep:2,   icon:'' },
+  road:      { name:'道路',   cost:50,   upkeep:2,   icon:'', speed:1.0, capacity:4,  service:null },
+  avenue:    { name:'大道',   cost:200,  upkeep:8,   icon:'', speed:1.6, capacity:10, service:null },
+  highway:   { name:'高速公路', cost:500, upkeep:20, icon:'', speed:2.5, capacity:25, service:null },
   res:       { name:'住宅',   cost:800,  upkeep:20,  icon:'🏠', levels:[25,50,90] },
   com:       { name:'商業',   cost:1200, upkeep:30,  icon:'🏬', levels:[15,30,50] },
   ind:       { name:'工業',   cost:1500, upkeep:40,  icon:'🏭', levels:[25,45,70] },
@@ -352,9 +372,10 @@ const B = {
   university:{ name:'大學',   cost:6000, upkeep:250, icon:'🎓', service:'edu',     radius:7 },
   library:   { name:'圖書館', cost:1800, upkeep:50,  icon:'📚', service:'edu',     radius:3 },
   stadium:   { name:'體育場', cost:8000, upkeep:200, icon:'🏟️', service:'leisure', radius:6 },
+  busstop:   { name:'公車站', cost:600,  upkeep:30,  icon:'🚏', service:'bus',     radius:3 },
+  subway:    { name:'捷運站', cost:3000, upkeep:150, icon:'🚇', service:'subway',  radius:5 },
 };
 
-/* 建築變體外觀：同類型有 2~3 種不同顏色 + 圖示 */
 const VARIANTS = {
   res: [
     { icon:'🏠', color:'#3d6fa8' },
@@ -372,30 +393,50 @@ const VARIANTS = {
   ],
 };
 
-const NEEDS_ROAD = new Set(['res','com','ind','police','fire','school','hospital','power','water','waste','university','library','stadium']);
+const ROAD_TYPES = new Set(['road','avenue','highway']);
+const NEEDS_ROAD = new Set([
+  'res','com','ind','police','fire','school','hospital','power','water','waste',
+  'university','library','stadium','busstop','subway'
+]);
 const RCI = new Set(['res','com','ind']);
 const SERVICE_BUDGET = { safety:'police', fire:'fire', edu:'edu', health:'health' };
 const LEVEL_NAMES = ['1 級','2 級','3 級'];
 const POLICY_COSTS = { transit:600, healthcare:900, subsidy:400 };
 
-const TOOLS = [
-  { id:'road',       label:'道路',   icon:'🛣️' },
-  { id:'res',        label:'住宅',   icon:'🏠' },
-  { id:'com',        label:'商業',   icon:'🏬' },
-  { id:'ind',        label:'工業',   icon:'🏭' },
-  { id:'park',       label:'公園',   icon:'🌳' },
-  { id:'power',      label:'發電廠', icon:'⚡' },
-  { id:'water',      label:'水塔',   icon:'💧' },
-  { id:'waste',      label:'垃圾廠', icon:'🗑️' },
-  { id:'police',     label:'警察局', icon:'🚓' },
-  { id:'fire',       label:'消防局', icon:'🚒' },
-  { id:'school',     label:'學校',   icon:'🏫' },
-  { id:'hospital',   label:'醫院',   icon:'🏥' },
-  { id:'university', label:'大學',   icon:'🎓' },
-  { id:'library',    label:'圖書館', icon:'📚' },
-  { id:'stadium',    label:'體育場', icon:'🏟️' },
-  { id:'demolish',   label:'拆除',   icon:'⛏️' },
+/* 工具分組 */
+const TOOL_GROUPS = [
+  { name:'道路', tools:[
+    { id:'road',    label:'道路',  icon:'🛣️' },
+    { id:'avenue',  label:'大道',  icon:'🛤️' },
+    { id:'highway', label:'高速',  icon:'🛣' },
+  ]},
+  { name:'區域', tools:[
+    { id:'res',  label:'住宅', icon:'🏠' },
+    { id:'com',  label:'商業', icon:'🏬' },
+    { id:'ind',  label:'工業', icon:'🏭' },
+    { id:'park', label:'公園', icon:'🌳' },
+  ]},
+  { name:'公共服務', tools:[
+    { id:'police',     label:'警局', icon:'🚓' },
+    { id:'fire',       label:'消防', icon:'🚒' },
+    { id:'school',     label:'學校', icon:'🏫' },
+    { id:'hospital',   label:'醫院', icon:'🏥' },
+    { id:'university', label:'大學', icon:'🎓' },
+    { id:'library',    label:'圖書', icon:'📚' },
+    { id:'stadium',    label:'體育', icon:'🏟️' },
+  ]},
+  { name:'基礎設施', tools:[
+    { id:'power',  label:'發電', icon:'⚡' },
+    { id:'water',  label:'水塔', icon:'💧' },
+    { id:'waste',  label:'垃圾', icon:'🗑️' },
+    { id:'busstop',label:'公車', icon:'🚏' },
+    { id:'subway', label:'捷運', icon:'🚇' },
+  ]},
+  { name:'操作', tools:[
+    { id:'demolish', label:'拆除', icon:'⛏️' },
+  ]},
 ];
+const ALL_TOOLS = TOOL_GROUPS.flatMap(g => g.tools);
 
 /* ============================================================
    狀態
@@ -463,19 +504,20 @@ function getStage(){
 }
 
 /* ============================================================
-   Canvas 設置
+   Canvas
    ============================================================ */
 const mapStatic  = $('mapStatic');
 const mapDynamic = $('mapDynamic');
 const sctx = mapStatic.getContext('2d');
 const dctx = mapDynamic.getContext('2d');
+const mapWrap = $('mapWrap');
 
-let cellSize = parseInt(localStorage.getItem('minicity_cell_v6') || '22', 10);
+let cellSize = parseInt(localStorage.getItem('minicity_cell_v7') || '20', 10);
 let canvasW = 0, canvasH = 0;
 let needsStaticRedraw = true;
 
 function applyCanvasSize(){
-  cellSize = clamp(cellSize, 12, 40);
+  cellSize = clamp(cellSize, 10, 40);
   canvasW = SIZE * cellSize;
   canvasH = SIZE * cellSize;
   mapStatic.width = canvasW;
@@ -483,24 +525,40 @@ function applyCanvasSize(){
   mapDynamic.width = canvasW;
   mapDynamic.height = canvasH;
   document.documentElement.style.setProperty('--cell', cellSize + 'px');
-  localStorage.setItem('minicity_cell_v6', cellSize);
+  localStorage.setItem('minicity_cell_v7', cellSize);
   needsStaticRedraw = true;
 }
 
 /* ============================================================
-   工具列
+   工具列 UI
    ============================================================ */
-const toolsEl = $('tools');
-TOOLS.forEach(t => {
-  const b = document.createElement('button');
-  b.className = 'tool';
-  b.dataset.tool = t.id;
-  const price = t.id === 'demolish' ? '退25%' : '$' + B[t.id].cost.toLocaleString();
-  b.innerHTML = `<span class="ticon">${t.icon}</span>
-                 <span class="tname">${t.label}</span>
-                 <span class="tcost">${price}</span>`;
-  b.addEventListener('click', () => selectTool(t.id));
-  toolsEl.appendChild(b);
+const toolsRoot = $('toolsRoot');
+TOOL_GROUPS.forEach(g => {
+  const wrap = document.createElement('div');
+  wrap.className = 'tool-group';
+  const title = document.createElement('div');
+  title.className = 'tool-group-title';
+  title.textContent = g.name;
+  wrap.appendChild(title);
+
+  const grid = document.createElement('div');
+  grid.className = 'tools';
+  g.tools.forEach(t => {
+    const b = document.createElement('button');
+    b.className = 'tool';
+    b.dataset.tool = t.id;
+    const def = B[t.id];
+    const price = t.id === 'demolish' ? '退25%'
+                : def.cost === 0 ? '免費'
+                : '$' + def.cost.toLocaleString();
+    b.innerHTML = `<span class="ticon">${t.icon}</span>
+                   <span class="tname">${t.label}</span>
+                   <span class="tcost">${price}</span>`;
+    b.addEventListener('click', () => selectTool(t.id));
+    grid.appendChild(b);
+  });
+  wrap.appendChild(grid);
+  toolsRoot.appendChild(wrap);
 });
 
 document.querySelectorAll('.layer-btn').forEach(b => {
@@ -508,14 +566,19 @@ document.querySelectorAll('.layer-btn').forEach(b => {
 });
 
 /* ============================================================
-   連通
+   道路判斷
    ============================================================ */
+function isRoad(i){
+  const t = state.grid[i];
+  return t === 'road' || t === 'avenue' || t === 'highway';
+}
 function isConnected(i){
   const x = i % SIZE, y = (i / SIZE) | 0;
-  return (x > 0        && state.grid[i - 1]    === 'road')
-      || (x < SIZE - 1 && state.grid[i + 1]    === 'road')
-      || (y > 0        && state.grid[i - SIZE] === 'road')
-      || (y < SIZE - 1 && state.grid[i + SIZE] === 'road');
+  if (x > 0        && isRoad(i - 1))    return true;
+  if (x < SIZE - 1 && isRoad(i + 1))    return true;
+  if (y > 0        && isRoad(i - SIZE)) return true;
+  if (y < SIZE - 1 && isRoad(i + SIZE)) return true;
+  return false;
 }
 function getNeighbors(i){
   const x = i % SIZE, y = (i / SIZE) | 0;
@@ -540,6 +603,8 @@ function computeInfra(){
     edu:    new Float32Array(N),
     health: new Float32Array(N),
     leisure:new Float32Array(N),
+    bus:    new Float32Array(N),
+    subway: new Float32Array(N),
   };
   for (let i = 0; i < N; i++){
     const t = state.grid[i];
@@ -556,6 +621,7 @@ function computeInfra(){
       strength *= mult;
     }
     const arr = g[def.service];
+    if (!arr) continue;
     const x = i % SIZE, y = (i / SIZE) | 0;
     const r = Math.ceil(radius);
     for (let dy = -r; dy <= r; dy++){
@@ -574,85 +640,137 @@ function computeInfra(){
 }
 
 /* ============================================================
-   通勤模擬
+   最小堆
+   ============================================================ */
+class MinHeap {
+  constructor(){ this.data = []; }
+  push(item){
+    this.data.push(item);
+    let i = this.data.length - 1;
+    const d = this.data;
+    while (i > 0){
+      const p = (i - 1) >> 1;
+      if (d[p].d <= d[i].d) break;
+      [d[p], d[i]] = [d[i], d[p]];
+      i = p;
+    }
+  }
+  pop(){
+    if (!this.data.length) return null;
+    const top = this.data[0];
+    const last = this.data.pop();
+    if (this.data.length){
+      this.data[0] = last;
+      const d = this.data, n = d.length;
+      let i = 0;
+      while (true){
+        const l = i*2+1, r = i*2+2;
+        let m = i;
+        if (l < n && d[l].d < d[m].d) m = l;
+        if (r < n && d[r].d < d[m].d) m = r;
+        if (m === i) break;
+        [d[m], d[i]] = [d[i], d[m]];
+        i = m;
+      }
+    }
+    return top;
+  }
+  get size(){ return this.data.length; }
+}
+
+/* ============================================================
+   通勤路徑
    ============================================================ */
 const commuters = [];
-const bfsPrev = new Int32Array(N);
-const bfsVisit = new Uint8Array(N);
 
-function rebuildCommuters(){
-  commuters.length = 0;
+function buildPathTree(){
+  const dist = new Float32Array(N).fill(Infinity);
+  const prev = new Int32Array(N).fill(-1);
+  const visited = new Uint8Array(N);
+  const heap = new MinHeap();
 
-  const workplaces = new Set();
   for (let i = 0; i < N; i++){
     const t = state.grid[i];
     if ((t === 'com' || t === 'ind') && isConnected(i)){
       for (const nb of getNeighbors(i)){
-        if (state.grid[nb] === 'road') workplaces.add(nb);
+        if (isRoad(nb) && dist[nb] === Infinity){
+          dist[nb] = 0;
+          prev[nb] = -1;
+          heap.push({ node: nb, d: 0 });
+        }
       }
     }
   }
-  if (!workplaces.size) return;
+
+  while (heap.size){
+    const { node, d } = heap.pop();
+    if (visited[node]) continue;
+    visited[node] = 1;
+
+    const x = node % SIZE, y = (node / SIZE) | 0;
+    for (const [dx,dy] of [[-1,0],[1,0],[0,-1],[0,1]]){
+      const nx = x+dx, ny = y+dy;
+      if (nx < 0 || ny < 0 || nx >= SIZE || ny >= SIZE) continue;
+      const ni = ny*SIZE + nx;
+      if (!isRoad(ni)) continue;
+      const def = B[state.grid[ni]];
+      const speed = def.speed || 1;
+      const cost = d + 1 / speed;
+      if (cost < dist[ni]){
+        dist[ni] = cost;
+        prev[ni] = node;
+        heap.push({ node: ni, d: cost });
+      }
+    }
+  }
+  return { dist, prev };
+}
+
+function rebuildCommuters(){
+  commuters.length = 0;
+  const { dist, prev } = buildPathTree();
+  const infra = computeInfra();
 
   for (let i = 0; i < N; i++){
     if (state.grid[i] !== 'res' || !isConnected(i)) continue;
-    const starts = [];
+
+    let bestStart = -1, bestDist = Infinity;
     for (const nb of getNeighbors(i)){
-      if (state.grid[nb] === 'road') starts.push(nb);
+      if (isRoad(nb) && dist[nb] < bestDist){
+        bestDist = dist[nb];
+        bestStart = nb;
+      }
     }
-    if (!starts.length) continue;
+    if (bestStart === -1 || bestDist === Infinity) continue;
 
-    const path = bfsPath(starts, workplaces);
-    if (!path || path.length < 2) continue;
+    const path = [];
+    let cur = bestStart;
+    while (cur !== -1){
+      path.push(cur);
+      cur = prev[cur];
+    }
+    if (path.length < 2) continue;
 
-    const count = Math.min(3, 1 + Math.floor(state.levels[i] / 1));
-    const cycleLen = path.length * 2;
+    const hasSubway = infra.subway[i] > 0.1;
+    const hasBus    = infra.bus[i] > 0.1;
+
+    const lvl = state.levels[i];
+    let count = Math.min(4, 1 + lvl);
+    if (hasSubway) count = Math.max(1, Math.floor(count * 0.3));
+    else if (hasBus) count = Math.max(1, Math.floor(count * 0.6));
+
     for (let k = 0; k < count; k++){
+      const speedMult = hasSubway ? 2.0 : hasBus ? 1.3 : 1.0;
       commuters.push({
         path,
-        cycle: cycleLen,
-        t: Math.random() * cycleLen,
+        t: Math.random() * path.length * 2,
         speed: 3 + Math.random() * 2.5,
-        color: '#ffd257',
+        speedMult,
+        color: hasSubway ? '#00d4ff' : hasBus ? '#ffaa00' : '#ffd257',
         size: 2.2 + Math.random() * 0.8,
       });
     }
   }
-}
-
-function bfsPath(starts, goalsSet){
-  bfsVisit.fill(0);
-  const queue = [];
-  for (const s of starts){
-    if (bfsVisit[s]) continue;
-    bfsVisit[s] = 1;
-    bfsPrev[s] = -1;
-    queue.push(s);
-  }
-  let head = 0, endNode = -1;
-  while (head < queue.length){
-    const cur = queue[head++];
-    if (goalsSet.has(cur)){ endNode = cur; break; }
-    const x = cur % SIZE, y = (cur / SIZE) | 0;
-    for (const [dx,dy] of [[-1,0],[1,0],[0,-1],[0,1]]){
-      const nx = x+dx, ny = y+dy;
-      if (nx < 0 || ny < 0 || nx >= SIZE || ny >= SIZE) continue;
-      const ni = ny * SIZE + nx;
-      if (bfsVisit[ni]) continue;
-      if (state.grid[ni] !== 'road') continue;
-      bfsVisit[ni] = 1;
-      bfsPrev[ni] = cur;
-      queue.push(ni);
-    }
-  }
-  if (endNode === -1) return null;
-  const path = [];
-  let cur = endNode;
-  while (cur !== -1){
-    path.push(cur);
-    cur = bfsPrev[cur];
-  }
-  return path.reverse();
 }
 
 function getCommitterPos(c){
@@ -687,6 +805,25 @@ function lerp(a, b, t){
     y: (ay + (by - ay) * t) * cellSize,
   };
 }
+function currentRoadSpeed(c){
+  const L = c.path.length;
+  if (!L) return 1;
+  const total = L * 2;
+  let t = c.t % total;
+  if (t < 0) t += total;
+  let idx = t < L ? Math.floor(t) : Math.floor(total - 1 - t);
+  idx = clamp(idx, 0, L - 1);
+  const cell = c.path[idx];
+  const def = B[state.grid[cell]];
+  const baseSpeed = (def && def.speed) || 1;
+  const cap = (def && def.capacity) || 4;
+
+  let load = 0;
+  if (state._cache) load = state._cache.env.roadLoad[cell];
+  let cong = 1;
+  if (load > cap) cong = Math.max(0.3, cap / load);
+  return baseSpeed * cong * c.speedMult;
+}
 
 let commuteTimer = null;
 function scheduleCommuteRebuild(){
@@ -695,15 +832,13 @@ function scheduleCommuteRebuild(){
     commuteTimer = null;
     rebuildCommuters();
     invalidate();
-  }, 180);
+  }, 220);
 }
 
 function computeRoadLoad(){
   const load = new Float32Array(N);
   for (const c of commuters){
-    for (const idx of c.path){
-      load[idx] += 1;
-    }
+    for (const idx of c.path) load[idx] += 1;
   }
   return load;
 }
@@ -753,7 +888,7 @@ function analyze(){
     v += infra.edu[i] * 3;
     v += infra.health[i] * 2;
     v += infra.leisure[i] * 2;
-    if (state.grid[i] !== 'empty' && state.grid[i] !== 'road' && isConnected(i)) v += 1.5;
+    if (state.grid[i] !== 'empty' && !isRoad(i) && isConnected(i)) v += 1.5;
     if (RCI.has(state.grid[i]) && infra.waste[i] < 0.05) v -= 2;
     landValue[i] = clamp(v, 0, 20);
   }
@@ -772,7 +907,7 @@ function analyze(){
     if (bkey) u *= state.budgets[bkey] / 100;
     upkeep += u;
 
-    if (t === 'road'){ road++; continue; }
+    if (ROAD_TYPES.has(t)){ road++; continue; }
 
     const ok = !NEEDS_ROAD.has(t) || isConnected(i);
     if (!ok){ disconnected++; continue; }
@@ -807,7 +942,10 @@ function analyze(){
         const nx = x+dx, ny = y+dy;
         if (nx < 0 || ny < 0 || nx >= SIZE || ny >= SIZE) continue;
         const ni = ny*SIZE + nx;
-        if (state.grid[ni] === 'road') cong = Math.max(cong, roadLoad[ni]);
+        if (isRoad(ni)){
+          const cap = B[state.grid[ni]].capacity || 4;
+          cong = Math.max(cong, roadLoad[ni] / cap);
+        }
       }
       congSum += cong;
       resCount++;
@@ -845,7 +983,8 @@ function analyze(){
   const env = { pollution, parkNear, landValue, roadLoad,
                 power: infra.power, water: infra.water, waste: infra.waste,
                 safety: infra.safety, fire: infra.fire, edu: infra.edu,
-                health: infra.health, leisure: infra.leisure };
+                health: infra.health, leisure: infra.leisure,
+                bus: infra.bus, subway: infra.subway };
 
   const result = {
     env, res, com, ind, park, road, capacity, jobs, upkeep, policyCost, disconnected,
@@ -875,55 +1014,66 @@ function cellBg(i){
     return `rgb(${Math.round(70 + v*175)},${Math.round(110 + v*120)},${Math.round(150 + v*105)})`;
   }
   if (state.layer === 'service'){
-    if (t === 'road') return '#4a505c';
+    if (isRoad(i)) return '#4a505c';
     if (!RCI.has(t)) return '#2a3a2a';
     const s = (state._env.safety[i] + state._env.edu[i] + state._env.health[i]) / 3;
     return `rgb(${Math.round(50 + s*180)},${Math.round(90 + s*160)},${Math.round(50 + s*120)})`;
   }
   if (state.layer === 'power'){
-    if (t === 'road') return '#4a505c';
+    if (isRoad(i)) return '#4a505c';
     if (!RCI.has(t)) return '#1a1a1a';
     const v = Math.min(1, state._env.power[i]);
     return `rgb(${Math.round(60 + v*195)},${Math.round(60 + v*150)},${Math.round(30 + v*20)})`;
   }
   if (state.layer === 'water'){
-    if (t === 'road') return '#4a505c';
+    if (isRoad(i)) return '#4a505c';
     if (!RCI.has(t)) return '#1a1a1a';
     const v = Math.min(1, state._env.water[i]);
     return `rgb(${Math.round(30 + v*10)},${Math.round(60 + v*100)},${Math.round(100 + v*155)})`;
   }
   if (state.layer === 'traffic'){
     if (t === 'empty') return '#3a4a2e';
-    if (t !== 'road') return '#5b8c3e';
-    const v = Math.min(1, state._env.roadLoad[i] / 8);
-    return `rgb(${Math.round(60 + v*195)},${Math.round(120 - v*110)},${Math.round(60 - v*40)})`;
+    if (!ROAD_TYPES.has(t)) return '#5b8c3e';
+    const load = state._env.roadLoad[i];
+    const cap = B[t].capacity || 4;
+    const ratio = Math.min(1, load / cap);
+    if (ratio < 0.5){
+      const k = ratio / 0.5;
+      return `rgb(${Math.round(60 + k*80)},${Math.round(180 - k*40)},${Math.round(80 - k*40)})`;
+    }
+    const k = (ratio - 0.5) / 0.5;
+    return `rgb(${Math.round(140 + k*115)},${Math.round(140 - k*100)},${Math.round(40 - k*40)})`;
   }
   if (state.layer === 'connected'){
     if (t === 'empty') return '#3a4a2e';
-    if (t === 'road') return '#4a505c';
+    if (ROAD_TYPES.has(t)) return '#4a505c';
     return isConnected(i) ? '#3ecf8e' : '#ff6b6b';
   }
   if (t === 'empty') return '#5b8c3e';
-  if (t === 'road')  return '#4a505c';
-  if (VARIANTS[t])   return VARIANTS[t][state.variants[i] % VARIANTS[t].length].color;
-  if (t === 'park')  return '#2e7d4f';
-  if (t === 'power') return '#a8902a';
-  if (t === 'water') return '#2a6a8a';
-  if (t === 'waste') return '#5a5a5a';
-  if (t === 'police')return '#3a4f8a';
-  if (t === 'fire')  return '#8a3a3a';
-  if (t === 'school')return '#6a5a8a';
+  if (t === 'road')   return '#4a505c';
+  if (t === 'avenue') return '#525866';
+  if (t === 'highway')return '#5a6070';
+  if (VARIANTS[t])    return VARIANTS[t][state.variants[i] % VARIANTS[t].length].color;
+  if (t === 'park')   return '#2e7d4f';
+  if (t === 'power')  return '#a8902a';
+  if (t === 'water')  return '#2a6a8a';
+  if (t === 'waste')  return '#5a5a5a';
+  if (t === 'police') return '#3a4f8a';
+  if (t === 'fire')   return '#8a3a3a';
+  if (t === 'school') return '#6a5a8a';
   if (t === 'hospital') return '#8a5a6a';
   if (t === 'university') return '#6a4a8a';
   if (t === 'library') return '#4a6a8a';
   if (t === 'stadium') return '#8a6a3a';
+  if (t === 'busstop') return '#3a6a8a';
+  if (t === 'subway')  return '#5a3a8a';
   return '#5b8c3e';
 }
 
 function cellStatus(i){
   if (!state._env) return '';
   const t = state.grid[i];
-  if (t === 'empty' || t === 'road') return '';
+  if (t === 'empty' || ROAD_TYPES.has(t)) return '';
   if (NEEDS_ROAD.has(t) && !isConnected(i)) return 'disconnected';
   if (RCI.has(t)){
     const np = state._env.power[i] < 0.05;
@@ -939,24 +1089,23 @@ function drawStaticMap(){
   if (!state._env) analyze();
   sctx.clearRect(0, 0, canvasW, canvasH);
   const cs = cellSize;
-  const fontSize = Math.max(9, Math.floor(cs * 0.6));
+  const fontSize = Math.max(8, Math.floor(cs * 0.6));
+  sctx.textAlign = 'center';
+  sctx.textBaseline = 'middle';
 
   for (let i = 0; i < N; i++){
     const x = (i % SIZE) * cs;
     const y = ((i / SIZE) | 0) * cs;
     const t = state.grid[i];
-    const bg = cellBg(i);
 
-    sctx.fillStyle = bg;
+    sctx.fillStyle = cellBg(i);
     sctx.fillRect(x, y, cs, cs);
 
     // 圖示
-    if (state.layer === 'normal' && t !== 'empty' && t !== 'road'){
+    if (state.layer === 'normal' && t !== 'empty' && !ROAD_TYPES.has(t)){
       const icon = VARIANTS[t] ? VARIANTS[t][state.variants[i] % VARIANTS[t].length].icon : B[t].icon;
       if (icon){
         sctx.font = fontSize + 'px system-ui, "Apple Color Emoji", "Segoe UI Emoji"';
-        sctx.textAlign = 'center';
-        sctx.textBaseline = 'middle';
         sctx.fillText(icon, x + cs / 2, y + cs / 2 + 1);
       }
     }
@@ -966,15 +1115,28 @@ function drawStaticMap(){
     sctx.lineWidth = 1;
     sctx.strokeRect(x + 0.5, y + 0.5, cs - 1, cs - 1);
 
+    // 道路類型指示
+    if (state.layer === 'normal' && (t === 'avenue' || t === 'highway')){
+      sctx.strokeStyle = t === 'highway' ? '#ffcc00' : '#aab0c0';
+      sctx.lineWidth = Math.max(1, cs * 0.08);
+      sctx.beginPath();
+      if (t === 'highway'){
+        sctx.moveTo(x + cs * 0.15, y + cs * 0.5);
+        sctx.lineTo(x + cs * 0.85, y + cs * 0.5);
+      } else {
+        sctx.moveTo(x + cs * 0.2, y + cs * 0.5);
+        sctx.lineTo(x + cs * 0.8, y + cs * 0.5);
+      }
+      sctx.stroke();
+    }
+
     // 等級徽章
     if (state.layer === 'normal' && RCI.has(t) && state.levels[i] >= 1){
-      const bw = Math.max(10, Math.floor(cs * 0.4));
+      const bw = Math.max(9, Math.floor(cs * 0.4));
       sctx.fillStyle = 'rgba(0,0,0,0.65)';
       sctx.fillRect(x + cs - bw - 1, y + 1, bw, bw);
       sctx.fillStyle = '#ffd257';
-      sctx.font = 'bold ' + Math.max(8, Math.floor(bw * 0.75)) + 'px system-ui';
-      sctx.textAlign = 'center';
-      sctx.textBaseline = 'middle';
+      sctx.font = 'bold ' + Math.max(7, Math.floor(bw * 0.75)) + 'px system-ui';
       sctx.fillText(String(state.levels[i] + 1), x + cs - bw/2 - 1, y + bw/2 + 1);
     }
 
@@ -986,7 +1148,7 @@ function drawStaticMap(){
       else if (st === 'no-water') color = '#00aaff';
       else if (st === 'no-power no-water') color = '#ff00aa';
       sctx.strokeStyle = color;
-      sctx.lineWidth = 2;
+      sctx.lineWidth = Math.max(1.5, cs * 0.08);
       sctx.strokeRect(x + 1, y + 1, cs - 2, cs - 2);
     }
   }
@@ -998,7 +1160,6 @@ function drawDynamicMap(){
   dctx.clearRect(0, 0, canvasW, canvasH);
   const cs = cellSize;
 
-  // 懸停高亮
   if (hoverCell >= 0 && !dragging){
     const x = (hoverCell % SIZE) * cs;
     const y = ((hoverCell / SIZE) | 0) * cs;
@@ -1007,7 +1168,6 @@ function drawDynamicMap(){
     dctx.strokeRect(x + 1, y + 1, cs - 2, cs - 2);
   }
 
-  // 通勤者
   for (const c of commuters){
     const pos = getCommitterPos(c);
     if (!pos) continue;
@@ -1019,7 +1179,53 @@ function drawDynamicMap(){
 }
 
 /* ============================================================
-   動畫循環
+   小地圖
+   ============================================================ */
+const minimap = $('minimap');
+const mmCtx = minimap.getContext('2d');
+
+function drawMinimap(){
+  if (!state._env) analyze();
+  const W = minimap.width, H = minimap.height;
+  const pxPerCell = W / SIZE;
+
+  mmCtx.clearRect(0, 0, W, H);
+
+  for (let i = 0; i < N; i++){
+    const x = (i % SIZE) * pxPerCell;
+    const y = ((i / SIZE) | 0) * pxPerCell;
+    mmCtx.fillStyle = cellBg(i);
+    mmCtx.fillRect(x, y, pxPerCell + 0.5, pxPerCell + 0.5);
+  }
+
+  // 視口矩形
+  const vx = mapWrap.scrollLeft / cellSize;
+  const vy = mapWrap.scrollTop / cellSize;
+  const vw = mapWrap.clientWidth / cellSize;
+  const vh = mapWrap.clientHeight / cellSize;
+
+  mmCtx.strokeStyle = '#4a9eff';
+  mmCtx.lineWidth = 2;
+  mmCtx.strokeRect(vx * pxPerCell, vy * pxPerCell, vw * pxPerCell, vh * pxPerCell);
+}
+
+minimap.addEventListener('pointerdown', e => {
+  const rect = minimap.getBoundingClientRect();
+  const mx = (e.clientX - rect.left) / rect.width * SIZE;
+  const my = (e.clientY - rect.top)  / rect.height * SIZE;
+  mapWrap.scrollTo({
+    left: mx * cellSize - mapWrap.clientWidth / 2,
+    top:  my * cellSize - mapWrap.clientHeight / 2,
+    behavior: 'smooth',
+  });
+});
+
+mapWrap.addEventListener('scroll', () => {
+  drawMinimap();
+}, { passive: true });
+
+/* ============================================================
+   動畫
    ============================================================ */
 let lastFrame = 0;
 function animate(now){
@@ -1028,13 +1234,15 @@ function animate(now){
 
   if (state.speed > 0 && !state.paused){
     for (const c of commuters){
-      c.t += c.speed * dt * state.speed;
+      const speed = currentRoadSpeed(c);
+      c.t += c.speed * speed * dt;
     }
   }
 
   if (needsStaticRedraw){
     drawStaticMap();
     needsStaticRedraw = false;
+    drawMinimap();
   }
   drawDynamicMap();
   requestAnimationFrame(animate);
@@ -1047,11 +1255,8 @@ function requestStaticRedraw(){ needsStaticRedraw = true; }
    ============================================================ */
 function pushUndo(i, delta){
   undoStack.push({
-    i,
-    prev: state.grid[i],
-    prevLvl: state.levels[i],
-    prevVar: state.variants[i],
-    delta,
+    i, prev: state.grid[i], prevLvl: state.levels[i],
+    prevVar: state.variants[i], delta,
   });
   if (undoStack.length > 100) undoStack.shift();
 }
@@ -1083,7 +1288,6 @@ function buildAt(i){
   state.money -= cost;
   state.grid[i] = state.tool;
   state.levels[i] = 0;
-  // 隨機變體
   const variants = VARIANTS[state.tool];
   state.variants[i] = variants ? Math.floor(Math.random() * variants.length) : 0;
 
@@ -1119,8 +1323,8 @@ let dragging = false;
 
 function pointToCell(clientX, clientY){
   const rect = mapDynamic.getBoundingClientRect();
-  const x = (clientX - rect.left) / cellSize;
-  const y = (clientY - rect.top) / cellSize;
+  const x = (clientX - rect.left) / (rect.width / SIZE);
+  const y = (clientY - rect.top)  / (rect.height / SIZE);
   const ix = Math.floor(x);
   const iy = Math.floor(y);
   if (ix < 0 || ix >= SIZE || iy < 0 || iy >= SIZE) return -1;
@@ -1135,23 +1339,18 @@ mapDynamic.addEventListener('pointerdown', e => {
   buildAt(i);
   try { mapDynamic.setPointerCapture(e.pointerId); } catch (err) {}
 });
-
 mapDynamic.addEventListener('pointermove', e => {
   const i = pointToCell(e.clientX, e.clientY);
   hoverCell = i;
   if (dragging && i >= 0) buildAt(i);
 });
-
 window.addEventListener('pointerup', () => { dragging = false; });
 window.addEventListener('pointercancel', () => { dragging = false; });
 mapDynamic.addEventListener('pointerleave', () => { hoverCell = -1; });
 
 window.addEventListener('keydown', e => {
   const n = parseInt(e.key, 10);
-  if (!isNaN(n)){
-    if (n >= 1 && n <= 9) selectTool(TOOLS[n - 1].id);
-    else if (n === 0)     selectTool(TOOLS[9].id);
-  }
+  if (!isNaN(n) && n >= 1 && n <= 9) selectTool(ALL_TOOLS[n - 1].id);
   if (e.code === 'Space'){ e.preventDefault(); togglePause(); }
   if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'z'){ e.preventDefault(); undo(); }
 });
@@ -1202,10 +1401,9 @@ function rollQuake(){
   for (let i = 0; i < N; i++)
     if (RCI.has(state.grid[i]) && isConnected(i)) cand.push(i);
   if (!cand.length) return;
-
+  const s = analyze();
   const count = 1 + Math.floor(Math.random() * 2);
   let destroyed = 0;
-  const s = analyze();
   for (let k = 0; k < count; k++){
     const idx = cand[Math.floor(Math.random() * cand.length)];
     if (state.grid[idx] === 'empty') continue;
@@ -1270,7 +1468,6 @@ function getTips(){
 
   if (state.money < 0) push(0, '⚠️ 市庫赤字！提高稅率或降低預算。', 'warn');
   else if (state.money < 5000) push(4, '💰 資金吃緊，注意支出節奏。', 'warn');
-
   if (s.disconnected > 0) push(0, `🔌 ${s.disconnected} 棟建築未連接道路。`, 'warn');
 
   if (state.population > 30 && s.jobs < state.population * 0.45)
@@ -1286,8 +1483,8 @@ function getTips(){
     if (s.wasCover < 0.6) push(3, '🗑️ 垃圾處理不足，影響地價。', 'warn');
   }
 
-  if (s.avgPoll > 3)        push(2, '🌫️ 污染偏高，增設公園或啟用環保法規。');
-  if (s.congestion > 3)     push(2, '🚗 道路擁擠，考慮拓寬路網或分散車流。');
+  if (s.avgPoll > 3)      push(2, '🌫️ 污染偏高，增設公園或啟用環保法規。');
+  if (s.congestion > 1.0) push(2, '🚗 道路擁擠，升級大道／高速公路或分散車流。');
   if (s.avgSafety < 0.3 && s.res > 3)  push(2, '🚓 警力覆蓋不足。');
   if (s.avgEdu < 0.3 && s.res > 3)     push(3, '🏫 教育資源不足。');
   if (s.avgHealth < 0.3 && s.res > 5)  push(3, '🏥 醫療資源不足。');
@@ -1316,7 +1513,7 @@ function tick(){
   h += s.avgHealth * 8;
   h += s.avgLeisure * 8;
   h -= Math.min(s.avgPoll * 4, 25);
-  h -= Math.min(s.congestion * 1.2, 12);
+  h -= Math.min(s.congestion * 6, 12);
   h -= Math.max(0, state.taxRate - 12) * 3;
   h += Math.max(0, 6 - state.taxRate) * 1.5;
   if (state.policies.transit)    h += 8;
@@ -1388,6 +1585,9 @@ function checkAchievements(){
     { id:'lvl3',     cond: state.levels.some(l => l >= 2), msg:'🏆 首棟 3 級建築' },
     { id:'policies', cond: Object.values(state.policies).every(v => v), msg:'🏆 政策全開' },
     { id:'commute',  cond: commuters.length >= 30,    msg:'🏆 30 位通勤市民' },
+    { id:'highway',  cond: state.grid.includes('highway'), msg:'🏆 建造高速公路' },
+    { id:'subway',   cond: state.grid.includes('subway'),  msg:'🏆 建造捷運站' },
+    { id:'transit',  cond: state.grid.includes('busstop') && state.grid.includes('subway'), msg:'🏆 大眾運輸網成形' },
   ];
   for (const a of list){
     if (!state.achievements.includes(a.id) && a.cond){
@@ -1430,7 +1630,7 @@ function updateUI(){
   $('pollution').textContent = s.avgPoll.toFixed(1);
   $('pollution').style.color = s.avgPoll > 2 ? 'var(--red)' : '';
   $('landval').textContent = s.avgLand.toFixed(1);
-  $('cong').textContent = s.congestion.toFixed(1);
+  $('cong').textContent = s.congestion.toFixed(2);
   $('cong').style.color = s.congestion > 1 ? 'var(--yellow)' : '';
 
   const bar = $('happyBar');
