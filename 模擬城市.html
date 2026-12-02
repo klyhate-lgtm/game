@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>迷你市長 v7 — 模擬城市</title>
+<title>迷你市長 v8 — 模擬城市</title>
 <style>
   :root{
     --cell:22px;
@@ -104,14 +104,12 @@
   details.card[open] > summary::after{transform:rotate(180deg);}
   details.card[open] > summary{margin-bottom:8px;}
 
-  /* 小地圖 */
   #minimap{
     display:block;width:100%;height:auto;
     border-radius:6px;background:#161a20;cursor:pointer;
     image-rendering: pixelated;
   }
 
-  /* 工具分組 */
   .tool-group{margin-bottom:8px;}
   .tool-group:last-child{margin-bottom:0;}
   .tool-group-title{
@@ -248,7 +246,7 @@
           <canvas id="mapDynamic"></canvas>
         </div>
       </div>
-      <p class="hint" style="margin:0 4px;">拖曳連續建造 ｜ 1~9、0 切換工具 ｜ 空白鍵暫停 ｜ Ctrl+Z 撤銷 ｜ 黃點＝通勤市民</p>
+      <p class="hint" style="margin:0 4px;">拖曳連續建造 ｜ 1~9、0 切換工具 ｜ 空白鍵暫停 ｜ Ctrl+Z 撤銷 ｜ 黃點＝通勤、橘點＝公車、藍點＝捷運</p>
     </div>
 
     <aside class="sidebar">
@@ -350,8 +348,8 @@
 const SIZE = 40, N = SIZE * SIZE;
 const BASE_TICK_MS = 2000;
 const INCOME_PER_CAPITA = 60;
-const SAVE_KEY = 'minicity_v7';
-const SAVE_VERSION = 7;
+const SAVE_KEY = 'minicity_v8';
+const SAVE_VERSION = 8;
 
 const B = {
   empty:     { name:'空地',   cost:0,    upkeep:0,   icon:'' },
@@ -376,20 +374,21 @@ const B = {
   subway:    { name:'捷運站', cost:3000, upkeep:150, icon:'🚇', service:'subway',  radius:5 },
 };
 
+/* 建築變體外觀：每個變體提供 3 個等級的圖示與顏色 */
 const VARIANTS = {
   res: [
-    { icon:'🏠', color:'#3d6fa8' },
-    { icon:'🏡', color:'#4a7ab8' },
-    { icon:'🏘️', color:'#356098' },
+    { icons:['🏠','🏡','🏘️'], colors:['#3d6fa8','#4a7ab8','#5a8ac8'] },
+    { icons:['🏡','🏘️','🏙️'], colors:['#4a7ab8','#5a8ac8','#6a9ad8'] },
+    { icons:['🏘️','🏙️','🌆'], colors:['#356098','#4568a8','#5578b8'] },
   ],
   com: [
-    { icon:'🏬', color:'#b8862b' },
-    { icon:'🏪', color:'#c8962b' },
-    { icon:'🏢', color:'#a8762b' },
+    { icons:['🏬','🏪','🏢'], colors:['#b8862b','#c8962b','#d8a63b'] },
+    { icons:['🏪','🏢','🏬'], colors:['#c8962b','#d8a63b','#e8b64b'] },
+    { icons:['🏢','🏬','🏪'], colors:['#a8762b','#b8863b','#c8964b'] },
   ],
   ind: [
-    { icon:'🏭', color:'#7a5c46' },
-    { icon:'🏗️', color:'#8a6c56' },
+    { icons:['🏭','🏗️','⚙️'], colors:['#7a5c46','#8a6c56','#9a7c66'] },
+    { icons:['🏗️','⚙️','🏭'], colors:['#8a6c56','#9a7c66','#aa8c76'] },
   ],
 };
 
@@ -403,7 +402,6 @@ const SERVICE_BUDGET = { safety:'police', fire:'fire', edu:'edu', health:'health
 const LEVEL_NAMES = ['1 級','2 級','3 級'];
 const POLICY_COSTS = { transit:600, healthcare:900, subsidy:400 };
 
-/* 工具分組 */
 const TOOL_GROUPS = [
   { name:'道路', tools:[
     { id:'road',    label:'道路',  icon:'🛣️' },
@@ -512,7 +510,7 @@ const sctx = mapStatic.getContext('2d');
 const dctx = mapDynamic.getContext('2d');
 const mapWrap = $('mapWrap');
 
-let cellSize = parseInt(localStorage.getItem('minicity_cell_v7') || '20', 10);
+let cellSize = parseInt(localStorage.getItem('minicity_cell_v8') || '20', 10);
 let canvasW = 0, canvasH = 0;
 let needsStaticRedraw = true;
 
@@ -525,12 +523,12 @@ function applyCanvasSize(){
   mapDynamic.width = canvasW;
   mapDynamic.height = canvasH;
   document.documentElement.style.setProperty('--cell', cellSize + 'px');
-  localStorage.setItem('minicity_cell_v7', cellSize);
+  localStorage.setItem('minicity_cell_v8', cellSize);
   needsStaticRedraw = true;
 }
 
 /* ============================================================
-   工具列 UI
+   工具列
    ============================================================ */
 const toolsRoot = $('toolsRoot');
 TOOL_GROUPS.forEach(g => {
@@ -540,7 +538,6 @@ TOOL_GROUPS.forEach(g => {
   title.className = 'tool-group-title';
   title.textContent = g.name;
   wrap.appendChild(title);
-
   const grid = document.createElement('div');
   grid.className = 'tools';
   g.tools.forEach(t => {
@@ -566,7 +563,7 @@ document.querySelectorAll('.layer-btn').forEach(b => {
 });
 
 /* ============================================================
-   道路判斷
+   道路 / 連通
    ============================================================ */
 function isRoad(i){
   const t = state.grid[i];
@@ -588,6 +585,11 @@ function getNeighbors(i){
   if (y > 0)        out.push(i - SIZE);
   if (y < SIZE - 1) out.push(i + SIZE);
   return out;
+}
+function isAdjacent(a, b){
+  const ax = a % SIZE, ay = (a / SIZE) | 0;
+  const bx = b % SIZE, by = (b / SIZE) | 0;
+  return Math.abs(ax - bx) + Math.abs(ay - by) <= 1;
 }
 
 /* ============================================================
@@ -611,7 +613,6 @@ function computeInfra(){
     const def = B[t];
     if (!def || !def.service) continue;
     if (NEEDS_ROAD.has(t) && !isConnected(i)) continue;
-
     let radius = def.radius;
     let strength = 1;
     const bkey = SERVICE_BUDGET[def.service];
@@ -637,6 +638,31 @@ function computeInfra(){
     }
   }
   return g;
+}
+
+/* ============================================================
+   捷運連線
+   ============================================================ */
+function computeSubwayLinks(){
+  const stations = [];
+  for (let i = 0; i < N; i++)
+    if (state.grid[i] === 'subway' && isConnected(i)) stations.push(i);
+
+  const links = new Map();
+  const MAX_DIST = 8;
+  for (const s of stations){
+    const sx = s % SIZE, sy = (s / SIZE) | 0;
+    const candidates = [];
+    for (const t of stations){
+      if (t === s) continue;
+      const tx = t % SIZE, ty = (t / SIZE) | 0;
+      const d = Math.sqrt((tx-sx)**2 + (ty-sy)**2);
+      if (d <= MAX_DIST) candidates.push({ t, d });
+    }
+    candidates.sort((a,b) => a.d - b.d);
+    links.set(s, candidates.slice(0, 2).map(c => c.t));
+  }
+  return links;
 }
 
 /* ============================================================
@@ -679,11 +705,9 @@ class MinHeap {
 }
 
 /* ============================================================
-   通勤路徑
+   通勤路徑（含捷運）
    ============================================================ */
-const commuters = [];
-
-function buildPathTree(){
+function buildPathTree(subwayLinks){
   const dist = new Float32Array(N).fill(Infinity);
   const prev = new Int32Array(N).fill(-1);
   const visited = new Uint8Array(N);
@@ -712,23 +736,52 @@ function buildPathTree(){
       const nx = x+dx, ny = y+dy;
       if (nx < 0 || ny < 0 || nx >= SIZE || ny >= SIZE) continue;
       const ni = ny*SIZE + nx;
-      if (!isRoad(ni)) continue;
-      const def = B[state.grid[ni]];
-      const speed = def.speed || 1;
-      const cost = d + 1 / speed;
-      if (cost < dist[ni]){
-        dist[ni] = cost;
-        prev[ni] = node;
-        heap.push({ node: ni, d: cost });
+      const nt = state.grid[ni];
+
+      if (isRoad(ni)){
+        const def = B[nt];
+        const speed = def.speed || 1;
+        const cost = d + 1 / speed;
+        if (cost < dist[ni]){
+          dist[ni] = cost;
+          prev[ni] = node;
+          heap.push({ node: ni, d: cost });
+        }
+      } else if (nt === 'subway' && isConnected(ni)){
+        const cost = d + 1;
+        if (cost < dist[ni]){
+          dist[ni] = cost;
+          prev[ni] = node;
+          heap.push({ node: ni, d: cost });
+        }
+      }
+    }
+
+    if (state.grid[node] === 'subway'){
+      const links = subwayLinks.get(node) || [];
+      for (const target of links){
+        const cost = d + 0.1;
+        if (cost < dist[target]){
+          dist[target] = cost;
+          prev[target] = node;
+          heap.push({ node: target, d: cost });
+        }
       }
     }
   }
   return { dist, prev };
 }
 
+/* ============================================================
+   通勤者
+   ============================================================ */
+const commuters = [];
+
 function rebuildCommuters(){
   commuters.length = 0;
-  const { dist, prev } = buildPathTree();
+  const subwayLinks = computeSubwayLinks();
+  state._subwayLinks = subwayLinks;
+  const { dist, prev } = buildPathTree(subwayLinks);
   const infra = computeInfra();
 
   for (let i = 0; i < N; i++){
@@ -756,14 +809,18 @@ function rebuildCommuters(){
 
     const lvl = state.levels[i];
     let count = Math.min(4, 1 + lvl);
-    if (hasSubway) count = Math.max(1, Math.floor(count * 0.3));
+    if (hasSubway) count = Math.max(1, Math.floor(count * 0.35));
     else if (hasBus) count = Math.max(1, Math.floor(count * 0.6));
 
     for (let k = 0; k < count; k++){
       const speedMult = hasSubway ? 2.0 : hasBus ? 1.3 : 1.0;
+      const waitTime = 2 + Math.random() * 3;
       commuters.push({
         path,
-        t: Math.random() * path.length * 2,
+        phase: 'outbound',
+        t: Math.random() * (path.length - 1),
+        waitLeft: 0,
+        waitTime,
         speed: 3 + Math.random() * 2.5,
         speedMult,
         color: hasSubway ? '#00d4ff' : hasBus ? '#ffaa00' : '#ffd257',
@@ -776,24 +833,12 @@ function rebuildCommuters(){
 function getCommitterPos(c){
   const L = c.path.length;
   if (L === 0) return null;
-  const total = L * 2;
-  let t = c.t % total;
-  if (t < 0) t += total;
-  let idx, frac;
-  if (t < L){
-    idx = Math.min(L - 1, Math.floor(t));
-    frac = t - idx;
-    const a = c.path[idx];
-    const b = idx + 1 < L ? c.path[idx + 1] : c.path[idx];
-    return lerp(a, b, frac);
-  } else {
-    const p = t - L;
-    idx = Math.min(L - 1, Math.floor(p));
-    frac = p - idx;
-    const a = c.path[L - 1 - idx];
-    const b = L - 1 - idx - 1 >= 0 ? c.path[L - 1 - idx - 1] : a;
-    return lerp(a, b, frac);
-  }
+  let idx = Math.floor(c.t);
+  let frac = c.t - idx;
+  idx = clamp(idx, 0, L - 1);
+  const a = c.path[idx];
+  const b = idx + 1 < L ? c.path[idx + 1] : c.path[idx];
+  return lerp(a, b, frac);
 }
 function lerp(a, b, t){
   const ax = (a % SIZE) + 0.5;
@@ -804,25 +849,6 @@ function lerp(a, b, t){
     x: (ax + (bx - ax) * t) * cellSize,
     y: (ay + (by - ay) * t) * cellSize,
   };
-}
-function currentRoadSpeed(c){
-  const L = c.path.length;
-  if (!L) return 1;
-  const total = L * 2;
-  let t = c.t % total;
-  if (t < 0) t += total;
-  let idx = t < L ? Math.floor(t) : Math.floor(total - 1 - t);
-  idx = clamp(idx, 0, L - 1);
-  const cell = c.path[idx];
-  const def = B[state.grid[cell]];
-  const baseSpeed = (def && def.speed) || 1;
-  const cap = (def && def.capacity) || 4;
-
-  let load = 0;
-  if (state._cache) load = state._cache.env.roadLoad[cell];
-  let cong = 1;
-  if (load > cap) cong = Math.max(0.3, cap / load);
-  return baseSpeed * cong * c.speedMult;
 }
 
 let commuteTimer = null;
@@ -1053,7 +1079,10 @@ function cellBg(i){
   if (t === 'road')   return '#4a505c';
   if (t === 'avenue') return '#525866';
   if (t === 'highway')return '#5a6070';
-  if (VARIANTS[t])    return VARIANTS[t][state.variants[i] % VARIANTS[t].length].color;
+  if (VARIANTS[t]){
+    const v = VARIANTS[t][state.variants[i] % VARIANTS[t].length];
+    return v.colors[state.levels[i]];
+  }
   if (t === 'park')   return '#2e7d4f';
   if (t === 'power')  return '#a8902a';
   if (t === 'water')  return '#2a6a8a';
@@ -1101,21 +1130,24 @@ function drawStaticMap(){
     sctx.fillStyle = cellBg(i);
     sctx.fillRect(x, y, cs, cs);
 
-    // 圖示
     if (state.layer === 'normal' && t !== 'empty' && !ROAD_TYPES.has(t)){
-      const icon = VARIANTS[t] ? VARIANTS[t][state.variants[i] % VARIANTS[t].length].icon : B[t].icon;
+      let icon;
+      if (VARIANTS[t]){
+        const v = VARIANTS[t][state.variants[i] % VARIANTS[t].length];
+        icon = v.icons[state.levels[i]];
+      } else {
+        icon = B[t].icon;
+      }
       if (icon){
         sctx.font = fontSize + 'px system-ui, "Apple Color Emoji", "Segoe UI Emoji"';
         sctx.fillText(icon, x + cs / 2, y + cs / 2 + 1);
       }
     }
 
-    // 網格線
     sctx.strokeStyle = 'rgba(0,0,0,0.12)';
     sctx.lineWidth = 1;
     sctx.strokeRect(x + 0.5, y + 0.5, cs - 1, cs - 1);
 
-    // 道路類型指示
     if (state.layer === 'normal' && (t === 'avenue' || t === 'highway')){
       sctx.strokeStyle = t === 'highway' ? '#ffcc00' : '#aab0c0';
       sctx.lineWidth = Math.max(1, cs * 0.08);
@@ -1130,7 +1162,6 @@ function drawStaticMap(){
       sctx.stroke();
     }
 
-    // 等級徽章
     if (state.layer === 'normal' && RCI.has(t) && state.levels[i] >= 1){
       const bw = Math.max(9, Math.floor(cs * 0.4));
       sctx.fillStyle = 'rgba(0,0,0,0.65)';
@@ -1140,7 +1171,6 @@ function drawStaticMap(){
       sctx.fillText(String(state.levels[i] + 1), x + cs - bw/2 - 1, y + bw/2 + 1);
     }
 
-    // 狀態邊框
     const st = cellStatus(i);
     if (st){
       let color = '#ff6b6b';
@@ -1151,6 +1181,29 @@ function drawStaticMap(){
       sctx.lineWidth = Math.max(1.5, cs * 0.08);
       sctx.strokeRect(x + 1, y + 1, cs - 2, cs - 2);
     }
+  }
+
+  // 捷運連線（疊在最上層）
+  if (state.layer === 'normal' || state.layer === 'traffic'){
+    const links = state._subwayLinks || new Map();
+    sctx.save();
+    sctx.globalAlpha = 0.45;
+    sctx.strokeStyle = '#8a5aff';
+    sctx.lineWidth = Math.max(2, cellSize * 0.18);
+    sctx.setLineDash([Math.max(3, cellSize * 0.4), Math.max(3, cellSize * 0.3)]);
+    for (const [from, targets] of links){
+      const fx = (from % SIZE + 0.5) * cs;
+      const fy = ((from / SIZE | 0) + 0.5) * cs;
+      for (const to of targets){
+        const tx = (to % SIZE + 0.5) * cs;
+        const ty = ((to / SIZE | 0) + 0.5) * cs;
+        sctx.beginPath();
+        sctx.moveTo(fx, fy);
+        sctx.lineTo(tx, ty);
+        sctx.stroke();
+      }
+    }
+    sctx.restore();
   }
 }
 
@@ -1188,7 +1241,6 @@ function drawMinimap(){
   if (!state._env) analyze();
   const W = minimap.width, H = minimap.height;
   const pxPerCell = W / SIZE;
-
   mmCtx.clearRect(0, 0, W, H);
 
   for (let i = 0; i < N; i++){
@@ -1198,7 +1250,6 @@ function drawMinimap(){
     mmCtx.fillRect(x, y, pxPerCell + 0.5, pxPerCell + 0.5);
   }
 
-  // 視口矩形
   const vx = mapWrap.scrollLeft / cellSize;
   const vy = mapWrap.scrollTop / cellSize;
   const vw = mapWrap.clientWidth / cellSize;
@@ -1233,9 +1284,35 @@ function animate(now){
   lastFrame = now;
 
   if (state.speed > 0 && !state.paused){
+    const simDt = dt * state.speed;
     for (const c of commuters){
-      const speed = currentRoadSpeed(c);
-      c.t += c.speed * speed * dt;
+      if (c.phase === 'outbound'){
+        c.t += c.speed * c.speedMult * simDt;
+        if (c.t >= c.path.length - 1){
+          c.t = c.path.length - 1;
+          c.phase = 'working';
+          c.waitLeft = c.waitTime;
+        }
+      } else if (c.phase === 'working'){
+        c.waitLeft -= simDt;
+        if (c.waitLeft <= 0){
+          c.phase = 'inbound';
+          c.t = c.path.length - 1;
+        }
+      } else if (c.phase === 'inbound'){
+        c.t -= c.speed * c.speedMult * simDt;
+        if (c.t <= 0){
+          c.t = 0;
+          c.phase = 'home';
+          c.waitLeft = c.waitTime;
+        }
+      } else if (c.phase === 'home'){
+        c.waitLeft -= simDt;
+        if (c.waitLeft <= 0){
+          c.phase = 'outbound';
+          c.t = 0;
+        }
+      }
     }
   }
 
@@ -1573,6 +1650,10 @@ function tick(){
    ============================================================ */
 function checkAchievements(){
   const s = analyze();
+  const links = state._subwayLinks || new Map();
+  let hasLink = false;
+  for (const targets of links.values()) if (targets.length > 0){ hasLink = true; break; }
+
   const list = [
     { id:'pop100',   cond: state.population >= 100,   msg:'🏆 人口達 100' },
     { id:'pop500',   cond: state.population >= 500,   msg:'🏆 人口達 500' },
@@ -1587,6 +1668,7 @@ function checkAchievements(){
     { id:'commute',  cond: commuters.length >= 30,    msg:'🏆 30 位通勤市民' },
     { id:'highway',  cond: state.grid.includes('highway'), msg:'🏆 建造高速公路' },
     { id:'subway',   cond: state.grid.includes('subway'),  msg:'🏆 建造捷運站' },
+    { id:'subway_link', cond: hasLink,                msg:'🏆 捷運連線建立' },
     { id:'transit',  cond: state.grid.includes('busstop') && state.grid.includes('subway'), msg:'🏆 大眾運輸網成形' },
   ];
   for (const a of list){
@@ -1840,6 +1922,7 @@ function init(){
 
   invalidate();
   analyze();
+  state._subwayLinks = computeSubwayLinks();
   rebuildCommuters();
   renderLog();
   selectTool('road');
