@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>迷你市長 v9 — 模擬城市</title>
+<title>迷你市長 v10 — 模擬城市</title>
 <style>
   :root{
     --cell:22px;
@@ -37,6 +37,7 @@
   .btn:hover{background:#31384a;border-color:#4a5468;}
   .btn:active{transform:translateY(1px);}
   .btn.paused{background:#4a3a12;border-color:#a8821a;color:#ffd257;}
+  .btn.night{background:#1a1e3a;border-color:#5a3a8a;color:#c4a4ff;}
   .btn.small{padding:4px 9px;font-size:11.5px;}
   .stage-badge{
     display:inline-flex;align-items:center;gap:6px;
@@ -198,6 +199,7 @@
       <button class="speed-btn" data-speed="2">2x</button>
       <button class="speed-btn" data-speed="4">4x</button>
     </div>
+    <button class="btn" id="nightBtn">🌙 夜間</button>
     <button class="btn" id="undoBtn" title="Ctrl+Z">↩</button>
     <button class="btn" id="pauseBtn">⏸ 暫停</button>
     <button class="btn" id="resetBtn" title="重新開始">⟲</button>
@@ -224,7 +226,7 @@
           <canvas id="mapDynamic"></canvas>
         </div>
       </div>
-      <p class="hint" style="margin:0 4px;">拖曳連續建造 ｜ 1~9、0 切換工具 ｜ 空白鍵暫停 ｜ Ctrl+Z 撤銷 ｜ 🚇 捷運需鐵軌＋道路才能運作</p>
+      <p class="hint" style="margin:0 4px;">拖曳連續建造 ｜ 1~9、0 切換工具 ｜ 空白鍵暫停 ｜ Ctrl+Z 撤銷 ｜ 🚌 公車路線：點兩個公車站</p>
     </div>
 
     <aside class="sidebar">
@@ -287,6 +289,7 @@
         <div class="row"><span>道路擁擠</span><span id="cong">0</span></div>
         <div class="row"><span>未連接</span><span id="disc">0</span></div>
         <div class="row"><span>無鐵軌捷運</span><span id="noRail" style="color:var(--muted)">0</span></div>
+        <div class="row"><span>公車路線</span><span id="busRoutes">0</span></div>
         <div class="bar"><i id="happyBar"></i></div>
       </div>
 
@@ -327,8 +330,8 @@
 const SIZE = 40, N = SIZE * SIZE;
 const BASE_TICK_MS = 2000;
 const INCOME_PER_CAPITA = 60;
-const SAVE_KEY = 'minicity_v9';
-const SAVE_VERSION = 9;
+const SAVE_KEY = 'minicity_v10';
+const SAVE_VERSION = 10;
 
 const B = {
   empty:     { name:'空地',   cost:0,    upkeep:0,   icon:'' },
@@ -403,14 +406,15 @@ const TOOL_GROUPS = [
     { id:'library',    label:'圖書', icon:'📚' },
     { id:'stadium',    label:'體育', icon:'🏟️' },
   ]},
+  { name:'運輸', tools:[
+    { id:'busstop', label:'公車', icon:'🚏' },
+    { id:'busroute',label:'路線', icon:'🚌' },
+    { id:'subway',  label:'捷運', icon:'🚇' },
+  ]},
   { name:'基礎設施', tools:[
     { id:'power',  label:'發電', icon:'⚡' },
     { id:'water',  label:'水塔', icon:'💧' },
     { id:'waste',  label:'垃圾', icon:'🗑️' },
-    { id:'busstop',label:'公車', icon:'🚏' },
-    { id:'subway', label:'捷運', icon:'🚇' },
-  ]},
-  { name:'操作', tools:[
     { id:'demolish', label:'拆除', icon:'⛏️' },
   ]},
 ];
@@ -426,7 +430,11 @@ const state = {
   grid: new Array(N).fill('empty'),
   levels: new Array(N).fill(0),
   variants: new Array(N).fill(0),
+  busRoutes: [],
+  busRouteStart: -1,
+  subwayTrains: [],
   tool: 'road', layer: 'normal', paused: false, speed: 1,
+  nightMode: false,
   lastIncome: 0, lastUpkeep: 0,
   budgets: { police:100, fire:100, edu:100, health:100 },
   policies: { eco:false, transit:false, healthcare:false, subsidy:false },
@@ -490,7 +498,7 @@ const sctx = mapStatic.getContext('2d');
 const dctx = mapDynamic.getContext('2d');
 const mapWrap = $('mapWrap');
 
-let cellSize = parseInt(localStorage.getItem('minicity_cell_v9') || '20', 10);
+let cellSize = parseInt(localStorage.getItem('minicity_cell_v10') || '20', 10);
 let canvasW = 0, canvasH = 0;
 let needsStaticRedraw = true;
 
@@ -503,7 +511,7 @@ function applyCanvasSize(){
   mapDynamic.width = canvasW;
   mapDynamic.height = canvasH;
   document.documentElement.style.setProperty('--cell', cellSize + 'px');
-  localStorage.setItem('minicity_cell_v9', cellSize);
+  localStorage.setItem('minicity_cell_v10', cellSize);
   needsStaticRedraw = true;
 }
 
@@ -526,6 +534,7 @@ TOOL_GROUPS.forEach(g => {
     b.dataset.tool = t.id;
     const def = B[t.id];
     const price = t.id === 'demolish' ? '退25%'
+                : t.id === 'busroute' ? '免費'
                 : def.cost === 0 ? '免費'
                 : '$' + def.cost.toLocaleString();
     b.innerHTML = `<span class="ticon">${t.icon}</span>
@@ -567,11 +576,6 @@ function getNeighbors(i){
   if (y < SIZE - 1) out.push(i + SIZE);
   return out;
 }
-function isAdjacent(a, b){
-  const ax = a % SIZE, ay = (a / SIZE) | 0;
-  const bx = b % SIZE, by = (b / SIZE) | 0;
-  return Math.abs(ax - bx) + Math.abs(ay - by) === 1;
-}
 
 /* ============================================================
    基礎設施
@@ -594,7 +598,7 @@ function computeInfra(){
     const def = B[t];
     if (!def || !def.service) continue;
     if (NEEDS_ROAD.has(t) && !isConnected(i)) continue;
-    if (t === 'subway' && !isRailConnected(i)) continue; // 捷運需鐵軌
+    if (t === 'subway' && !isRailConnected(i)) continue;
     let radius = def.radius;
     let strength = 1;
     const bkey = SERVICE_BUDGET[def.service];
@@ -623,7 +627,7 @@ function computeInfra(){
 }
 
 /* ============================================================
-   捷運連線（基於鐵軌網路）
+   捷運連線
    ============================================================ */
 function computeSubwayLinks(){
   const links = new Map();
@@ -651,6 +655,167 @@ function computeSubwayLinks(){
     links.set(s.idx, [...reachable]);
   }
   return links;
+}
+
+/* ============================================================
+   找路徑
+   ============================================================ */
+function findPathAlongRoads(start, end){
+  const starts = getNeighbors(start).filter(isRoad);
+  const ends = new Set(getNeighbors(end).filter(isRoad));
+  if (!starts.length || !ends.size) return null;
+  const visited = new Uint8Array(N);
+  const prev = new Int32Array(N).fill(-1);
+  const queue = [];
+  for (const s of starts){ visited[s] = 1; queue.push(s); }
+  let head = 0, endNode = -1;
+  while (head < queue.length){
+    const cur = queue[head++];
+    if (ends.has(cur)){ endNode = cur; break; }
+    for (const nb of getNeighbors(cur)){
+      if (!isRoad(nb) || visited[nb]) continue;
+      visited[nb] = 1; prev[nb] = cur; queue.push(nb);
+    }
+  }
+  if (endNode === -1) return null;
+  const path = [];
+  let c = endNode;
+  while (c !== -1){ path.push(c); c = prev[c]; }
+  return path.reverse();
+}
+
+function findPathAlongRails(start, end){
+  const starts = getNeighbors(start).filter(isRail);
+  const ends = new Set(getNeighbors(end).filter(isRail));
+  if (!starts.length || !ends.size) return null;
+  const visited = new Uint8Array(N);
+  const prev = new Int32Array(N).fill(-1);
+  const queue = [];
+  for (const s of starts){ visited[s] = 1; queue.push(s); }
+  let head = 0, endNode = -1;
+  while (head < queue.length){
+    const cur = queue[head++];
+    if (ends.has(cur)){ endNode = cur; break; }
+    for (const nb of getNeighbors(cur)){
+      if (!isRail(nb) || visited[nb]) continue;
+      visited[nb] = 1; prev[nb] = cur; queue.push(nb);
+    }
+  }
+  if (endNode === -1) return null;
+  const path = [];
+  let c = endNode;
+  while (c !== -1){ path.push(c); c = prev[c]; }
+  return path.reverse();
+}
+
+/* ============================================================
+   公車路線
+   ============================================================ */
+function handleBusRouteClick(i){
+  if (state.grid[i] !== 'busstop'){
+    if (state.busRouteStart >= 0){
+      state.busRouteStart = -1;
+      toast('已取消公車路線選擇');
+      requestStaticRedraw();
+    }
+    return;
+  }
+  if (state.busRouteStart === -1){
+    state.busRouteStart = i;
+    toast('已選擇起始站，請點擊終點站', true);
+    requestStaticRedraw();
+    return;
+  }
+  if (state.busRouteStart === i){
+    state.busRouteStart = -1;
+    toast('已取消');
+    requestStaticRedraw();
+    return;
+  }
+  const exists = state.busRoutes.some(r =>
+    (r.stations[0] === i && r.stations[1] === state.busRouteStart) ||
+    (r.stations[1] === i && r.stations[0] === state.busRouteStart)
+  );
+  if (exists){
+    toast('這條路線已存在');
+    state.busRouteStart = -1;
+    requestStaticRedraw();
+    return;
+  }
+  const path = findPathAlongRoads(state.busRouteStart, i);
+  if (!path){
+    toast('兩個公車站之間沒有道路相連');
+    state.busRouteStart = -1;
+    requestStaticRedraw();
+    return;
+  }
+  state.busRoutes.push({
+    stations: [state.busRouteStart, i],
+    path,
+    buses: [
+      { t: 0, dir: 1 },
+      { t: path.length - 1, dir: -1 },
+    ],
+    broken: false,
+  });
+  addLog(`🚌 新增公車路線（共 ${state.busRoutes.length} 條）`);
+  toast('公車路線已建立！', true);
+  state.busRouteStart = -1;
+  invalidate();
+  requestStaticRedraw();
+  updateUI();
+}
+
+function rebuildBusRoutes(){
+  for (const route of state.busRoutes){
+    const [a, b] = route.stations;
+    if (state.grid[a] !== 'busstop' || state.grid[b] !== 'busstop'){
+      route.broken = true;
+      continue;
+    }
+    const path = findPathAlongRoads(a, b);
+    if (path){
+      route.path = path;
+      route.broken = false;
+      for (const bus of route.buses){
+        bus.t = clamp(bus.t, 0, path.length - 1);
+      }
+    } else {
+      route.broken = true;
+    }
+  }
+  state.busRoutes = state.busRoutes.filter(r => !r.broken);
+}
+
+/* ============================================================
+   捷運列車
+   ============================================================ */
+function computeSubwayTrains(){
+  const stations = [];
+  for (let i = 0; i < N; i++){
+    if (state.grid[i] === 'subway' && getNeighbors(i).some(isRail))
+      stations.push(i);
+  }
+  const trains = [];
+  const seen = new Set();
+  for (let a = 0; a < stations.length; a++){
+    for (let b = a + 1; b < stations.length; b++){
+      const sa = stations[a], sb = stations[b];
+      const key = Math.min(sa, sb) + '-' + Math.max(sa, sb);
+      if (seen.has(key)) continue;
+      const path = findPathAlongRails(sa, sb);
+      if (path && path.length >= 2 && path.length <= 30){
+        seen.add(key);
+        trains.push({
+          stations: [sa, sb],
+          path,
+          t: Math.random() * (path.length - 1),
+          dir: Math.random() < 0.5 ? 1 : -1,
+        });
+      }
+    }
+  }
+  return trains;
 }
 
 /* ============================================================
@@ -693,7 +858,7 @@ class MinHeap {
 }
 
 /* ============================================================
-   通勤路徑（道路＋鐵軌＋捷運）
+   通勤路徑
    ============================================================ */
 function buildPathTree(subwayLinks){
   const dist = new Float32Array(N).fill(Infinity);
@@ -742,7 +907,6 @@ function buildPathTree(subwayLinks){
       }
     }
 
-    // 捷運網路跳轉
     if (ct === 'subway'){
       const targets = subwayLinks.get(node) || [];
       for (const target of targets){
@@ -770,10 +934,7 @@ function rebuildCommuters(){
   const { dist, prev } = buildPathTree(subwayLinks);
   const infra = computeInfra();
 
-  // 車站容量追蹤
   const stationLoad = new Map();
-
-  // 收集所有站點
   const busStations = [];
   for (let i = 0; i < N; i++)
     if (state.grid[i] === 'busstop' && isConnected(i)) busStations.push(i);
@@ -795,9 +956,7 @@ function rebuildCommuters(){
     while (cur !== -1){ path.push(cur); cur = prev[cur]; }
     if (path.length < 2) continue;
 
-    // 判斷交通方式並分配容量
     let transitMode = null;
-
     if (infra.subway[i] > 0.1){
       let bestS = -1, bestD = Infinity;
       for (const [sid] of subwayLinks){
@@ -885,8 +1044,11 @@ function scheduleCommuteRebuild(){
   if (commuteTimer) return;
   commuteTimer = setTimeout(() => {
     commuteTimer = null;
+    rebuildBusRoutes();
+    state.subwayTrains = computeSubwayTrains();
     rebuildCommuters();
     invalidate();
+    requestStaticRedraw();
   }, 220);
 }
 
@@ -967,11 +1129,7 @@ function analyze(){
 
     const ok = !NEEDS_ROAD.has(t) || isConnected(i);
     if (!ok){ disconnected++; continue; }
-
-    if (t === 'subway' && !isRailConnected(i)){
-      noRail++;
-      continue;
-    }
+    if (t === 'subway' && !isRailConnected(i)){ noRail++; continue; }
 
     if (RCI.has(t)){
       rciCount++;
@@ -1192,7 +1350,6 @@ function drawStaticMap(){
     sctx.lineWidth = 1;
     sctx.strokeRect(x + 0.5, y + 0.5, cs - 1, cs - 1);
 
-    // 鐵軌繪製
     if (state.layer === 'normal' && t === 'rail'){
       const cx = x + cs/2, cy = y + cs/2;
       sctx.strokeStyle = '#ffaa00';
@@ -1205,7 +1362,6 @@ function drawStaticMap(){
       sctx.stroke();
     }
 
-    // 車道線
     if (state.layer === 'normal' && (t === 'avenue' || t === 'highway')){
       sctx.strokeStyle = t === 'highway' ? '#ffcc00' : '#aab0c0';
       sctx.lineWidth = Math.max(1, cs * 0.08);
@@ -1259,15 +1415,83 @@ function drawStaticMap(){
     }
     sctx.restore();
   }
+
+  // 公車路線
+  if (state.layer === 'normal'){
+    for (const route of state.busRoutes){
+      if (!route.path || route.path.length < 2) continue;
+      sctx.save();
+      sctx.globalAlpha = 0.4;
+      sctx.strokeStyle = '#ffaa00';
+      sctx.lineWidth = Math.max(1.5, cellSize * 0.1);
+      sctx.setLineDash([Math.max(2, cellSize * 0.3), Math.max(2, cellSize * 0.2)]);
+      sctx.beginPath();
+      for (let k = 0; k < route.path.length; k++){
+        const c = route.path[k];
+        const px = (c % SIZE + 0.5) * cs;
+        const py = ((c/SIZE|0) + 0.5) * cs;
+        k === 0 ? sctx.moveTo(px, py) : sctx.lineTo(px, py);
+      }
+      sctx.stroke();
+      sctx.restore();
+    }
+  }
 }
 
 let hoverCell = -1;
-const demolitions = []; // 拆除特效
+const demolitions = [];
 
 function drawDynamicMap(){
   dctx.clearRect(0, 0, canvasW, canvasH);
   const cs = cellSize;
 
+  // 夜間模式
+  if (state.nightMode){
+    dctx.fillStyle = 'rgba(10, 18, 45, 0.58)';
+    dctx.fillRect(0, 0, canvasW, canvasH);
+
+    // 路燈
+    dctx.fillStyle = 'rgba(255, 200, 100, 0.55)';
+    dctx.beginPath();
+    for (let i = 0; i < N; i++){
+      if (!isRoad(i)) continue;
+      let hasBuilding = false;
+      for (const nb of getNeighbors(i)){
+        const t = state.grid[nb];
+        if (t !== 'empty' && !ROAD_TYPES.has(t) && t !== 'rail'){ hasBuilding = true; break; }
+      }
+      if (!hasBuilding) continue;
+      const x = (i % SIZE + 0.5) * cs;
+      const y = ((i/SIZE|0) + 0.5) * cs;
+      dctx.moveTo(x + cs * 0.12, y);
+      dctx.arc(x, y, cs * 0.12, 0, Math.PI * 2);
+    }
+    dctx.fill();
+
+    // 建築窗戶
+    for (let i = 0; i < N; i++){
+      const t = state.grid[i];
+      if (t !== 'res' && t !== 'com' && t !== 'ind') continue;
+      const x = (i % SIZE) * cs;
+      const y = ((i/SIZE|0)) * cs;
+      if (t === 'res') dctx.fillStyle = 'rgba(255, 220, 120, 0.7)';
+      else if (t === 'com') dctx.fillStyle = 'rgba(100, 200, 255, 0.65)';
+      else dctx.fillStyle = 'rgba(255, 150, 80, 0.5)';
+      dctx.fillRect(x + cs*0.22, y + cs*0.3, cs*0.15, cs*0.15);
+      dctx.fillRect(x + cs*0.6, y + cs*0.3, cs*0.15, cs*0.15);
+    }
+  }
+
+  // 起始公車站高亮
+  if (state.busRouteStart >= 0){
+    const x = (state.busRouteStart % SIZE) * cs;
+    const y = ((state.busRouteStart / SIZE | 0)) * cs;
+    dctx.strokeStyle = '#ffaa00';
+    dctx.lineWidth = 3;
+    dctx.strokeRect(x + 2, y + 2, cs - 4, cs - 4);
+  }
+
+  // 懸停
   if (hoverCell >= 0 && !dragging){
     const x = (hoverCell % SIZE) * cs;
     const y = ((hoverCell / SIZE) | 0) * cs;
@@ -1276,9 +1500,72 @@ function drawDynamicMap(){
     dctx.strokeRect(x + 1, y + 1, cs - 2, cs - 2);
   }
 
+  // 公車
+  for (const route of state.busRoutes){
+    if (!route.path || route.path.length < 2) continue;
+    for (const bus of route.buses){
+      const L = route.path.length;
+      const idx = Math.floor(bus.t);
+      const frac = bus.t - idx;
+      const a = route.path[clamp(idx, 0, L - 1)];
+      const b = route.path[clamp(idx + 1, 0, L - 1)];
+      const ax = (a % SIZE + 0.5) * cs;
+      const ay = ((a / SIZE | 0) + 0.5) * cs;
+      const bx = (b % SIZE + 0.5) * cs;
+      const by = ((b / SIZE | 0) + 0.5) * cs;
+      const x = ax + (bx - ax) * frac;
+      const y = ay + (by - ay) * frac;
+      if (state.nightMode){
+        dctx.fillStyle = 'rgba(255, 200, 100, 0.4)';
+        dctx.beginPath();
+        dctx.arc(x, y, cs * 0.5, 0, Math.PI * 2);
+        dctx.fill();
+      }
+      dctx.fillStyle = '#ffcc33';
+      dctx.fillRect(x - cs*0.22, y - cs*0.14, cs*0.44, cs*0.28);
+      dctx.fillStyle = '#333';
+      dctx.fillRect(x - cs*0.14, y - cs*0.06, cs*0.08, cs*0.08);
+      dctx.fillRect(x + cs*0.06, y - cs*0.06, cs*0.08, cs*0.08);
+    }
+  }
+
+  // 捷運列車
+  for (const train of state.subwayTrains){
+    const L = train.path.length;
+    if (L < 2) continue;
+    const idx = Math.floor(train.t);
+    const frac = train.t - idx;
+    const a = train.path[clamp(idx, 0, L - 1)];
+    const b = train.path[clamp(idx + 1, 0, L - 1)];
+    const ax = (a % SIZE + 0.5) * cs;
+    const ay = ((a / SIZE | 0) + 0.5) * cs;
+    const bx = (b % SIZE + 0.5) * cs;
+    const by = ((b / SIZE | 0) + 0.5) * cs;
+    const x = ax + (bx - ax) * frac;
+    const y = ay + (by - ay) * frac;
+    if (state.nightMode){
+      dctx.fillStyle = 'rgba(200, 150, 255, 0.45)';
+      dctx.beginPath();
+      dctx.arc(x, y, cs * 0.55, 0, Math.PI * 2);
+      dctx.fill();
+    }
+    dctx.fillStyle = '#c4a4ff';
+    dctx.fillRect(x - cs*0.32, y - cs*0.16, cs*0.64, cs*0.32);
+    dctx.fillStyle = '#5a3a8a';
+    dctx.fillRect(x - cs*0.22, y - cs*0.06, cs*0.1, cs*0.1);
+    dctx.fillRect(x + cs*0.06, y - cs*0.06, cs*0.1, cs*0.1);
+  }
+
+  // 通勤者
   for (const c of commuters){
     const pos = getCommitterPos(c);
     if (!pos) continue;
+    if (state.nightMode){
+      dctx.fillStyle = c.color + '55';
+      dctx.beginPath();
+      dctx.arc(pos.x, pos.y, c.size * 2.2, 0, Math.PI * 2);
+      dctx.fill();
+    }
     dctx.fillStyle = c.color;
     dctx.beginPath();
     dctx.arc(pos.x, pos.y, c.size, 0, Math.PI * 2);
@@ -1298,7 +1585,6 @@ function drawDynamicMap(){
     dctx.beginPath();
     dctx.arc(d.cx, d.cy, r, 0, Math.PI * 2);
     dctx.stroke();
-    // 十字
     const s = (1 - elapsed) * cs * 0.3;
     dctx.beginPath();
     dctx.moveTo(d.cx - s, d.cy - s); dctx.lineTo(d.cx + s, d.cy + s);
@@ -1335,6 +1621,11 @@ function drawMinimap(){
     const y = ((i / SIZE) | 0) * pxPerCell;
     mmCtx.fillStyle = cellBg(i);
     mmCtx.fillRect(x, y, pxPerCell + 0.5, pxPerCell + 0.5);
+  }
+
+  if (state.nightMode){
+    mmCtx.fillStyle = 'rgba(10, 18, 45, 0.5)';
+    mmCtx.fillRect(0, 0, W, H);
   }
 
   const vx = mapWrap.scrollLeft / cellSize;
@@ -1384,25 +1675,37 @@ function animate(now){
       const spd = getSpeedAt(c.path[idx]) * c.speedMult;
       if (c.phase === 'outbound'){
         c.t += c.speed * spd * simDt;
-        if (c.t >= L - 1){
-          c.t = L - 1;
-          c.phase = 'working';
-          c.waitLeft = c.waitTime;
-        }
+        if (c.t >= L - 1){ c.t = L - 1; c.phase = 'working'; c.waitLeft = c.waitTime; }
       } else if (c.phase === 'working'){
         c.waitLeft -= simDt;
         if (c.waitLeft <= 0){ c.phase = 'inbound'; c.t = L - 1; }
       } else if (c.phase === 'inbound'){
         c.t -= c.speed * spd * simDt;
-        if (c.t <= 0){
-          c.t = 0;
-          c.phase = 'home';
-          c.waitLeft = c.waitTime;
-        }
+        if (c.t <= 0){ c.t = 0; c.phase = 'home'; c.waitLeft = c.waitTime; }
       } else if (c.phase === 'home'){
         c.waitLeft -= simDt;
         if (c.waitLeft <= 0){ c.phase = 'outbound'; c.t = 0; }
       }
+    }
+
+    // 公車
+    for (const route of state.busRoutes){
+      const L = route.path ? route.path.length : 0;
+      if (L < 2) continue;
+      for (const bus of route.buses){
+        bus.t += bus.dir * 3 * simDt;
+        if (bus.t >= L - 1){ bus.t = L - 1; bus.dir = -1; }
+        if (bus.t <= 0){ bus.t = 0; bus.dir = 1; }
+      }
+    }
+
+    // 列車
+    for (const train of state.subwayTrains){
+      const L = train.path.length;
+      if (L < 2) continue;
+      train.t += train.dir * 4 * simDt;
+      if (train.t >= L - 1){ train.t = L - 1; train.dir = -1; }
+      if (train.t <= 0){ train.t = 0; train.dir = 1; }
     }
   }
 
@@ -1478,6 +1781,10 @@ function undo(){
 }
 
 function selectTool(id){
+  if (state.tool === 'busroute' && id !== 'busroute' && state.busRouteStart >= 0){
+    state.busRouteStart = -1;
+    requestStaticRedraw();
+  }
   state.tool = id;
   document.querySelectorAll('.tool').forEach(b =>
     b.classList.toggle('active', b.dataset.tool === id));
@@ -1501,6 +1808,10 @@ mapDynamic.addEventListener('pointerdown', e => {
   e.preventDefault();
   const i = pointToCell(e.clientX, e.clientY);
   if (i < 0) return;
+  if (state.tool === 'busroute'){
+    handleBusRouteClick(i);
+    return;
+  }
   dragging = true;
   buildAt(i);
   try { mapDynamic.setPointerCapture(e.pointerId); } catch (err) {}
@@ -1587,10 +1898,8 @@ function rollQuake(){
     addLog(`🌋 地震！${destroyed} 棟建築倒塌`);
     toast('地震發生！請加强防災');
     document.body.animate([
-      { transform:'translate(0,0)' },
-      { transform:'translate(-4px,2px)' },
-      { transform:'translate(4px,-2px)' },
-      { transform:'translate(-2px,-4px)' },
+      { transform:'translate(0,0)' }, { transform:'translate(-4px,2px)' },
+      { transform:'translate(4px,-2px)' }, { transform:'translate(-2px,-4px)' },
       { transform:'translate(0,0)' }
     ], { duration:400 });
   }
@@ -1762,6 +2071,8 @@ function checkAchievements(){
     { id:'subway',   cond: state.grid.includes('subway'), msg:'🏆 建造捷運站' },
     { id:'subway_link', cond: hasLink,                msg:'🏆 捷運連線建立' },
     { id:'transit',  cond: state.grid.includes('busstop') && state.grid.includes('subway'), msg:'🏆 大眾運輸網成形' },
+    { id:'bus_route',cond: state.busRoutes.length >= 1, msg:'🏆 首條公車路線' },
+    { id:'night',    cond: state.nightMode,           msg:'🏆 切換夜間模式' },
   ];
   for (const a of list){
     if (!state.achievements.includes(a.id) && a.cond){
@@ -1803,6 +2114,7 @@ function updateUI(){
   $('disc').style.color = s.disconnected > 0 ? 'var(--red)' : '';
   $('noRail').textContent = fmt(s.noRail);
   $('noRail').style.color = s.noRail > 0 ? '#8a5aff' : 'var(--muted)';
+  $('busRoutes').textContent = fmt(state.busRoutes.length);
   $('pollution').textContent = s.avgPoll.toFixed(1);
   $('pollution').style.color = s.avgPoll > 2 ? 'var(--red)' : '';
   $('landval').textContent = s.avgLand.toFixed(1);
@@ -1826,7 +2138,7 @@ function updateUI(){
 
   document.querySelectorAll('.tool').forEach(btn => {
     const id = btn.dataset.tool;
-    if (id === 'demolish') return;
+    if (id === 'demolish' || id === 'busroute') return;
     btn.classList.toggle('poor', state.money < B[id].cost);
   });
 
@@ -1874,7 +2186,7 @@ function drawChart(){
 }
 
 /* ============================================================
-   稅率 / 預算 / 政策
+   稅率 / 預算 / 政策 / 夜間
    ============================================================ */
 const taxEl = $('tax');
 taxEl.addEventListener('input', () => {
@@ -1901,6 +2213,15 @@ document.querySelectorAll('.policy input').forEach(cb => {
     state.policies[cb.dataset.policy] = cb.checked;
     invalidate(); updateUI();
   });
+});
+
+$('nightBtn').addEventListener('click', () => {
+  state.nightMode = !state.nightMode;
+  $('nightBtn').textContent = state.nightMode ? '☀️ 白天' : '🌙 夜間';
+  $('nightBtn').classList.toggle('night', state.nightMode);
+  requestStaticRedraw();
+  checkAchievements();
+  save();
 });
 
 /* ============================================================
@@ -1939,6 +2260,8 @@ function save(){
       population: state.population, happiness: state.happiness,
       year: state.year, month: state.month,
       grid: state.grid, levels: state.levels, variants: state.variants,
+      busRoutes: state.busRoutes.map(r => ({ stations: r.stations })),
+      nightMode: state.nightMode,
       budgets: state.budgets, policies: state.policies,
       log: state.log, history: state.history, achievements: state.achievements,
     }));
@@ -1964,11 +2287,33 @@ function load(){
     state.variants     = Array.isArray(d.variants) && d.variants.length === N
                          ? d.variants.map(v => clamp(v|0, 0, 2))
                          : new Array(N).fill(0);
+    state.nightMode    = !!d.nightMode;
     state.budgets      = Object.assign({ police:100, fire:100, edu:100, health:100 }, d.budgets || {});
     state.policies     = Object.assign({ eco:false, transit:false, healthcare:false, subsidy:false }, d.policies || {});
     state.log          = Array.isArray(d.log) ? d.log.slice(0, 7) : [];
     state.history      = Array.isArray(d.history) ? d.history.slice(-60) : [];
     state.achievements = Array.isArray(d.achievements) ? d.achievements : [];
+
+    // 重建公車路線
+    state.busRoutes = [];
+    if (Array.isArray(d.busRoutes)){
+      for (const r of d.busRoutes){
+        if (!r.stations || r.stations.length !== 2) continue;
+        const [a, b] = r.stations;
+        if (state.grid[a] !== 'busstop' || state.grid[b] !== 'busstop') continue;
+        const path = findPathAlongRoads(a, b);
+        if (!path) continue;
+        state.busRoutes.push({
+          stations: [a, b],
+          path,
+          buses: [
+            { t: 0, dir: 1 },
+            { t: path.length - 1, dir: -1 },
+          ],
+          broken: false,
+        });
+      }
+    }
     return true;
   } catch (e) { return false; }
 }
@@ -2011,9 +2356,15 @@ function init(){
     if (label) label.textContent = state.budgets[k] + '%';
   });
 
+  if (state.nightMode){
+    $('nightBtn').textContent = '☀️ 白天';
+    $('nightBtn').classList.add('night');
+  }
+
   invalidate();
   analyze();
   state._subwayLinks = computeSubwayLinks();
+  state.subwayTrains = computeSubwayTrains();
   rebuildCommuters();
   renderLog();
   selectTool('road');
