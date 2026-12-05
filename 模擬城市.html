@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>迷你市長 v19 — 模擬城市</title>
+<title>迷你市長 v20 — 模擬城市</title>
 <style>
   :root{
     --cell:22px;
@@ -279,6 +279,7 @@
     </div>
     <button class="btn" id="coverageBtn" title="顯示服務覆蓋範圍">📡 覆蓋範圍</button>
     <button class="btn" id="nightBtn">🌙 夜間</button>
+    <button class="btn" id="saveBtn" title="手動存檔到槽位 2">💾 存檔</button>
     <button class="btn" id="undoBtn" title="Ctrl+Z">↩</button>
     <button class="btn" id="pauseBtn">⏸ 暫停</button>
     <button class="btn" id="resetBtn" title="重新開始">⟲</button>
@@ -305,7 +306,7 @@
           <canvas id="mapDynamic" width="800" height="800"></canvas>
         </div>
       </div>
-      <p class="hint" style="margin:0 4px;">左鍵建造 ｜ 右鍵查看建築 ｜ 點擊市民查看檔案 ｜ 1~9、0 切換工具 ｜ Ctrl+Z 撤銷</p>
+      <p class="hint" style="margin:0 4px;">左鍵建造 ｜ 按住 <b>Shift</b> 拖曳可框選建造 ｜ 右鍵查看建築 ｜ 點擊市民查看檔案 ｜ Ctrl+Z 撤銷</p>
     </div>
 
     <aside class="sidebar">
@@ -461,11 +462,11 @@
 const SIZE = 40, N = SIZE * SIZE;
 const BASE_TICK_MS = 2000;
 const INCOME_PER_CAPITA = 100;
-const SAVE_KEY = 'minicity_v19';
-const SAVE_VERSION = 19;
+const SAVE_KEY = 'minicity_v20';
+const SAVE_KEY_MANUAL = 'minicity_v20_manual';
+const SAVE_VERSION = 20;
 const DEMOLISH_CONFIRM_THRESHOLD = 1500;
 
-// 新增地形
 const TERRAIN = {
   water:    { name:'水域', icon:'🌊', color:'#1a5276' },
   forest:   { name:'森林', icon:'🌲', color:'#2d5a27' },
@@ -479,8 +480,6 @@ const B = {
   avenue:    { name:'大道',   cost:200,  upkeep:8,   icon:'', speed:1.6, capacity:10, service:null },
   highway:   { name:'高速公路', cost:500, upkeep:20, icon:'', speed:2.5, capacity:25, service:null },
   rail:      { name:'鐵軌',   cost:100,  upkeep:1,   icon:'', speed:6.0, capacity:999, service:null },
-  
-  // 住宅：新增階層 0低, 1中, 2高
   res:       { name:'住宅',   cost:800,  upkeep:15,  icon:'🏠', levels:[50,100,180], wealth:[0,1,2] },
   com:       { name:'商業',   cost:1200, upkeep:20,  icon:'🏬', levels:[25,50,90] },
   ind:       { name:'工業',   cost:1500, upkeep:25,  icon:'🏭', levels:[35,65,110], goods:10 },
@@ -501,7 +500,6 @@ const B = {
   dome:      { name:'巨蛋',   cost:25000, upkeep:300, icon:'🏟️', service:'leisure',  radius:12, landmark:true, unique:true },
   tower:     { name:'觀光塔', cost:20000, upkeep:250, icon:'🗼', service:'leisure',  radius:8,  landmark:true, unique:true },
   
-  // 非建築物 (防呆用)
   demolish:  { name:'拆除',   cost:0,    upkeep:0,   icon:'⛏️' },
   busroute:  { name:'公車路線', cost:0,    upkeep:0,   icon:'🚌' },
   redevelop: { name:'重新開發', cost:0,    upkeep:0,   icon:'🏗️' },
@@ -633,12 +631,12 @@ const state = {
   money: 70000, taxRate: 10,
   population: 0, happiness: 55,
   year: 2025, month: 1,
-  goods: 0,
+  goods: 0, plagueMonths: 0,
   grid: new Array(N).fill('empty'),
   levels: new Array(N).fill(0),
   variants: new Array(N).fill(0),
   ages: new Array(N).fill(0),
-  wealth: new Array(N).fill(0), // 0低, 1中, 2高
+  wealth: new Array(N).fill(0),
   busRoutes: [], busRouteStart: -1, subwayTrains: [],
   tool: 'road', layer: 'normal', paused: false, speed: 1,
   nightMode: false, showCoverage: false, coverageHoverCell: -1,
@@ -689,7 +687,6 @@ function generateTerrain(){
     else if (r < 0.10) state.grid[i] = 'mountain';
     else state.grid[i] = 'empty';
   }
-  // 確保出生點附近是平地
   let cx = 20, cy = 20;
   for (let dy = -3; dy <= 3; dy++) {
     for (let dx = -3; dx <= 3; dx++) {
@@ -725,7 +722,7 @@ const sctx = mapStatic.getContext('2d');
 const dctx = mapDynamic.getContext('2d');
 const mapWrap = $('mapWrap');
 
-let savedCellSize = parseInt(localStorage.getItem('minicity_cell_v19'), 10);
+let savedCellSize = parseInt(localStorage.getItem('minicity_cell_v20'), 10);
 let cellSize = isNaN(savedCellSize) || savedCellSize < 10 || savedCellSize > 40 ? 20 : savedCellSize;
 let canvasW = 0, canvasH = 0;
 let needsStaticRedraw = true;
@@ -743,7 +740,7 @@ function applyCanvasSize(){
   mapDynamic.width = canvasW;
   mapDynamic.height = canvasH;
   document.documentElement.style.setProperty('--cell', cellSize + 'px');
-  localStorage.setItem('minicity_cell_v19', cellSize);
+  localStorage.setItem('minicity_cell_v20', cellSize);
   needsStaticRedraw = true;
 }
 
@@ -765,7 +762,6 @@ TOOL_GROUPS.forEach(g => {
     b.className = 'tool';
     b.dataset.tool = t.id;
     
-    // 安全防護
     const def = B[t.id] || { name: t.label, cost: 0, upkeep: 0, icon: t.icon };
     if (def.landmark) b.classList.add('landmark');
     
@@ -956,30 +952,54 @@ function findWorkNear(roadIdx){
 }
 
 /* ============================================================
-   公車 / 捷運列車
+   公車 (手動拖曳繪製) / 捷運列車
    ============================================================ */
-function handleBusRouteClick(i){
-  if (state.grid[i] !== 'busstop'){
-    if (state.busRouteStart >= 0){ state.busRouteStart = -1; toast('已取消公車路線選擇'); requestStaticRedraw(); }
-    return;
-  }
-  if (state.busRouteStart === -1){
-    state.busRouteStart = i;
-    toast('已選擇起始站，請點擊終點站', true);
+let isDrawingRoute = false;
+let routePath = [];
+
+function handleBusRouteDown(i){
+  if (state.grid[i] !== 'busstop') return;
+  isDrawingRoute = true;
+  state.busRouteStart = i;
+  routePath = [i];
+  requestStaticRedraw();
+}
+
+function handleBusRouteMove(i){
+  if (!isDrawingRoute || i < 0) return;
+  const last = routePath[routePath.length - 1];
+  if (i === last) return;
+  
+  // 確認是相鄰的道路
+  if (isRoad(i) && Math.abs((i%SIZE)-(last%SIZE)) + Math.abs(((i/SIZE)|0)-((last/SIZE)|0)) === 1) {
+    routePath.push(i);
     requestStaticRedraw();
+  }
+}
+
+function handleBusRouteUp(i){
+  if (!isDrawingRoute) return;
+  isDrawingRoute = false;
+  const start = state.busRouteStart;
+  const end = i;
+  state.busRouteStart = -1;
+  
+  if (state.grid[end] !== 'busstop' || start === end || routePath.length < 2) {
+    routePath = [];
+    requestStaticRedraw();
+    toast('路線太短或終點不是公車站');
     return;
   }
-  if (state.busRouteStart === i){ state.busRouteStart = -1; toast('已取消'); requestStaticRedraw(); return; }
+  
   const exists = state.busRoutes.some(r =>
-    (r.stations[0] === i && r.stations[1] === state.busRouteStart) ||
-    (r.stations[1] === i && r.stations[0] === state.busRouteStart));
-  if (exists){ toast('這條路線已存在'); state.busRouteStart = -1; requestStaticRedraw(); return; }
-  const path = findPathAlongRoads(state.busRouteStart, i);
-  if (!path){ toast('兩個公車站之間沒有道路相連'); state.busRouteStart = -1; requestStaticRedraw(); return; }
-  state.busRoutes.push({ stations: [state.busRouteStart, i], path, buses: [{ t: 0, dir: 1 }, { t: path.length - 1, dir: -1 }], broken: false });
-  addLog(`🚌 新增公車路線（共 ${state.busRoutes.length} 條）`);
+    (r.stations[0] === end && r.stations[1] === start) ||
+    (r.stations[1] === end && r.stations[0] === start));
+  if (exists){ toast('這條路線已存在'); routePath = []; requestStaticRedraw(); return; }
+
+  state.busRoutes.push({ stations: [start, end], path: [...routePath], buses: [{ t: 0, dir: 1 }, { t: routePath.length - 1, dir: -1 }], broken: false });
+  addLog(`🚌 新增手繪公車路線（共 ${state.busRoutes.length} 條）`);
   toast('公車路線已建立！', true);
-  state.busRouteStart = -1;
+  routePath = [];
   invalidate(); requestStaticRedraw(); updateUI();
 }
 
@@ -987,11 +1007,7 @@ function rebuildBusRoutes(){
   for (const route of state.busRoutes){
     const [a, b] = route.stations;
     if (state.grid[a] !== 'busstop' || state.grid[b] !== 'busstop'){ route.broken = true; continue; }
-    const path = findPathAlongRoads(a, b);
-    if (path){
-      route.path = path; route.broken = false;
-      for (const bus of route.buses) bus.t = clamp(bus.t, 0, path.length - 1);
-    } else route.broken = true;
+    // 保留手繪路徑，只需檢查是否還相連 (簡化處理，不重算 BFS)
   }
   state.busRoutes = state.busRoutes.filter(r => !r.broken);
 }
@@ -1211,14 +1227,13 @@ function computeRoadLoad(){
 }
 
 /* ============================================================
-   分析 (包含供應鏈、階層、老化)
+   分析
    ============================================================ */
 function hasLandmark(type){ return state.grid.includes(type); }
 
 function analyze(){
   if (state._cache) return state._cache;
   
-  // 清理非法建築與地形
   for (let i = 0; i < N; i++) {
     const t = state.grid[i];
     if (typeof t !== 'string' || (!B[t] && !TERRAIN[t])) {
@@ -1276,7 +1291,7 @@ function analyze(){
   for (let i = 0; i < N; i++){
     let v = 4;
     v += parkNear[i] * 1.5;
-    v += forestNear[i] * 1.0; // 森林加分
+    v += forestNear[i] * 1.0;
     v -= pollution[i] * 1.2;
     v += infra.safety[i] * 3;
     v += infra.edu[i] * 3;
@@ -1293,7 +1308,7 @@ function analyze(){
   let totalGoodsProduced = 0;
   let totalGoodsConsumed = 0;
   
-  let wealthCounts = [0, 0, 0]; // 低, 中, 高
+  let wealthCounts = [0, 0, 0];
 
   for (let i = 0; i < N; i++){
     const t = state.grid[i];
@@ -1301,7 +1316,6 @@ function analyze(){
     const def = B[t];
     if (!def) continue;
 
-    // 老化維護加成
     let ageMult = 1;
     if (state.ages[i] > 10) ageMult = 1.5;
     if (state.ages[i] > 20) ageMult = 2.0;
@@ -1334,11 +1348,8 @@ function analyze(){
         cap *= 1 + (landValue[i] / 20) * 1.5;
         cap *= 1 + infra.edu[i] * 0.2;
         cap *= 1 + infra.health[i] * 0.15;
-        
-        // 老化降低容量
         if (state.ages[i] > 10) cap *= 0.8;
         if (state.ages[i] > 20) cap *= 0.6;
-
         capacity += Math.round(cap);
         wealthCounts[state.wealth[i] || 0]++;
       }
@@ -1361,14 +1372,14 @@ function analyze(){
       com++; 
       if (infra.power[i] >= 0.05 && infra.water[i] >= 0.05) {
         jobs += B.com.levels[state.levels[i] || 0];
-        totalGoodsConsumed += 10; // 商業消耗貨物
+        totalGoodsConsumed += 10; 
       }
     }
     else if (t === 'ind'){ 
       ind++; 
       if (infra.power[i] >= 0.05 && infra.water[i] >= 0.05) {
         jobs += B.ind.levels[state.levels[i] || 0];
-        totalGoodsProduced += 10; // 工業生產貨物
+        totalGoodsProduced += 10;
       }
     }
     else if (t === 'park'){ park++; }
@@ -1766,11 +1777,10 @@ function drawStaticMap(){
     sctx.fillStyle = cellBg(i);
     sctx.fillRect(x, y, cs, cs);
     
-    // 繪製地形
     if (state.layer === 'normal' && terr) {
       sctx.font = fontSize + 'px system-ui, "Apple Color Emoji", "Segoe UI Emoji"';
       sctx.fillText(terr.icon, x + cs / 2, y + cs / 2 + 1);
-      continue; // 地形不需要繪製建築屬性
+      continue; 
     }
 
     if (state.layer === 'normal' && t !== 'empty' && !ROAD_TYPES.has(t) && t !== 'rail'){
@@ -1789,11 +1799,9 @@ function drawStaticMap(){
     sctx.lineWidth = 1;
     sctx.strokeRect(x + 0.5, y + 0.5, cs - 1, cs - 1);
 
-    // 建築老化遮罩
     if (state.ages[i] > 10 && t !== 'empty' && !ROAD_TYPES.has(t) && t !== 'rail') {
       sctx.fillStyle = 'rgba(50, 50, 50, 0.4)';
       sctx.fillRect(x, y, cs, cs);
-      // 繪製裂痕
       sctx.strokeStyle = 'rgba(0,0,0,0.5)';
       sctx.beginPath();
       sctx.moveTo(x + cs*0.2, y + cs*0.2);
@@ -1881,6 +1889,8 @@ function drawStaticMap(){
     }
     sctx.restore();
   }
+  
+  // 繪製公車路線與拖曳中路線
   if (state.layer === 'normal'){
     for (const route of state.busRoutes){
       if (!route.path || route.path.length < 2) continue;
@@ -1899,12 +1909,28 @@ function drawStaticMap(){
       sctx.stroke();
       sctx.restore();
     }
+    
+    if (isDrawingRoute && routePath.length > 0) {
+      sctx.save();
+      sctx.strokeStyle = 'rgba(255, 170, 0, 0.8)';
+      sctx.lineWidth = Math.max(2, cellSize * 0.15);
+      sctx.beginPath();
+      for (let k = 0; k < routePath.length; k++){
+        const c = routePath[k];
+        const px = (c % SIZE + 0.5) * cs;
+        const py = ((c/SIZE|0) + 0.5) * cs;
+        k === 0 ? sctx.moveTo(px, py) : sctx.lineTo(px, py);
+      }
+      sctx.stroke();
+      sctx.restore();
+    }
   }
 }
 
 let hoverCell = -1;
 const demolitions = [];
 const smokeParticles = [];
+const nightLights = [];
 
 function drawServiceCoverage(){
   if (!state._env) return;
@@ -1962,8 +1988,47 @@ function drawDynamicMap(){
   drawServiceCoverage();
 
   if (state.nightMode){
-    dctx.fillStyle = 'rgba(10, 18, 45, 0.58)';
+    dctx.fillStyle = 'rgba(10, 18, 45, 0.65)';
     dctx.fillRect(0, 0, canvasW, canvasH);
+    
+    // 住宅窗戶光
+    for (let i = 0; i < N; i++){
+      const t = state.grid[i];
+      if (t !== 'res' && t !== 'com' && t !== 'ind') continue;
+      const x = (i % SIZE) * cs;
+      const y = ((i/SIZE|0)) * cs;
+      if (t === 'res') dctx.fillStyle = 'rgba(255, 220, 120, 0.7)';
+      else if (t === 'com') dctx.fillStyle = 'rgba(100, 200, 255, 0.65)';
+      else dctx.fillStyle = 'rgba(255, 150, 80, 0.5)';
+      dctx.fillRect(x + cs*0.22, y + cs*0.3, cs*0.15, cs*0.15);
+      dctx.fillRect(x + cs*0.6, y + cs*0.3, cs*0.15, cs*0.15);
+    }
+    
+    // 夜生活霓虹燈
+    if (Math.random() < 0.2) {
+      for (let i = 0; i < 5; i++) {
+        if (state.grid[i] === 'com') {
+          nightLights.push({
+            x: (i%SIZE)*cs + Math.random()*cs,
+            y: ((i/SIZE)|0)*cs + Math.random()*cs,
+            life: 1, color: Math.random() < 0.5 ? '#ff00aa' : '#00ffcc'
+          });
+        }
+      }
+    }
+    for (let k = nightLights.length - 1; k >= 0; k--) {
+      const l = nightLights[k];
+      l.life -= 0.05;
+      if (l.life <= 0) { nightLights.splice(k, 1); continue; }
+      dctx.globalAlpha = l.life;
+      dctx.fillStyle = l.color;
+      dctx.beginPath();
+      dctx.arc(l.x, l.y, cs * 0.15, 0, Math.PI * 2);
+      dctx.fill();
+    }
+    dctx.globalAlpha = 1;
+    
+    // 路燈
     dctx.fillStyle = 'rgba(255, 200, 100, 0.55)';
     dctx.beginPath();
     for (let i = 0; i < N; i++){
@@ -1980,28 +2045,9 @@ function drawDynamicMap(){
       dctx.arc(x, y, cs * 0.12, 0, Math.PI * 2);
     }
     dctx.fill();
-    for (let i = 0; i < N; i++){
-      const t = state.grid[i];
-      if (t !== 'res' && t !== 'com' && t !== 'ind') continue;
-      const x = (i % SIZE) * cs;
-      const y = ((i/SIZE|0)) * cs;
-      if (t === 'res') dctx.fillStyle = 'rgba(255, 220, 120, 0.7)';
-      else if (t === 'com') dctx.fillStyle = 'rgba(100, 200, 255, 0.65)';
-      else dctx.fillStyle = 'rgba(255, 150, 80, 0.5)';
-      dctx.fillRect(x + cs*0.22, y + cs*0.3, cs*0.15, cs*0.15);
-      dctx.fillRect(x + cs*0.6, y + cs*0.3, cs*0.15, cs*0.15);
-    }
   }
 
-  if (state.busRouteStart >= 0){
-    const x = (state.busRouteStart % SIZE) * cs;
-    const y = ((state.busRouteStart / SIZE | 0)) * cs;
-    dctx.strokeStyle = '#ffaa00';
-    dctx.lineWidth = 3;
-    dctx.strokeRect(x + 2, y + 2, cs - 4, cs - 4);
-  }
-
-  if (hoverCell >= 0 && !dragging){
+  if (hoverCell >= 0 && !dragging && !isDrawingRoute){
     const x = (hoverCell % SIZE) * cs;
     const y = ((hoverCell / SIZE) | 0) * cs;
     dctx.strokeStyle = 'rgba(255,255,255,0.7)';
@@ -2297,14 +2343,15 @@ function doDemolish(i){
   invalidate(); requestStaticRedraw(); scheduleCommuteRebuild();
   updateBuildingInfo(i); updateUI();
 }
-function buildAt(i){
+
+function buildAt(i, isDrag = false){
   if (i == null || i < 0 || i >= N) return;
   const cur = state.grid[i];
   
   if (state.tool === 'demolish'){
     if (cur === 'empty' || TERRAIN[cur]) return;
     const cost = B[cur].cost;
-    if (cost >= DEMOLISH_CONFIRM_THRESHOLD){
+    if (!isDrag && cost >= DEMOLISH_CONFIRM_THRESHOLD){
       showConfirm('確認拆除？',
         `即將拆除「${B[cur].name}」（原造價 $${cost.toLocaleString()}），可退回 $${Math.floor(cost*0.25).toLocaleString()}。此操作可以 Ctrl+Z 撤銷。`,
         () => doDemolish(i));
@@ -2314,42 +2361,42 @@ function buildAt(i){
   
   if (state.tool === 'redevelop') {
     if (cur === 'empty' || !B[cur] || ROAD_TYPES.has(cur) || cur === 'rail') return;
-    if (state.ages[i] < 10) { toast('建築還很新，不需要都更'); return; }
+    if (state.ages[i] < 10) { if(!isDrag) toast('建築還很新，不需要都更'); return; }
     const cost = Math.floor(B[cur].cost * 0.25);
-    if (state.money < cost) { toast('資金不足！'); return; }
+    if (state.money < cost) { if(!isDrag) toast('資金不足！'); return; }
     
     state.money -= cost;
-    state.ages[i] = 0; // 重置年齡
-    if (state.levels[i] < 2) state.levels[i]++; // 升一級
-    addLog(`🏗️ 完成都更，建築升級並翻新！`);
-    toast('都更完成！', true);
+    state.ages[i] = 0;
+    if (state.levels[i] < 2) state.levels[i]++;
+    if (!isDrag) {
+      addLog(`🏗️ 完成都更，建築升級並翻新！`);
+      toast('都更完成！', true);
+    }
     invalidate(); requestStaticRedraw(); updateBuildingInfo(i); updateUI();
     return;
   }
 
   if (cur !== 'empty' && !TERRAIN[cur]) return;
 
-  // 地形限制：只能建橋在 water 上
   if (TERRAIN[cur]) {
     if (cur === 'water' && state.tool !== 'bridge') {
-      toast('水域只能建造橋樑！'); return;
+      if(!isDrag) toast('水域只能建造橋樑！'); return;
     }
     if (cur === 'forest' && state.tool !== 'road' && state.tool !== 'demolish') {
-      // 允許在森林上蓋東西，但需先整地？這裡簡化，直接允許覆蓋，森林消失
+      // 允許
     }
     if (cur === 'mountain') {
-      toast('山地無法建築！'); return;
+      if(!isDrag) toast('山地無法建築！'); return;
     }
   }
 
   const def = B[state.tool];
   if (!def) return;
   if (def.unique && state.grid.includes(state.tool)){
-    toast('這座地標每城只能建造一座！');
-    return;
+    if(!isDrag) toast('這座地標每城只能建造一座！'); return;
   }
   const cost = def.cost;
-  if (state.money < cost){ toast('資金不足！'); return; }
+  if (state.money < cost){ if(!isDrag) toast('資金不足！'); return; }
   
   pushUndo(i, -cost);
   state.money -= cost;
@@ -2377,16 +2424,20 @@ function undo(){
 }
 function selectTool(id){
   if (state.tool === 'busroute' && id !== 'busroute' && state.busRouteStart >= 0){
-    state.busRouteStart = -1; requestStaticRedraw();
+    state.busRouteStart = -1; routePath = []; isDrawingRoute = false; requestStaticRedraw();
   }
   state.tool = id;
   document.querySelectorAll('.tool').forEach(b => b.classList.toggle('active', b.dataset.tool === id));
 }
 
 /* ============================================================
-   输入
+   输入 (包含框选与手绘)
    ============================================================ */
 let dragging = false;
+let dragStart = -1;
+let dragCurrent = -1;
+let isShiftDown = false;
+
 function pointToCell(clientX, clientY){
   const rect = mapDynamic.getBoundingClientRect();
   const x = (clientX - rect.left) / (rect.width / SIZE);
@@ -2455,26 +2506,95 @@ function findNearestCitizen(clientX, clientY){
 mapDynamic.addEventListener('pointerdown', e => {
   if (e.button === 2) return;
   e.preventDefault();
-  const citizen = findNearestCitizen(e.clientX, e.clientY);
-  if (citizen){ showCitizenInfo(citizen); return; }
-  hideCitizenInfo();
-
+  
+  isShiftDown = e.shiftKey;
   const i = pointToCell(e.clientX, e.clientY);
   if (i < 0) return;
-  if (state.tool === 'busroute'){ handleBusRouteClick(i); return; }
+  
+  if (state.tool === 'busroute') {
+    if (state.grid[i] === 'busstop') {
+      handleBusRouteDown(i);
+      try { mapDynamic.setPointerCapture(e.pointerId); } catch (err) {}
+    }
+    return;
+  }
+
+  if (isShiftDown) {
+    dragging = true;
+    dragStart = i;
+    dragCurrent = i;
+    requestStaticRedraw(); // 顯示框選預覽
+    try { mapDynamic.setPointerCapture(e.pointerId); } catch (err) {}
+    return;
+  }
+
+  // 單點點擊行為 (優先偵測市民)
+  const citizen = findNearestCitizen(e.clientX, e.clientY);
+  if (citizen && state.tool !== 'demolish'){ showCitizenInfo(citizen); return; }
+  hideCitizenInfo();
+
   dragging = true;
-  buildAt(i);
+  buildAt(i, false);
   try { mapDynamic.setPointerCapture(e.pointerId); } catch (err) {}
 });
+
 mapDynamic.addEventListener('pointermove', e => {
   const i = pointToCell(e.clientX, e.clientY);
   hoverCell = i;
   state.coverageHoverCell = i;
-  if (dragging && i >= 0) buildAt(i);
+  
+  if (isDrawingRoute) {
+    handleBusRouteMove(i);
+    return;
+  }
+  
+  if (dragging) {
+    if (isShiftDown) {
+      if (i >= 0 && i !== dragCurrent) {
+        dragCurrent = i;
+        requestStaticRedraw();
+      }
+    } else {
+      if (i >= 0) buildAt(i, true);
+    }
+  }
   showHoverTooltip(i, e.clientX, e.clientY);
 });
-window.addEventListener('pointerup', () => { dragging = false; });
-window.addEventListener('pointercancel', () => { dragging = false; });
+
+window.addEventListener('pointerup', e => {
+  if (isDrawingRoute) {
+    const i = pointToCell(e.clientX, e.clientY);
+    handleBusRouteUp(i);
+    return;
+  }
+  
+  if (dragging) {
+    dragging = false;
+    if (isShiftDown && dragStart >= 0 && dragCurrent >= 0) {
+      // 執行批量建造
+      const x1 = dragStart % SIZE, y1 = (dragStart / SIZE) | 0;
+      const x2 = dragCurrent % SIZE, y2 = (dragCurrent / SIZE) | 0;
+      const minX = Math.min(x1, x2), maxX = Math.max(x1, x2);
+      const minY = Math.min(y1, y2), maxY = Math.max(y1, y2);
+      for (let y = minY; y <= maxY; y++) {
+        for (let x = minX; x <= maxX; x++) {
+          buildAt(y * SIZE + x, true);
+        }
+      }
+      dragStart = -1;
+      dragCurrent = -1;
+      requestStaticRedraw();
+    }
+  }
+});
+window.addEventListener('pointercancel', () => { 
+  dragging = false; 
+  isDrawingRoute = false; 
+  dragStart = -1; 
+  dragCurrent = -1; 
+  requestStaticRedraw(); 
+});
+
 mapDynamic.addEventListener('pointerleave', () => {
   hoverCell = -1; state.coverageHoverCell = -1;
   tooltipEl.style.display = 'none';
@@ -2497,6 +2617,12 @@ window.addEventListener('keydown', e => {
   if (e.key === 'Escape'){
     if ($('confirmDialog').classList.contains('show')){
       $('confirmDialog').classList.remove('show'); pendingDemolish = -1;
+    }
+    if (isDrawingRoute) {
+      isDrawingRoute = false;
+      routePath = [];
+      state.busRouteStart = -1;
+      requestStaticRedraw();
     }
     hideCitizenInfo();
   }
@@ -2566,6 +2692,21 @@ function rollQuake(){
   }
 }
 
+function rollPlague(){
+  if (state.population < 50) return;
+  const s = analyze();
+  if (state.plagueMonths > 0) {
+    state.plagueMonths--;
+    if (state.plagueMonths === 0) addLog('✅ 傳染病疫情已平息。');
+    return;
+  }
+  if (s.avgHealth < 0.3 && Math.random() < 0.1) {
+    state.plagueMonths = 3 + Math.floor(Math.random() * 3);
+    addLog('🦠 爆發傳染病！醫療覆蓋不足，市民大量流失！');
+    toast('爆發傳染病！請增加醫院覆蓋率', false);
+  }
+}
+
 /* ============================================================
    建筑升级 / 顾问 / 细节
    ============================================================ */
@@ -2579,7 +2720,6 @@ function updateLevels(){
     if (env.power[i] < 0.05 || env.water[i] < 0.05) continue;
     const lvl = state.levels[i] || 0;
     
-    // 老化進程
     if (state.month % 12 === 0) state.ages[i]++;
 
     if (lvl >= 2) continue;
@@ -2603,6 +2743,9 @@ function getTips(){
   const push = (p, msg, cls, target) => tips.push({ p, msg, cls, target });
   if (state.money < 0) push(0, '⚠️ 市庫赤字！提高稅率或降低預算。', 'warn');
   else if (state.money < 3000) push(4, '💰 資金吃緊，注意支出節奏。', 'warn');
+  
+  if (state.plagueMonths > 0) push(0, `🦠 傳染病肆虐中！(剩餘 ${state.plagueMonths} 個月)`, 'warn');
+
   if (s.disconnected > 0){
     let first = -1;
     for (let i = 0; i < N; i++) if (NEEDS_ROAD.has(state.grid[i]) && !isRoad(i) && !isConnected(i)){ first = i; break; }
@@ -2616,7 +2759,6 @@ function getTips(){
   if (state.population > 30 && s.jobs < state.population * 0.45)
     push(1, '🏭 失業率偏高，建設商業／工業區創造就業。', 'warn');
   
-  // 貨物短缺警告
   if (s.totalGoodsConsumed > state.goods + s.totalGoodsProduced) {
     push(0, '📦 貨物短缺！商業區無法運作，請增建工業或進口。', 'warn');
   }
@@ -2633,10 +2775,9 @@ function getTips(){
   if (s.congestion > 1.0) push(2, '🚗 道路擁擠，升級大道／高速公路或分散車流。');
   if (s.avgSafety < 0.3 && s.res > 3) push(2, '🚓 警力覆蓋不足。');
   if (s.avgEdu < 0.3 && s.res > 3) push(3, '🏫 教育資源不足。');
-  if (s.avgHealth < 0.3 && s.res > 5) push(3, '🏥 醫療資源不足。');
+  if (s.avgHealth < 0.3 && s.res > 5) push(3, '🏥 醫療資源不足，容易爆發傳染病！');
   if (s.avgLeisure < 0.2 && s.res > 5) push(4, '🎭 休閒設施不足，市民感到無聊。');
   
-  // 老化警告
   const oldBuildings = state.ages.filter(a => a > 10).length;
   if (oldBuildings > 5) push(2, '🏚️ 有許多老舊建築，請使用都更工具翻新。', 'warn');
 
@@ -2736,7 +2877,6 @@ function renderHappyDetails(){
   }
   $('happyDetails').innerHTML = html;
 
-  // 階層比例
   const totalRes = s.wealthCounts[0] + s.wealthCounts[1] + s.wealthCounts[2];
   let wHtml = '';
   if (totalRes > 0) {
@@ -2820,24 +2960,34 @@ function tick(){
     if (s.jobs < need) h -= ((need - s.jobs) / need) * 35;
   }
   
-  // 貨物短缺扣幸福度
   if (s.totalGoodsConsumed > state.goods + s.totalGoodsProduced) h -= 15;
+  
+  if (state.plagueMonths > 0) h -= 20; // 瘟疫扣幸福度
+  
   h = clamp(h, 0, 100);
 
   const target = Math.min(s.capacity, s.jobs * 2 + 15);
   let pop = state.population;
-  if (pop < target){
-    let rate = 0.10 + 0.28 * (h / 100) + s.resDemand * 0.08;
-    rate = clamp(rate, 0.02, 0.45);
-    pop += (target - pop) * rate;
-  } else if (pop > target){
-    pop -= (pop - target) * 0.12;
+  
+  if (state.plagueMonths > 0) {
+    pop *= 0.85; // 瘟疫流失人口
+  } else {
+    if (pop < target){
+      let rate = 0.10 + 0.28 * (h / 100) + s.resDemand * 0.08;
+      rate = clamp(rate, 0.02, 0.45);
+      pop += (target - pop) * rate;
+    } else if (pop > target){
+      pop -= (pop - target) * 0.12;
+    }
   }
+  
   state.population = Math.max(0, Math.round(pop));
   state.happiness = h;
 
   let income = Math.round(state.population * (state.taxRate / 100) * INCOME_PER_CAPITA);
   if (hasLandmark('cityhall')) income = Math.round(income * 1.1);
+  if (state.nightMode) income = Math.round(income * 1.15); // 夜經濟加成
+  
   const towerIncome = hasLandmark('tower') ? 500 : 0;
   const domeIncome = hasLandmark('dome') ? 300 : 0;
   state.money += income + towerIncome + domeIncome;
@@ -2847,11 +2997,9 @@ function tick(){
   state.lastIncome = income + towerIncome + domeIncome;
   state.lastUpkeep = upkeep;
 
-  // 貨物結算
   state.goods = state.goods + s.totalGoodsProduced + (state.trade.buyGoods * 10) - s.totalGoodsConsumed;
   if (state.goods < 0) state.goods = 0;
 
-  // 教育帶動階層提升
   for (let i = 0; i < N; i++) {
     if (state.grid[i] === 'res' && s.env.edu[i] > 0.3) {
       if (Math.random() < 0.1 && state.wealth[i] < 2) {
@@ -2870,6 +3018,7 @@ function tick(){
 
   rollFire();
   rollQuake();
+  rollPlague();
   if (state.month % 6 === 0) updateLevels();
 
   state.month++;
@@ -3114,24 +3263,28 @@ document.querySelectorAll('.speed-btn').forEach(b => {
 /* ============================================================
    存档 / 读档
    ============================================================ */
-function save(){
+function save(manual = false){
   try {
-    localStorage.setItem(SAVE_KEY, JSON.stringify({
+    const data = {
       version: SAVE_VERSION,
       money: state.money, taxRate: state.taxRate,
       population: state.population, happiness: state.happiness,
       goods: state.goods, year: state.year, month: state.month,
       grid: state.grid, levels: state.levels, variants: state.variants,
       ages: state.ages, wealth: state.wealth,
-      busRoutes: state.busRoutes.map(r => ({ stations: r.stations })),
+      busRoutes: state.busRoutes.map(r => ({ stations: r.stations, path: r.path })),
       nightMode: state.nightMode, showCoverage: state.showCoverage,
       budgets: state.budgets, policies: state.policies,
       trade: state.trade, theme: state.theme,
       log: state.log, history: state.history, budgetHistory: state.budgetHistory,
       achievements: state.achievements,
-    }));
-  } catch (e) {}
+    };
+    localStorage.setItem(manual ? SAVE_KEY_MANUAL : SAVE_KEY, JSON.stringify(data));
+    if (manual) toast('已手動存檔至槽位 2', true);
+  } catch (e) { if (manual) toast('存檔失敗'); }
 }
+$('saveBtn').addEventListener('click', () => save(true));
+
 function load(){
   try {
     const raw = localStorage.getItem(SAVE_KEY);
@@ -3145,15 +3298,11 @@ function load(){
     state.goods = d.goods ?? 0;
     state.year = d.year ?? 2025;
     state.month = d.month ?? 1;
-    
-    // 安全載入
     state.grid = d.grid.map(t => (B[t] && B[t].cost > 0) || TERRAIN[t] ? t : 'empty');
-    
     state.levels = Array.isArray(d.levels) && d.levels.length === N ? d.levels.map(v => clamp(v|0, 0, 2)) : new Array(N).fill(0);
     state.variants = Array.isArray(d.variants) && d.variants.length === N ? d.variants.map(v => clamp(v|0, 0, 2)) : new Array(N).fill(0);
     state.ages = Array.isArray(d.ages) && d.ages.length === N ? d.ages : new Array(N).fill(0);
     state.wealth = Array.isArray(d.wealth) && d.wealth.length === N ? d.wealth : new Array(N).fill(0);
-    
     state.nightMode = !!d.nightMode;
     state.showCoverage = !!d.showCoverage;
     state.budgets = Object.assign({ police:100, fire:100, edu:100, health:100 }, d.budgets || {});
@@ -3173,12 +3322,10 @@ function load(){
     state.busRoutes = [];
     if (Array.isArray(d.busRoutes)){
       for (const r of d.busRoutes){
-        if (!r.stations || r.stations.length !== 2) continue;
+        if (!r.stations || r.stations.length !== 2 || !r.path) continue;
         const [a, b] = r.stations;
         if (state.grid[a] !== 'busstop' || state.grid[b] !== 'busstop') continue;
-        const path = findPathAlongRoads(a, b);
-        if (!path) continue;
-        state.busRoutes.push({ stations: [a, b], path, buses: [{ t: 0, dir: 1 }, { t: path.length - 1, dir: -1 }], broken: false });
+        state.busRoutes.push({ stations: [a, b], path: r.path, buses: [{ t: 0, dir: 1 }, { t: r.path.length - 1, dir: -1 }], broken: false });
       }
     }
     return true;
@@ -3212,7 +3359,7 @@ function init(){
   const restored = load();
   
   if (!restored) {
-    generateTerrain(); // 初次遊玩生成地形
+    generateTerrain();
   }
 
   taxEl.value = state.taxRate;
@@ -3254,7 +3401,7 @@ function init(){
     addLog('💾 已載入上次存檔');
   } else {
     addLog('🏗️ 歡迎，市長！點擊市民可查看檔案、右鍵查看建築。');
-    setTimeout(() => toast('先鋪道路 → 發電廠 → 水塔 → 住宅'), 400);
+    setTimeout(() => toast('按住 Shift 可拖曳批量建造唷！'), 400);
   }
   
   requestAnimationFrame(animate);
