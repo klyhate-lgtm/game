@@ -3,14 +3,15 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>迷你市長 v12 — 模擬城市</title>
+<title>迷你市長 v19 — 模擬城市</title>
 <style>
   :root{
     --cell:22px;
     --panel:#1e222a; --panel2:#262b35; --border:#333a47;
     --text:#e6e9ef; --muted:#8b93a3;
     --accent:#4a9eff; --green:#3ecf8e; --red:#ff6b6b; --yellow:#e8b923;
-    --orange:#ffaa00; --cyan:#00aaff; --purple:#8a5aff;
+    --orange:#ffaa00; --cyan:#00aaff; --purple:#8a5aff; --gold:#ffd257;
+    --water:#1a5276; --forest:#2d5a27; --mountain:#5a5a5a;
   }
   *{box-sizing:border-box;}
   body{
@@ -70,14 +71,22 @@
   .layer-btn.active{background:var(--accent);color:#fff;border-color:var(--accent);}
   .layer-bar .sep{flex:1;}
   .map-wrap{
-    overflow:auto;background:var(--panel);border:1px solid var(--border);
+    overflow:auto;background:#2a303c;border:1px solid var(--border);
     border-radius:12px;padding:6px;box-shadow:0 8px 24px rgba(0,0,0,.35);
-    max-height:78vh;position:relative;
+    max-height:78vh;position:relative;min-height:400px;
   }
-  .canvas-stack{position:relative;display:inline-block;line-height:0;}
+  .canvas-stack{
+    position:relative;
+    display:inline-block;
+    line-height:0;
+    min-width:100px;
+    min-height:100px;
+    background-color: #5b8c3e; 
+  }
   .canvas-stack canvas{display:block;}
   #mapDynamic{position:absolute;top:0;left:0;cursor:crosshair;}
-  .sidebar{width:340px;flex:0 0 auto;display:flex;flex-direction:column;gap:9px;}
+  
+  .sidebar{width:350px;flex:0 0 auto;display:flex;flex-direction:column;gap:9px;}
   .card{
     background:var(--panel);border:1px solid var(--border);
     border-radius:12px;padding:10px 12px;
@@ -96,6 +105,7 @@
   details.card > summary::after{content:'▾';font-size:13px;transition:.2s;}
   details.card[open] > summary::after{transform:rotate(180deg);}
   details.card[open] > summary{margin-bottom:8px;}
+  
   #minimap{
     display:block;width:100%;height:auto;
     border-radius:6px;background:#161a20;cursor:pointer;
@@ -112,7 +122,7 @@
     display:flex;flex-direction:column;align-items:center;gap:0;
     background:var(--panel2);border:1px solid var(--border);border-radius:6px;
     padding:4px 1px;cursor:pointer;color:var(--text);text-align:center;
-    transition:.15s;font-family:inherit;
+    transition:.15s;font-family:inherit;position:relative;
   }
   .tool:hover{background:#31384a;transform:translateY(-1px);}
   .tool.active{
@@ -121,10 +131,15 @@
     box-shadow:0 0 0 1px var(--accent);
   }
   .tool.poor{opacity:.4;}
+  .tool.landmark::before{
+    content:'★';position:absolute;top:1px;right:2px;
+    color:var(--gold);font-size:8px;
+  }
   .tool .ticon{font-size:12px;line-height:1.1;}
   .tool .tname{font-size:9px;font-weight:700;margin-top:1px;}
   .tool .tcost{font-size:8px;color:var(--muted);font-variant-numeric:tabular-nums;}
   .tool .tupkeep{font-size:7.5px;color:var(--red);font-variant-numeric:tabular-nums;}
+  
   .advisor-list{list-style:none;margin:0;padding:0;font-size:12px;line-height:1.5;}
   .advisor-list li{
     padding:5px 8px;border-radius:6px;margin-bottom:4px;
@@ -137,16 +152,19 @@
   .advisor-list li.warn:hover{background:#3a2525;}
   .advisor-list li.info{border-left-color:var(--green);cursor:default;}
   .advisor-list li.info:hover{background:#21262f;}
+  
   .demand-row{display:flex;align-items:center;gap:7px;font-size:11.5px;margin:4px 0;}
-  .demand-row .dname{width:30px;color:var(--muted);}
+  .demand-row .dname{width:32px;color:var(--muted);}
   .dbar{flex:1;height:7px;border-radius:99px;background:#2c3240;position:relative;overflow:hidden;}
   .dbar > i{position:absolute;top:0;left:50%;height:100%;width:0;border-radius:99px;transition:.35s;}
+  
   .budget-row{display:flex;align-items:center;gap:7px;font-size:11.5px;margin:5px 0;}
-  .budget-row .bname{width:32px;color:var(--muted);}
+  .budget-row .bname{width:45px;color:var(--muted);}
   .budget-row input[type=range]{flex:1;margin:0;height:16px;}
-  .budget-row .bval{width:36px;text-align:right;font-variant-numeric:tabular-nums;color:var(--accent);font-weight:600;}
+  .budget-row .bval{width:45px;text-align:right;font-variant-numeric:tabular-nums;color:var(--accent);font-weight:600;}
   input[type=range]{width:100%;accent-color:var(--accent);cursor:pointer;margin:4px 0 2px;}
   .hint{font-size:10.5px;color:var(--muted);margin:4px 0 0;line-height:1.45;}
+  
   .policy{display:flex;gap:8px;align-items:flex-start;padding:6px 0;cursor:pointer;border-bottom:1px dashed #2e3440;}
   .policy:last-child{border-bottom:none;padding-bottom:0;}
   .policy input{margin-top:3px;accent-color:var(--accent);width:15px;height:15px;cursor:pointer;flex:0 0 auto;}
@@ -156,10 +174,12 @@
   .row span:last-child{font-variant-numeric:tabular-nums;font-weight:600;}
   .bar{height:6px;border-radius:99px;background:#2c3240;overflow:hidden;margin-top:4px;}
   .bar > i{display:block;height:100%;width:55%;border-radius:99px;transition:.4s;}
+  
   #chart{width:100%;height:65px;display:block;border-radius:6px;background:#161a20;}
   #chartBudget{width:100%;height:80px;display:block;border-radius:6px;background:#161a20;}
   .legend{display:flex;gap:10px;font-size:10.5px;color:var(--muted);margin-top:5px;}
   .legend i{display:inline-block;width:9px;height:3px;border-radius:2px;margin-right:3px;vertical-align:middle;}
+  
   .log{list-style:none;margin:0;padding:0;font-size:11px;line-height:1.55;}
   .log li{color:var(--muted);border-bottom:1px dashed #2e3440;padding:2.5px 0;}
   .log li:last-child{border-bottom:none;}
@@ -170,55 +190,35 @@
   .util-item .ul{font-size:9.5px;color:var(--muted);}
   .util-item .uv{font-size:13px;font-weight:700;font-variant-numeric:tabular-nums;}
 
-  /* 建筑信息面板 */
-  #buildingInfo .info-head{
-    display:flex;align-items:center;gap:10px;
-    padding:6px 8px;margin-bottom:6px;
-    background:#21262f;border-radius:8px;
-  }
-  #buildingInfo .info-icon{font-size:22px;line-height:1;}
-  #buildingInfo .info-name{font-size:14px;font-weight:700;}
-  #buildingInfo .info-sub{font-size:10.5px;color:var(--muted);}
-  #buildingInfo .divider{
-    height:1px;background:var(--border);margin:6px 0;
-  }
-  #buildingInfo .empty-hint{
-    font-size:11.5px;color:var(--muted);line-height:1.5;text-align:center;padding:10px 4px;
-  }
-  #buildingInfo .status-bad{color:var(--red);}
-  #buildingInfo .status-ok{color:var(--green);}
-  #buildingInfo .status-warn{color:var(--yellow);}
-  #buildingInfo .upgrade-box{
-    background:#1a2530;border:1px dashed #3a5a7a;border-radius:6px;
-    padding:6px 8px;margin-top:6px;font-size:11px;
-  }
-  #buildingInfo .upgrade-title{
-    color:var(--accent);font-weight:700;margin-bottom:4px;
-  }
-  #buildingInfo .upgrade-item{
-    display:flex;justify-content:space-between;padding:1px 0;
-  }
-  #buildingInfo .upgrade-item.done{color:var(--green);}
-  #buildingInfo .upgrade-item.miss{color:var(--red);}
+  .info-head{display:flex;align-items:center;gap:10px;padding:6px 8px;margin-bottom:6px;background:#21262f;border-radius:8px;}
+  .info-icon{font-size:22px;line-height:1;}
+  .info-name{font-size:14px;font-weight:700;}
+  .info-sub{font-size:10.5px;color:var(--muted);}
+  .divider{height:1px;background:var(--border);margin:6px 0;}
+  .empty-hint{font-size:11.5px;color:var(--muted);line-height:1.5;text-align:center;padding:10px 4px;}
+  .status-bad{color:var(--red);}
+  .status-ok{color:var(--green);}
+  .status-warn{color:var(--yellow);}
+  .upgrade-box{background:#1a2530;border:1px dashed #3a5a7a;border-radius:6px;padding:6px 8px;margin-top:6px;font-size:11px;}
+  .upgrade-title{color:var(--accent);font-weight:700;margin-bottom:4px;}
+  .upgrade-item{display:flex;justify-content:space-between;padding:1px 0;}
+  .upgrade-item.done{color:var(--green);}
+  .upgrade-item.miss{color:var(--red);}
+  .landmark-badge{display:inline-block;background:#4a3a12;color:var(--gold);padding:2px 8px;border-radius:99px;font-size:10px;font-weight:700;margin-left:6px;}
 
-  /* 收支明细 */
+  #citizenCard{border:1px solid var(--purple);}
+  #citizenCard h3{color:var(--purple);}
+  #citizenCard .info-head{background:#2a2235;}
+
   .sub-details{margin:4px 0;}
-  .sub-details summary{
-    font-size:10.5px;color:var(--muted);cursor:pointer;
-    padding:3px 0;list-style:none;
-    display:flex;justify-content:space-between;align-items:center;
-  }
+  .sub-details summary{font-size:10.5px;color:var(--muted);cursor:pointer;padding:3px 0;list-style:none;display:flex;justify-content:space-between;align-items:center;}
   .sub-details summary::-webkit-details-marker{display:none;}
   .sub-details summary::after{content:'▾';font-size:11px;transition:.2s;}
   .sub-details[open] summary::after{transform:rotate(180deg);}
   .upkeep-detail{font-size:10.5px;padding:4px 0;}
-  .upkeep-detail .ud-row{
-    display:flex;justify-content:space-between;
-    padding:1.5px 0;color:var(--muted);
-  }
+  .upkeep-detail .ud-row{display:flex;justify-content:space-between;padding:1.5px 0;color:var(--muted);}
   .upkeep-detail .ud-row span:last-child{color:var(--red);font-variant-numeric:tabular-nums;}
 
-  /* 悬停 tooltip */
   #hoverTooltip{
     position:fixed;z-index:200;pointer-events:none;
     background:rgba(20, 24, 32, 0.95);
@@ -228,8 +228,8 @@
     box-shadow:0 4px 16px rgba(0,0,0,.6);
     display:none;white-space:nowrap;line-height:1.4;
   }
-  #hoverTooltip .tt-name{font-weight:700;color:var(--accent);}
-  #hoverTooltip .tt-line{color:var(--muted);}
+  .tt-name{font-weight:700;color:var(--accent);}
+  .tt-line{color:var(--muted);}
 
   #toast{
     position:fixed;left:50%;bottom:34px;transform:translate(-50%,20px);
@@ -241,47 +241,21 @@
   #toast.show{opacity:1;transform:translate(-50%,0);}
   #toast.good{background:#1d2a1d;border-color:#3a6b3a;color:#b3ffb3;}
 
-  /* 拆除确认对话 */
-  #confirmDialog{
-    position:fixed;inset:0;background:rgba(0,0,0,.6);
-    display:none;align-items:center;justify-content:center;z-index:300;
-  }
+  #confirmDialog{position:fixed;inset:0;background:rgba(0,0,0,.6);display:none;align-items:center;justify-content:center;z-index:300;}
   #confirmDialog.show{display:flex;}
-  #confirmDialog .dialog{
-    background:var(--panel);border:1px solid var(--border);
-    border-radius:12px;padding:20px 24px;max-width:360px;
-    box-shadow:0 20px 60px rgba(0,0,0,.7);
-  }
-  #confirmDialog h3{
-    margin:0 0 10px;font-size:15px;color:var(--text);
-  }
-  #confirmDialog p{
-    margin:0 0 16px;font-size:12.5px;color:var(--muted);line-height:1.5;
-  }
+  #confirmDialog .dialog{background:var(--panel);border:1px solid var(--border);border-radius:12px;padding:20px 24px;max-width:380px;box-shadow:0 20px 60px rgba(0,0,0,.7);}
+  #confirmDialog h3{margin:0 0 10px;font-size:15px;color:var(--text);}
+  #confirmDialog p{margin:0 0 16px;font-size:12.5px;color:var(--muted);line-height:1.5;}
   #confirmDialog .btns{display:flex;gap:8px;justify-content:flex-end;}
-  #confirmDialog .btns button{
-    padding:7px 16px;border-radius:8px;font-size:12.5px;font-weight:600;
-    cursor:pointer;font-family:inherit;transition:.15s;
-  }
-  #confirmDialog .btns .cancel{
-    background:var(--panel2);color:var(--text);border:1px solid var(--border);
-  }
+  #confirmDialog .btns button{padding:7px 16px;border-radius:8px;font-size:12.5px;font-weight:600;cursor:pointer;font-family:inherit;transition:.15s;}
+  #confirmDialog .btns .cancel{background:var(--panel2);color:var(--text);border:1px solid var(--border);}
   #confirmDialog .btns .cancel:hover{background:#31384a;}
-  #confirmDialog .btns .confirm{
-    background:#4a1a1a;color:#ffb3b3;border:1px solid #8a3a3a;
-  }
+  #confirmDialog .btns .confirm{background:#4a1a1a;color:#ffb3b3;border:1px solid #8a3a3a;}
   #confirmDialog .btns .confirm:hover{background:#6a2a2a;}
 
-  @media (max-width:1300px){ .sidebar{width:290px;} }
-  @media (max-width:1100px){
-    .main{flex-direction:column;}
-    .sidebar{width:100%;}
-  }
-  @media (max-width:600px){
-    .tools{grid-template-columns:repeat(3,1fr);}
-    .hud{gap:8px;padding:9px 11px;}
-    .stat .value{font-size:15px;}
-  }
+  @media (max-width:1300px){ .sidebar{width:300px;} }
+  @media (max-width:1100px){ .main{flex-direction:column;} .sidebar{width:100%;} }
+  @media (max-width:600px){ .tools{grid-template-columns:repeat(3,1fr);} .hud{gap:8px;padding:9px 11px;} .stat .value{font-size:15px;} }
 </style>
 </head>
 <body>
@@ -290,11 +264,14 @@
   <div class="hud">
     <div class="stat"><span class="label">資金</span><span class="value" id="money">$70,000</span></div>
     <div class="stat"><span class="label">人口</span><span class="value" id="pop">0</span></div>
-    <div class="stat"><span class="label">就業</span><span class="value" id="jobs">0</span></div>
+    <div class="stat"><span class="label">貨物</span><span class="value" id="goods" style="color:var(--yellow)">0</span></div>
     <div class="stat"><span class="label">幸福度</span><span class="value" id="happy">55</span></div>
     <div class="spacer"></div>
     <div class="stage-badge" id="stageBadge">🏘️ 村落</div>
     <div class="stat"><span class="label">日期</span><span class="value" id="date">2025/01</span></div>
+    
+    <button class="btn" id="themeBtn" title="切換建築風格">🏙️ 現代</button>
+    
     <div class="speed-group">
       <button class="speed-btn active" data-speed="1">1x</button>
       <button class="speed-btn" data-speed="2">2x</button>
@@ -324,14 +301,19 @@
       </div>
       <div class="map-wrap" id="mapWrap">
         <div class="canvas-stack" id="canvasStack">
-          <canvas id="mapStatic"></canvas>
-          <canvas id="mapDynamic"></canvas>
+          <canvas id="mapStatic" width="800" height="800"></canvas>
+          <canvas id="mapDynamic" width="800" height="800"></canvas>
         </div>
       </div>
-      <p class="hint" style="margin:0 4px;">左鍵建造 ｜ 右鍵查看詳情 ｜ 📡 顯示覆蓋範圍 ｜ 1~9、0 切換工具 ｜ Ctrl+Z 撤銷</p>
+      <p class="hint" style="margin:0 4px;">左鍵建造 ｜ 右鍵查看建築 ｜ 點擊市民查看檔案 ｜ 1~9、0 切換工具 ｜ Ctrl+Z 撤銷</p>
     </div>
 
     <aside class="sidebar">
+      <div class="card" id="citizenCard" style="display:none;">
+        <h3>👤 市民檔案</h3>
+        <div id="citizenInfo"></div>
+      </div>
+
       <div class="card" id="buildingInfoCard">
         <h3>建築詳情 <span id="infoCoord" style="color:var(--muted);font-size:10px;font-weight:normal;text-transform:none;"></span></h3>
         <div id="buildingInfo">
@@ -376,6 +358,14 @@
       </details>
 
       <div class="card">
+        <h3>跨城市交易</h3>
+        <div class="budget-row"><span class="bname">購電</span><input type="range" id="buyPower" min="0" max="50" step="5" value="0"><span class="bval" id="vBuyPower">0</span></div>
+        <div class="budget-row"><span class="bname">購水</span><input type="range" id="buyWater" min="0" max="50" step="5" value="0"><span class="bval" id="vBuyWater">0</span></div>
+        <div class="budget-row"><span class="bname">購貨物</span><input type="range" id="buyGoods" min="0" max="100" step="10" value="0"><span class="bval" id="vBuyGoods">0</span></div>
+        <p class="hint">電力 $20/單位，水 $15/單位，貨物 $30/單位。</p>
+      </div>
+
+      <div class="card">
         <h3>每月收支</h3>
         <div class="row"><span>稅收</span><span id="income" style="color:var(--green)">+$0</span></div>
         <div class="row"><span>維護＋預算</span><span id="upkeep" style="color:var(--red)">-$0</span></div>
@@ -401,6 +391,14 @@
         </div>
       </details>
 
+      <details class="card" open>
+        <summary>幸福度與階層</summary>
+        <div class="row" style="border-bottom:1px solid var(--border);margin-bottom:4px;padding-bottom:4px;">
+          <span>低收 / 中產 / 高收</span><span id="wealthStats" style="color:var(--accent)">0% / 0% / 0%</span>
+        </div>
+        <div id="happyDetails" style="font-size:11.5px;padding:2px 0;"></div>
+      </details>
+
       <div class="card">
         <h3>城市概況</h3>
         <div class="util-grid">
@@ -413,8 +411,7 @@
         <div class="row"><span>平均污染</span><span id="pollution">0</span></div>
         <div class="row"><span>道路擁擠</span><span id="cong">0</span></div>
         <div class="row"><span>未連接</span><span id="disc">0</span></div>
-        <div class="row"><span>無鐵軌捷運</span><span id="noRail" style="color:var(--muted)">0</span></div>
-        <div class="row"><span>公車路線</span><span id="busRoutes">0</span></div>
+        <div class="row"><span>地標</span><span id="landmarkCount" style="color:var(--gold)">0 / 3</span></div>
         <div class="bar"><i id="happyBar"></i></div>
       </div>
 
@@ -461,25 +458,32 @@
 (() => {
 'use strict';
 
-/* ============================================================
-   常數
-   ============================================================ */
 const SIZE = 40, N = SIZE * SIZE;
 const BASE_TICK_MS = 2000;
 const INCOME_PER_CAPITA = 100;
-const SAVE_KEY = 'minicity_v12';
-const SAVE_VERSION = 12;
+const SAVE_KEY = 'minicity_v19';
+const SAVE_VERSION = 19;
 const DEMOLISH_CONFIRM_THRESHOLD = 1500;
+
+// 新增地形
+const TERRAIN = {
+  water:    { name:'水域', icon:'🌊', color:'#1a5276' },
+  forest:   { name:'森林', icon:'🌲', color:'#2d5a27' },
+  mountain: { name:'山地', icon:'⛰️', color:'#5a5a5a' },
+};
 
 const B = {
   empty:     { name:'空地',   cost:0,    upkeep:0,   icon:'' },
   road:      { name:'道路',   cost:50,   upkeep:2,   icon:'', speed:1.0, capacity:4,  service:null },
+  bridge:    { name:'橋樑',   cost:150,  upkeep:4,   icon:'', speed:1.0, capacity:4,  service:null },
   avenue:    { name:'大道',   cost:200,  upkeep:8,   icon:'', speed:1.6, capacity:10, service:null },
   highway:   { name:'高速公路', cost:500, upkeep:20, icon:'', speed:2.5, capacity:25, service:null },
   rail:      { name:'鐵軌',   cost:100,  upkeep:1,   icon:'', speed:6.0, capacity:999, service:null },
-  res:       { name:'住宅',   cost:800,  upkeep:15,  icon:'🏠', levels:[50,100,180] },
+  
+  // 住宅：新增階層 0低, 1中, 2高
+  res:       { name:'住宅',   cost:800,  upkeep:15,  icon:'🏠', levels:[50,100,180], wealth:[0,1,2] },
   com:       { name:'商業',   cost:1200, upkeep:20,  icon:'🏬', levels:[25,50,90] },
-  ind:       { name:'工業',   cost:1500, upkeep:25,  icon:'🏭', levels:[35,65,110] },
+  ind:       { name:'工業',   cost:1500, upkeep:25,  icon:'🏭', levels:[35,65,110], goods:10 },
   park:      { name:'公園',   cost:400,  upkeep:10,  icon:'🌳' },
   power:     { name:'發電廠', cost:5000, upkeep:120, icon:'⚡', service:'power',   radius:8 },
   water:     { name:'水塔',   cost:3000, upkeep:70,  icon:'💧', service:'water',   radius:6 },
@@ -493,36 +497,81 @@ const B = {
   stadium:   { name:'體育場', cost:8000, upkeep:120, icon:'🏟️', service:'leisure', radius:6 },
   busstop:   { name:'公車站', cost:600,  upkeep:20,  icon:'🚏', service:'bus',     radius:3, cap:20 },
   subway:    { name:'捷運站', cost:3000, upkeep:100, icon:'🚇', service:'subway',  radius:5, cap:50 },
+  cityhall:  { name:'市政廳', cost:15000, upkeep:200, icon:'🏛️', service:'landmark', radius:10, landmark:true, unique:true },
+  dome:      { name:'巨蛋',   cost:25000, upkeep:300, icon:'🏟️', service:'leisure',  radius:12, landmark:true, unique:true },
+  tower:     { name:'觀光塔', cost:20000, upkeep:250, icon:'🗼', service:'leisure',  radius:8,  landmark:true, unique:true },
+  
+  // 非建築物 (防呆用)
+  demolish:  { name:'拆除',   cost:0,    upkeep:0,   icon:'⛏️' },
+  busroute:  { name:'公車路線', cost:0,    upkeep:0,   icon:'🚌' },
+  redevelop: { name:'重新開發', cost:0,    upkeep:0,   icon:'🏗️' },
 };
 
-const VARIANTS = {
-  res: [
-    { icons:['🏠','🏡','🏘️'], colors:['#3d6fa8','#4a7ab8','#5a8ac8'] },
-    { icons:['🏡','🏘️','🏙️'], colors:['#4a7ab8','#5a8ac8','#6a9ad8'] },
-    { icons:['🏘️','🏙️','🌆'], colors:['#356098','#4568a8','#5578b8'] },
-  ],
-  com: [
-    { icons:['🏬','🏪','🏢'], colors:['#b8862b','#c8962b','#d8a63b'] },
-    { icons:['🏪','🏢','🏬'], colors:['#c8962b','#d8a63b','#e8b64b'] },
-    { icons:['🏢','🏬','🏪'], colors:['#a8762b','#b8863b','#c8964b'] },
-  ],
-  ind: [
-    { icons:['🏭','🏗️','⚙️'], colors:['#7a5c46','#8a6c56','#9a7c66'] },
-    { icons:['🏗️','⚙️','🏭'], colors:['#8a6c56','#9a7c66','#aa8c76'] },
-  ],
+const THEME_DATA = {
+  modern: {
+    name: '🏙️ 現代',
+    res: [
+      { icons:['🏢','🏬','🏙️'], colors:['#4a7ab8','#5a8ac8','#6a9ad8'] },
+      { icons:['🏬','🏙️','🌆'], colors:['#5a8ac8','#6a9ad8','#7aaae8'] },
+      { icons:['🏙️','🌆','🌃'], colors:['#3a6aa8','#4a7ab8','#5a8ac8'] },
+    ],
+    com: [
+      { icons:['🏪','🏢','🏬'], colors:['#c8962b','#d8a63b','#e8b64b'] },
+      { icons:['🏢','🏬','🏪'], colors:['#d8a63b','#e8b64b','#f8c65b'] },
+      { icons:['🏬','🏪','🏢'], colors:['#b8862b','#c8963b','#d8a64b'] },
+    ],
+    ind: [
+      { icons:['🏭','🏗️','⚙️'], colors:['#7a5c46','#8a6c56','#9a7c66'] },
+      { icons:['🏗️','⚙️','🏭'], colors:['#8a6c56','#9a7c66','#aa8c76'] },
+    ]
+  },
+  europe: {
+    name: '🏰 歐風',
+    res: [
+      { icons:['🏡','🏘️','🏰'], colors:['#8b5a2b','#9c6b3b','#ad7c4b'] },
+      { icons:['🏘️','🏰','🏛️'], colors:['#9c6b3b','#ad7c4b','#be8d5b'] },
+      { icons:['🏰','🏛️','⛪'], colors:['#7b4a1b','#8b5a2b','#9c6b3b'] },
+    ],
+    com: [
+      { icons:['🏪','🏬','🏛️'], colors:['#b8862b','#c8963b','#d8a64b'] },
+      { icons:['🏬','🏛️','🏦'], colors:['#c8963b','#d8a64b','#e8b65b'] },
+      { icons:['🏛️','🏦','🏪'], colors:['#a8761b','#b8862b','#c8963b'] },
+    ],
+    ind: [
+      { icons:['🏭','🏗️','🚂'], colors:['#6b4c36','#7b5c46','#8b6c56'] },
+      { icons:['🏗️','🚂','🏭'], colors:['#7b5c46','#8b6c56','#9b7c66'] },
+    ]
+  },
+  asian: {
+    name: '⛩️ 亞洲',
+    res: [
+      { icons:['🏠','⛩️','🏯'], colors:['#8a3a3a','#9a4a4a','#aa5a5a'] },
+      { icons:['⛩️','🏯','🏮'], colors:['#9a4a4a','#aa5a5a','#ba6a6a'] },
+      { icons:['🏯','🏮','🏙️'], colors:['#7a2a2a','#8a3a3a','#9a4a4a'] },
+    ],
+    com: [
+      { icons:['🏪','⛩️','🏯'], colors:['#b8862b','#c8963b','#d8a64b'] },
+      { icons:['⛩️','🏯','🏮'], colors:['#c8963b','#d8a64b','#e8b65b'] },
+      { icons:['🏯','🏮','🏪'], colors:['#a8761b','#b8862b','#c8963b'] },
+    ],
+    ind: [
+      { icons:['🏭','🚢','⚓'], colors:['#5a6c76','#6a7c86','#7a8c96'] },
+      { icons:['🚢','⚓','🏭'], colors:['#6a7c86','#7a8c96','#8a9ca6'] },
+    ]
+  }
 };
 
-const ROAD_TYPES = new Set(['road','avenue','highway']);
-const NEEDS_ROAD = new Set([
-  'res','com','ind','police','fire','school','hospital','power','water','waste',
-  'university','library','stadium','busstop','subway'
-]);
+let VARIANTS = THEME_DATA.modern;
+const THEME_KEYS = ['modern', 'europe', 'asian'];
+let themeIdx = 0;
+
+const ROAD_TYPES = new Set(['road','bridge','avenue','highway']);
+const NEEDS_ROAD = new Set(['res','com','ind','police','fire','school','hospital','power','water','waste','university','library','stadium','busstop','subway','cityhall','dome','tower']);
 const RCI = new Set(['res','com','ind']);
 const SERVICE_BUDGET = { safety:'police', fire:'fire', edu:'edu', health:'health' };
 const LEVEL_NAMES = ['1 級','2 級','3 級'];
 const POLICY_COSTS = { transit:600, healthcare:900, subsidy:400 };
 
-/* 服務類型對應中文與顏色 */
 const SERVICE_INFO = {
   power:   { label:'電力',   color:'#ffaa00' },
   water:   { label:'水源',   color:'#00aaff' },
@@ -534,11 +583,13 @@ const SERVICE_INFO = {
   leisure: { label:'休閒',   color:'#e8b923' },
   bus:     { label:'公車',   color:'#ffaa00' },
   subway:  { label:'捷運',   color:'#8a5aff' },
+  landmark:{ label:'地標',   color:'#ffd257' },
 };
 
 const TOOL_GROUPS = [
   { name:'道路 / 鐵軌', tools:[
     { id:'road',    label:'道路',  icon:'🛣️' },
+    { id:'bridge',  label:'橋樑',  icon:'🌉' },
     { id:'avenue',  label:'大道',  icon:'🛤️' },
     { id:'highway', label:'高速',  icon:'🛣' },
     { id:'rail',    label:'鐵軌',  icon:'🛤' },
@@ -563,45 +614,45 @@ const TOOL_GROUPS = [
     { id:'busroute',label:'路線', icon:'🚌' },
     { id:'subway',  label:'捷運', icon:'🚇' },
   ]},
-  { name:'基礎設施', tools:[
+  { name:'基礎設施與操作', tools:[
     { id:'power',  label:'發電', icon:'⚡' },
     { id:'water',  label:'水塔', icon:'💧' },
     { id:'waste',  label:'垃圾', icon:'🗑️' },
     { id:'demolish', label:'拆除', icon:'⛏️' },
+    { id:'redevelop', label:'都更', icon:'🏗️' },
+  ]},
+  { name:'★ 地標', tools:[
+    { id:'cityhall', label:'市政廳', icon:'🏛️' },
+    { id:'dome',     label:'巨蛋',   icon:'🏟️' },
+    { id:'tower',    label:'觀光塔', icon:'🗼' },
   ]},
 ];
 const ALL_TOOLS = TOOL_GROUPS.flatMap(g => g.tools);
 
-/* ============================================================
-   狀態
-   ============================================================ */
 const state = {
   money: 70000, taxRate: 10,
   population: 0, happiness: 55,
   year: 2025, month: 1,
+  goods: 0,
   grid: new Array(N).fill('empty'),
   levels: new Array(N).fill(0),
   variants: new Array(N).fill(0),
-  busRoutes: [],
-  busRouteStart: -1,
-  subwayTrains: [],
+  ages: new Array(N).fill(0),
+  wealth: new Array(N).fill(0), // 0低, 1中, 2高
+  busRoutes: [], busRouteStart: -1, subwayTrains: [],
   tool: 'road', layer: 'normal', paused: false, speed: 1,
-  nightMode: false,
-  showCoverage: false,
-  coverageHoverCell: -1,
+  nightMode: false, showCoverage: false, coverageHoverCell: -1,
+  selectedCitizen: null,
   lastIncome: 0, lastUpkeep: 0,
   budgets: { police:100, fire:100, edu:100, health:100 },
   policies: { eco:false, transit:false, healthcare:false, subsidy:false },
-  log: [], history: [], achievements: [],
-  budgetHistory: [],
-  selectedCell: -1,
-  _cache: null, _env: null, _subwayLinks: null,
+  trade: { buyPower: 0, buyWater: 0, buyGoods: 0 },
+  theme: 'modern',
+  log: [], history: [], achievements: [], budgetHistory: [],
+  selectedCell: -1, _cache: null, _env: null, _subwayLinks: null,
 };
 const undoStack = [];
 
-/* ============================================================
-   工具函式
-   ============================================================ */
 const $ = id => document.getElementById(id);
 const clamp = (v,a,b) => Math.max(a, Math.min(b, v));
 const fmt = n => Math.round(n).toLocaleString('en-US');
@@ -624,216 +675,32 @@ function addLog(msg, isAch){
   renderLog();
 }
 function renderLog(){
-  $('log').innerHTML = state.log
-    .map(m => `<li class="${m.ach ? 'ach' : ''}">${m.msg}</li>`).join('');
+  $('log').innerHTML = state.log.map(m => `<li class="${m.ach ? 'ach' : ''}">${m.msg}</li>`).join('');
 }
 
 /* ============================================================
-   建築詳細資訊（含升級條件）
+   地形生成
    ============================================================ */
-function getUpgradeRequirement(i){
-  const t = state.grid[i];
-  if (!RCI.has(t)) return null;
-  const lvl = state.levels[i] || 0;
-  if (lvl >= 2) return null;
-
-  const env = state._env || analyze();
-  const needLand = lvl === 0 ? 8 : 14;
-  const land = env.landValue[i];
-  const power = env.power[i] >= 0.05;
-  const water = env.water[i] >= 0.05;
-  const connected = isConnected(i);
-
-  const reqs = [
-    { label: `地價 > ${needLand}`, value: land.toFixed(1), done: land > needLand },
-    { label: '已連接道路', value: '', done: connected },
-    { label: '有電力', value: '', done: power },
-    { label: '有水源', value: '', done: water },
-  ];
-  return {
-    targetLevel: LEVEL_NAMES[lvl + 1],
-    reqs,
-    allDone: reqs.every(r => r.done),
-  };
-}
-
-function getBuildingDetails(i){
-  const t = state.grid[i];
-  if (t === 'empty') return { empty: true };
-  const def = B[t];
-  const lvl = state.levels[i] || 0;
-  const env = state._env || analyze();
-
-  let icon = def.icon;
-  let name = def.name;
-  if (VARIANTS[t]){
-    icon = VARIANTS[t][state.variants[i] % VARIANTS[t].length].icons[lvl];
-    name = def.name + `（${LEVEL_NAMES[lvl]}）`;
+function generateTerrain(){
+  for (let i = 0; i < N; i++) {
+    let r = Math.random();
+    if (r < 0.03) state.grid[i] = 'water';
+    else if (r < 0.08) state.grid[i] = 'forest';
+    else if (r < 0.10) state.grid[i] = 'mountain';
+    else state.grid[i] = 'empty';
   }
-
-  let upkeep = def.upkeep;
-  if (state.policies.eco && t === 'ind') upkeep = Math.round(upkeep * 1.3);
-  const bkey = SERVICE_BUDGET[def.service];
-  if (bkey) upkeep = Math.round(upkeep * state.budgets[bkey] / 100);
-
-  const effectRows = [];
-  const costRows = [];
-  costRows.push(['建造費', '$' + def.cost.toLocaleString()]);
-  costRows.push(['維護費', '$' + upkeep + '/月']);
-
-  let status = null;
-  const st = cellStatus(i);
-  if (st === 'disconnected') status = { text: '⚠️ 未連接道路', cls: 'status-bad' };
-  else if (st === 'no-rail') status = { text: '⚠️ 未連接鐵軌', cls: 'status-bad' };
-  else if (st.includes('no-power') && st.includes('no-water')) status = { text: '⚠️ 缺電缺水，無法運作', cls: 'status-bad' };
-  else if (st.includes('no-power')) status = { text: '⚠️ 缺電，無法運作', cls: 'status-warn' };
-  else if (st.includes('no-water')) status = { text: '⚠️ 缺水，無法運作', cls: 'status-warn' };
-
-  if (t === 'res'){
-    effectRows.push(['基礎容量', def.levels[lvl] + ' 人']);
-    if (!st || (!st.includes('no-power') && !st.includes('no-water') && st !== 'disconnected')){
-      let cap = def.levels[lvl];
-      cap *= 1 + (env.landValue[i] / 20) * 1.5;
-      cap *= 1 + env.edu[i] * 0.2;
-      cap *= 1 + env.health[i] * 0.15;
-      effectRows.push(['實際容量', Math.round(cap) + ' 人']);
-      effectRows.push(['地價加成', '×' + (1 + (env.landValue[i] / 20) * 1.5).toFixed(2)]);
-      effectRows.push(['教育加成', '×' + (1 + env.edu[i] * 0.2).toFixed(2)]);
-      effectRows.push(['醫療加成', '×' + (1 + env.health[i] * 0.15).toFixed(2)]);
-      status = { text: '✅ 正常運作中', cls: 'status-ok' };
+  // 確保出生點附近是平地
+  let cx = 20, cy = 20;
+  for (let dy = -3; dy <= 3; dy++) {
+    for (let dx = -3; dx <= 3; dx++) {
+      let i = (cy+dy)*SIZE + (cx+dx);
+      if (i >= 0 && i < N && Math.abs(dx)+Math.abs(dy) <= 3) state.grid[i] = 'empty';
     }
   }
-  else if (t === 'com'){
-    effectRows.push(['基礎就業', def.levels[lvl] + ' 人']);
-    if (!st) status = { text: '✅ 正常運作中', cls: 'status-ok' };
-  }
-  else if (t === 'ind'){
-    effectRows.push(['基礎就業', def.levels[lvl] + ' 人']);
-    effectRows.push(['污染', '半徑 2 格內 +2 污染/格']);
-    if (!st) status = { text: '✅ 正常運作中', cls: 'status-ok' };
-  }
-  else if (def.service){
-    const radius = def.radius;
-    effectRows.push(['覆蓋半徑', radius + ' 格']);
-    effectRows.push(['服務類型', SERVICE_INFO[def.service]?.label || def.service]);
-    const x = i % SIZE, y = (i/SIZE)|0;
-    let coveredRCI = 0, coveredRes = 0;
-    for (let dy = -radius; dy <= radius; dy++){
-      for (let dx = -radius; dx <= radius; dx++){
-        if (dx*dx + dy*dy > radius*radius) continue;
-        const nx = x+dx, ny = y+dy;
-        if (nx < 0 || ny < 0 || nx >= SIZE || ny >= SIZE) continue;
-        const ni = ny*SIZE + nx;
-        if (RCI.has(state.grid[ni])){
-          coveredRCI++;
-          if (state.grid[ni] === 'res') coveredRes++;
-        }
-      }
-    }
-    effectRows.push(['服務 RCI', coveredRCI + ' 棟']);
-    if (t === 'subway'){
-      const links = state._subwayLinks || new Map();
-      effectRows.push(['連通捷運站', (links.get(i) || []).length + ' 座']);
-    }
-    if (t === 'busstop'){
-      const cnt = state.busRoutes.filter(r => r.stations.includes(i)).length;
-      effectRows.push(['公車路線', cnt + ' 條']);
-    }
-    if (!status) status = { text: '✅ 正常運作中', cls: 'status-ok' };
-  }
-  else if (t === 'park'){
-    let nearby = 0;
-    const x = i % SIZE, y = (i/SIZE)|0;
-    for (let dy = -1; dy <= 1; dy++){
-      for (let dx = -1; dx <= 1; dx++){
-        const nx = x+dx, ny = y+dy;
-        if (nx < 0 || ny < 0 || nx >= SIZE || ny >= SIZE) continue;
-        if (state.grid[ny*SIZE + nx] === 'res') nearby++;
-      }
-    }
-    effectRows.push(['影響住宅', nearby + ' 棟']);
-    effectRows.push(['地價效果', '+1.5 地價/格']);
-    effectRows.push(['幸福度效果', '+4 幸福度/座']);
-    status = { text: '✅ 持續淨化中', cls: 'status-ok' };
-  }
-  else if (ROAD_TYPES.has(t)){
-    effectRows.push(['通勤容量', def.capacity + ' 人']);
-    effectRows.push(['行駛速度', def.speed + '×']);
-    const load = env.roadLoad[i];
-    effectRows.push(['目前負載', load + '/' + def.capacity]);
-    const ratio = load / def.capacity;
-    if (ratio > 1) status = { text: '⚠️ 壅塞中', cls: 'status-bad' };
-    else if (ratio > 0.7) status = { text: '🟡 繁忙', cls: 'status-warn' };
-    else status = { text: '✅ 暢通', cls: 'status-ok' };
-  }
-  else if (t === 'rail'){
-    effectRows.push(['行駛速度', def.speed + '×']);
-    status = { text: '✅ 運作中', cls: 'status-ok' };
-  }
-
-  const upgrade = getUpgradeRequirement(i);
-
-  return { icon, name, effectRows, costRows, status, upgrade, empty: false };
-}
-
-function updateBuildingInfo(i){
-  const el = $('buildingInfo');
-  const coord = $('infoCoord');
-  state.selectedCell = i;
-
-  if (i < 0 || i >= N){
-    coord.textContent = '';
-    el.innerHTML = '<div class="empty-hint">👆 建造或右鍵點擊建築<br>查看詳細效果與成本</div>';
-    return;
-  }
-  coord.textContent = `（${(i % SIZE) + 1}, ${((i/SIZE)|0) + 1}）`;
-
-  const details = getBuildingDetails(i);
-  if (details.empty){
-    el.innerHTML = '<div class="empty-hint">這是一塊空地，可建造任何建築</div>';
-    return;
-  }
-
-  let html = `
-    <div class="info-head">
-      <span class="info-icon">${details.icon}</span>
-      <span class="info-name">${details.name}</span>
-    </div>
-  `;
-
-  for (const [k, v] of details.effectRows){
-    html += `<div class="row"><span>${k}</span><span>${v}</span></div>`;
-  }
-
-  if (details.status){
-    html += `<div class="row"><span>狀態</span><span class="${details.status.cls}">${details.status.text}</span></div>`;
-  }
-
-  if (details.upgrade){
-    html += `<div class="upgrade-box">`;
-    html += `<div class="upgrade-title">⬆️ 升級至 ${details.upgrade.targetLevel} 條件</div>`;
-    for (const r of details.upgrade.reqs){
-      const cls = r.done ? 'done' : 'miss';
-      const check = r.done ? '✓' : '✗';
-      html += `<div class="upgrade-item ${cls}"><span>${check} ${r.label}</span><span>${r.value}</span></div>`;
-    }
-    if (details.upgrade.allDone){
-      html += `<div style="color:var(--green);margin-top:4px;font-size:10.5px;">全部達成！每 6 個月有機會升級</div>`;
-    }
-    html += `</div>`;
-  }
-
-  html += `<div class="divider"></div>`;
-
-  for (const [k, v] of details.costRows){
-    html += `<div class="row"><span>${k}</span><span style="color:var(--muted)">${v}</span></div>`;
-  }
-
-  el.innerHTML = html;
 }
 
 /* ============================================================
-   城市階段
+   城市阶段
    ============================================================ */
 const STAGES = [
   { min:0,    name:'村落',     icon:'🏘️', color:'#8b93a3' },
@@ -850,7 +717,7 @@ function getStage(){
 }
 
 /* ============================================================
-   Canvas
+   Canvas 設置
    ============================================================ */
 const mapStatic  = $('mapStatic');
 const mapDynamic = $('mapDynamic');
@@ -858,25 +725,30 @@ const sctx = mapStatic.getContext('2d');
 const dctx = mapDynamic.getContext('2d');
 const mapWrap = $('mapWrap');
 
-let cellSize = parseInt(localStorage.getItem('minicity_cell_v12') || '20', 10);
+let savedCellSize = parseInt(localStorage.getItem('minicity_cell_v19'), 10);
+let cellSize = isNaN(savedCellSize) || savedCellSize < 10 || savedCellSize > 40 ? 20 : savedCellSize;
 let canvasW = 0, canvasH = 0;
 let needsStaticRedraw = true;
 
 function applyCanvasSize(){
+  if (isNaN(cellSize)) cellSize = 20;
   cellSize = clamp(cellSize, 10, 40);
   canvasW = SIZE * cellSize;
   canvasH = SIZE * cellSize;
+  if (!canvasW || canvasW <= 0) canvasW = SIZE * 20;
+  if (!canvasH || canvasH <= 0) canvasH = SIZE * 20;
+
   mapStatic.width = canvasW;
   mapStatic.height = canvasH;
   mapDynamic.width = canvasW;
   mapDynamic.height = canvasH;
   document.documentElement.style.setProperty('--cell', cellSize + 'px');
-  localStorage.setItem('minicity_cell_v12', cellSize);
+  localStorage.setItem('minicity_cell_v19', cellSize);
   needsStaticRedraw = true;
 }
 
 /* ============================================================
-   工具列
+   工具列 UI
    ============================================================ */
 const toolsRoot = $('toolsRoot');
 TOOL_GROUPS.forEach(g => {
@@ -892,12 +764,18 @@ TOOL_GROUPS.forEach(g => {
     const b = document.createElement('button');
     b.className = 'tool';
     b.dataset.tool = t.id;
-    const def = B[t.id];
+    
+    // 安全防護
+    const def = B[t.id] || { name: t.label, cost: 0, upkeep: 0, icon: t.icon };
+    if (def.landmark) b.classList.add('landmark');
+    
     const price = t.id === 'demolish' ? '退25%'
                 : t.id === 'busroute' ? '免費'
+                : t.id === 'redevelop' ? '花費25%'
                 : def.cost === 0 ? '免費'
                 : '$' + def.cost.toLocaleString();
     const upkeepText = def.upkeep > 0 ? `-${def.upkeep}/月` : '';
+    
     b.innerHTML = `<span class="ticon">${t.icon}</span>
                    <span class="tname">${t.label}</span>
                    <span class="tcost">${price}</span>
@@ -916,44 +794,29 @@ document.querySelectorAll('.layer-btn').forEach(b => {
 /* ============================================================
    道路 / 鐵軌 / 連通
    ============================================================ */
-function isRoad(i){
-  const t = state.grid[i];
-  return t === 'road' || t === 'avenue' || t === 'highway';
-}
+function isRoad(i){ const t = state.grid[i]; return t === 'road' || t === 'bridge' || t === 'avenue' || t === 'highway'; }
 function isRail(i){ return state.grid[i] === 'rail'; }
-function isRailConnected(i){
-  for (const nb of getNeighbors(i)) if (isRail(nb)) return true;
-  return false;
-}
-function isConnected(i){
-  for (const nb of getNeighbors(i)) if (isRoad(nb)) return true;
-  return false;
-}
+function isRailConnected(i){ for (const nb of getNeighbors(i)) if (isRail(nb)) return true; return false; }
+function isConnected(i){ for (const nb of getNeighbors(i)) if (isRoad(nb)) return true; return false; }
 function getNeighbors(i){
   const x = i % SIZE, y = (i / SIZE) | 0;
   const out = [];
-  if (x > 0)        out.push(i - 1);
+  if (x > 0) out.push(i - 1);
   if (x < SIZE - 1) out.push(i + 1);
-  if (y > 0)        out.push(i - SIZE);
+  if (y > 0) out.push(i - SIZE);
   if (y < SIZE - 1) out.push(i + SIZE);
   return out;
 }
 
 /* ============================================================
-   基礎設施
+   基礎設施 & 跨城交易
    ============================================================ */
 function computeInfra(){
   const g = {
-    power:  new Float32Array(N),
-    water:  new Float32Array(N),
-    waste:  new Float32Array(N),
-    safety: new Float32Array(N),
-    fire:   new Float32Array(N),
-    edu:    new Float32Array(N),
-    health: new Float32Array(N),
-    leisure:new Float32Array(N),
-    bus:    new Float32Array(N),
-    subway: new Float32Array(N),
+    power: new Float32Array(N), water: new Float32Array(N), waste: new Float32Array(N),
+    safety: new Float32Array(N), fire: new Float32Array(N), edu: new Float32Array(N),
+    health: new Float32Array(N), leisure: new Float32Array(N), bus: new Float32Array(N),
+    subway: new Float32Array(N), landmark: new Float32Array(N),
   };
   for (let i = 0; i < N; i++){
     const t = state.grid[i];
@@ -966,7 +829,7 @@ function computeInfra(){
     const bkey = SERVICE_BUDGET[def.service];
     if (bkey){
       const mult = state.budgets[bkey] / 100;
-      radius   *= (0.7 + 0.3 * mult);
+      radius *= (0.7 + 0.3 * mult);
       strength *= mult;
     }
     const arr = g[def.service];
@@ -985,11 +848,31 @@ function computeInfra(){
       }
     }
   }
+
+  if (state.trade && state.trade.buyPower > 0) {
+    let remaining = state.trade.buyPower * 5;
+    for (let i = 0; i < N; i++) {
+      if (RCI.has(state.grid[i]) && g.power[i] < 0.05) {
+        if (remaining > 0) { g.power[i] = 0.5; remaining--; }
+        else break;
+      }
+    }
+  }
+  if (state.trade && state.trade.buyWater > 0) {
+    let remaining = state.trade.buyWater * 5;
+    for (let i = 0; i < N; i++) {
+      if (RCI.has(state.grid[i]) && g.water[i] < 0.05) {
+        if (remaining > 0) { g.water[i] = 0.5; remaining--; }
+        else break;
+      }
+    }
+  }
+
   return g;
 }
 
 /* ============================================================
-   捷運連線
+   捷運 / 路徑
    ============================================================ */
 function computeSubwayLinks(){
   const links = new Map();
@@ -1008,10 +891,7 @@ function computeSubwayLinks(){
       const cur = queue[head++];
       for (const nb of getNeighbors(cur)){
         if (state.grid[nb] === 'subway' && nb !== s.idx) reachable.add(nb);
-        else if (isRail(nb) && !visited.has(nb)){
-          visited.add(nb);
-          queue.push(nb);
-        }
+        else if (isRail(nb) && !visited.has(nb)){ visited.add(nb); queue.push(nb); }
       }
     }
     links.set(s.idx, [...reachable]);
@@ -1019,9 +899,6 @@ function computeSubwayLinks(){
   return links;
 }
 
-/* ============================================================
-   找路徑
-   ============================================================ */
 function findPathAlongRoads(start, end){
   const starts = getNeighbors(start).filter(isRoad);
   const ends = new Set(getNeighbors(end).filter(isRoad));
@@ -1070,16 +947,20 @@ function findPathAlongRails(start, end){
   return path.reverse();
 }
 
+function findWorkNear(roadIdx){
+  for (const nb of getNeighbors(roadIdx)){
+    const t = state.grid[nb];
+    if (t === 'com' || t === 'ind') return nb;
+  }
+  return -1;
+}
+
 /* ============================================================
-   公車路線
+   公車 / 捷運列車
    ============================================================ */
 function handleBusRouteClick(i){
   if (state.grid[i] !== 'busstop'){
-    if (state.busRouteStart >= 0){
-      state.busRouteStart = -1;
-      toast('已取消公車路線選擇');
-      requestStaticRedraw();
-    }
+    if (state.busRouteStart >= 0){ state.busRouteStart = -1; toast('已取消公車路線選擇'); requestStaticRedraw(); }
     return;
   }
   if (state.busRouteStart === -1){
@@ -1088,73 +969,37 @@ function handleBusRouteClick(i){
     requestStaticRedraw();
     return;
   }
-  if (state.busRouteStart === i){
-    state.busRouteStart = -1;
-    toast('已取消');
-    requestStaticRedraw();
-    return;
-  }
+  if (state.busRouteStart === i){ state.busRouteStart = -1; toast('已取消'); requestStaticRedraw(); return; }
   const exists = state.busRoutes.some(r =>
     (r.stations[0] === i && r.stations[1] === state.busRouteStart) ||
-    (r.stations[1] === i && r.stations[0] === state.busRouteStart)
-  );
-  if (exists){
-    toast('這條路線已存在');
-    state.busRouteStart = -1;
-    requestStaticRedraw();
-    return;
-  }
+    (r.stations[1] === i && r.stations[0] === state.busRouteStart));
+  if (exists){ toast('這條路線已存在'); state.busRouteStart = -1; requestStaticRedraw(); return; }
   const path = findPathAlongRoads(state.busRouteStart, i);
-  if (!path){
-    toast('兩個公車站之間沒有道路相連');
-    state.busRouteStart = -1;
-    requestStaticRedraw();
-    return;
-  }
-  state.busRoutes.push({
-    stations: [state.busRouteStart, i],
-    path,
-    buses: [
-      { t: 0, dir: 1 },
-      { t: path.length - 1, dir: -1 },
-    ],
-    broken: false,
-  });
+  if (!path){ toast('兩個公車站之間沒有道路相連'); state.busRouteStart = -1; requestStaticRedraw(); return; }
+  state.busRoutes.push({ stations: [state.busRouteStart, i], path, buses: [{ t: 0, dir: 1 }, { t: path.length - 1, dir: -1 }], broken: false });
   addLog(`🚌 新增公車路線（共 ${state.busRoutes.length} 條）`);
   toast('公車路線已建立！', true);
   state.busRouteStart = -1;
-  invalidate();
-  requestStaticRedraw();
-  updateUI();
+  invalidate(); requestStaticRedraw(); updateUI();
 }
 
 function rebuildBusRoutes(){
   for (const route of state.busRoutes){
     const [a, b] = route.stations;
-    if (state.grid[a] !== 'busstop' || state.grid[b] !== 'busstop'){
-      route.broken = true; continue;
-    }
+    if (state.grid[a] !== 'busstop' || state.grid[b] !== 'busstop'){ route.broken = true; continue; }
     const path = findPathAlongRoads(a, b);
     if (path){
-      route.path = path;
-      route.broken = false;
+      route.path = path; route.broken = false;
       for (const bus of route.buses) bus.t = clamp(bus.t, 0, path.length - 1);
-    } else {
-      route.broken = true;
-    }
+    } else route.broken = true;
   }
   state.busRoutes = state.busRoutes.filter(r => !r.broken);
 }
 
-/* ============================================================
-   捷運列車
-   ============================================================ */
 function computeSubwayTrains(){
   const stations = [];
-  for (let i = 0; i < N; i++){
-    if (state.grid[i] === 'subway' && getNeighbors(i).some(isRail))
-      stations.push(i);
-  }
+  for (let i = 0; i < N; i++)
+    if (state.grid[i] === 'subway' && getNeighbors(i).some(isRail)) stations.push(i);
   const trains = [];
   const seen = new Set();
   for (let a = 0; a < stations.length; a++){
@@ -1165,11 +1010,7 @@ function computeSubwayTrains(){
       const path = findPathAlongRails(sa, sb);
       if (path && path.length >= 2 && path.length <= 30){
         seen.add(key);
-        trains.push({
-          stations: [sa, sb], path,
-          t: Math.random() * (path.length - 1),
-          dir: Math.random() < 0.5 ? 1 : -1,
-        });
+        trains.push({ stations: [sa, sb], path, t: Math.random() * (path.length - 1), dir: Math.random() < 0.5 ? 1 : -1 });
       }
     }
   }
@@ -1177,7 +1018,7 @@ function computeSubwayTrains(){
 }
 
 /* ============================================================
-   最小堆
+   最小堆 & 路徑樹
    ============================================================ */
 class MinHeap {
   constructor(){ this.data = []; }
@@ -1215,15 +1056,11 @@ class MinHeap {
   get size(){ return this.data.length; }
 }
 
-/* ============================================================
-   通勤路徑
-   ============================================================ */
 function buildPathTree(subwayLinks){
   const dist = new Float32Array(N).fill(Infinity);
   const prev = new Int32Array(N).fill(-1);
   const visited = new Uint8Array(N);
   const heap = new MinHeap();
-
   for (let i = 0; i < N; i++){
     const t = state.grid[i];
     if ((t === 'com' || t === 'ind') && isConnected(i)){
@@ -1235,22 +1072,19 @@ function buildPathTree(subwayLinks){
       }
     }
   }
-
   while (heap.size){
     const { node, d } = heap.pop();
     if (visited[node]) continue;
     visited[node] = 1;
     const x = node % SIZE, y = (node / SIZE) | 0;
     const ct = state.grid[node];
-
     for (const [dx,dy] of [[-1,0],[1,0],[0,-1],[0,1]]){
       const nx = x+dx, ny = y+dy;
       if (nx < 0 || ny < 0 || nx >= SIZE || ny >= SIZE) continue;
       const ni = ny*SIZE + nx;
       const nt = state.grid[ni];
-
       let cost = Infinity;
-      if (isRoad(ni)) cost = d + 1 / (B[nt].speed || 1);
+      if (isRoad(ni)) cost = d + 1 / (B[nt]?.speed || 1);
       else if (isRail(ni)) cost = d + 1 / 6;
       else if (nt === 'subway' && (isRail(node) || ct === 'subway')) cost = d + 1;
       if (cost < dist[ni]){
@@ -1258,15 +1092,11 @@ function buildPathTree(subwayLinks){
         heap.push({ node: ni, d: cost });
       }
     }
-
     if (ct === 'subway'){
       const targets = subwayLinks.get(node) || [];
       for (const target of targets){
         const cost = d + 0.1;
-        if (cost < dist[target]){
-          dist[target] = cost; prev[target] = node;
-          heap.push({ node: target, d: cost });
-        }
+        if (cost < dist[target]){ dist[target] = cost; prev[target] = node; heap.push({ node: target, d: cost }); }
       }
     }
   }
@@ -1277,14 +1107,12 @@ function buildPathTree(subwayLinks){
    通勤者
    ============================================================ */
 const commuters = [];
-
 function rebuildCommuters(){
   commuters.length = 0;
   const subwayLinks = computeSubwayLinks();
   state._subwayLinks = subwayLinks;
   const { dist, prev } = buildPathTree(subwayLinks);
   const infra = computeInfra();
-
   const stationLoad = new Map();
   const busStations = [];
   for (let i = 0; i < N; i++)
@@ -1292,15 +1120,11 @@ function rebuildCommuters(){
 
   for (let i = 0; i < N; i++){
     if (state.grid[i] !== 'res' || !isConnected(i)) continue;
-
     let bestStart = -1, bestDist = Infinity;
     for (const nb of getNeighbors(i)){
-      if (isRoad(nb) && dist[nb] < bestDist){
-        bestDist = dist[nb]; bestStart = nb;
-      }
+      if (isRoad(nb) && dist[nb] < bestDist){ bestDist = dist[nb]; bestStart = nb; }
     }
     if (bestStart === -1 || bestDist === Infinity) continue;
-
     const path = [];
     let cur = bestStart;
     while (cur !== -1){ path.push(cur); cur = prev[cur]; }
@@ -1312,17 +1136,11 @@ function rebuildCommuters(){
       for (const [sid] of subwayLinks){
         const dx = Math.abs((sid % SIZE) - (i % SIZE));
         const dy = Math.abs(((sid/SIZE)|0) - ((i/SIZE)|0));
-        if (dx <= 5 && dy <= 5){
-          const d = dx + dy;
-          if (d < bestD){ bestD = d; bestS = sid; }
-        }
+        if (dx <= 5 && dy <= 5){ const d = dx + dy; if (d < bestD){ bestD = d; bestS = sid; } }
       }
       if (bestS >= 0){
         const load = stationLoad.get(bestS) || 0;
-        if (load < B.subway.cap){
-          transitMode = 'subway';
-          stationLoad.set(bestS, load + 1);
-        }
+        if (load < B.subway.cap){ transitMode = 'subway'; stationLoad.set(bestS, load + 1); }
       }
     }
     if (!transitMode && infra.bus[i] > 0.1){
@@ -1330,35 +1148,27 @@ function rebuildCommuters(){
       for (const sid of busStations){
         const dx = Math.abs((sid % SIZE) - (i % SIZE));
         const dy = Math.abs(((sid/SIZE)|0) - ((i/SIZE)|0));
-        if (dx <= 3 && dy <= 3){
-          const d = dx + dy;
-          if (d < bestD){ bestD = d; bestS = sid; }
-        }
+        if (dx <= 3 && dy <= 3){ const d = dx + dy; if (d < bestD){ bestD = d; bestS = sid; } }
       }
       if (bestS >= 0){
         const load = stationLoad.get(bestS) || 0;
-        if (load < B.busstop.cap){
-          transitMode = 'bus';
-          stationLoad.set(bestS, load + 1);
-        }
+        if (load < B.busstop.cap){ transitMode = 'bus'; stationLoad.set(bestS, load + 1); }
       }
     }
 
-    const lvl = state.levels[i];
+    const lvl = state.levels[i] || 0;
     let count = Math.min(4, 1 + lvl);
     if (transitMode === 'subway') count = Math.max(1, Math.floor(count * 0.35));
     else if (transitMode === 'bus') count = Math.max(1, Math.floor(count * 0.6));
-
     const speedMult = transitMode === 'subway' ? 2.0 : transitMode === 'bus' ? 1.3 : 1.0;
     const color = transitMode === 'subway' ? '#00d4ff' : transitMode === 'bus' ? '#ffaa00' : '#ffd257';
+    const workCell = findWorkNear(path[path.length - 1]);
 
     for (let k = 0; k < count; k++){
       commuters.push({
-        path, phase:'outbound',
-        t: Math.random() * (path.length - 1),
-        waitLeft: 0, waitTime: 2 + Math.random() * 3,
-        speed: 3 + Math.random() * 2.5,
-        speedMult, color,
+        path, phase:'outbound', t: Math.random() * (path.length - 1),
+        waitLeft: 0, waitTime: 2 + Math.random() * 3, speed: 3 + Math.random() * 2.5,
+        speedMult, color, mode: transitMode, homeCell: i, workCell,
         size: 2.2 + Math.random() * 0.8,
       });
     }
@@ -1376,14 +1186,9 @@ function getCommitterPos(c){
   return lerp(a, b, frac);
 }
 function lerp(a, b, t){
-  const ax = (a % SIZE) + 0.5;
-  const ay = ((a / SIZE) | 0) + 0.5;
-  const bx = (b % SIZE) + 0.5;
-  const by = ((b / SIZE) | 0) + 0.5;
-  return {
-    x: (ax + (bx - ax) * t) * cellSize,
-    y: (ay + (by - ay) * t) * cellSize,
-  };
+  const ax = (a % SIZE) + 0.5, ay = ((a / SIZE) | 0) + 0.5;
+  const bx = (b % SIZE) + 0.5, by = ((b / SIZE) | 0) + 0.5;
+  return { x: (ax + (bx - ax) * t) * cellSize, y: (ay + (by - ay) * t) * cellSize };
 }
 
 let commuteTimer = null;
@@ -1401,22 +1206,38 @@ function scheduleCommuteRebuild(){
 
 function computeRoadLoad(){
   const load = new Float32Array(N);
-  for (const c of commuters){
-    for (const idx of c.path) load[idx] += 1;
-  }
+  for (const c of commuters){ for (const idx of c.path) load[idx] += 1; }
   return load;
 }
 
 /* ============================================================
-   分析
+   分析 (包含供應鏈、階層、老化)
    ============================================================ */
+function hasLandmark(type){ return state.grid.includes(type); }
+
 function analyze(){
   if (state._cache) return state._cache;
+  
+  // 清理非法建築與地形
+  for (let i = 0; i < N; i++) {
+    const t = state.grid[i];
+    if (typeof t !== 'string' || (!B[t] && !TERRAIN[t])) {
+      state.grid[i] = 'empty';
+      state.levels[i] = 0;
+      state.variants[i] = 0;
+      state.wealth[i] = 0;
+      state.ages[i] = 0;
+    }
+    if (t === 'busroute' || t === 'demolish' || t === 'redevelop') {
+      state.grid[i] = 'empty';
+    }
+  }
 
   const infra = computeInfra();
   const roadLoad = computeRoadLoad();
   const pollution = new Float32Array(N);
-  const parkNear  = new Float32Array(N);
+  const parkNear = new Float32Array(N);
+  const forestNear = new Float32Array(N);
 
   for (let i = 0; i < N; i++){
     const t = state.grid[i];
@@ -1440,6 +1261,14 @@ function analyze(){
           parkNear[ny*SIZE + nx] += 1;
         }
       }
+    } else if (t === 'forest'){
+      for (let dy = -1; dy <= 1; dy++){
+        for (let dx = -1; dx <= 1; dx++){
+          const nx = x + dx, ny = y + dy;
+          if (nx < 0 || ny < 0 || nx >= SIZE || ny >= SIZE) continue;
+          forestNear[ny*SIZE + nx] += 1;
+        }
+      }
     }
   }
 
@@ -1447,6 +1276,7 @@ function analyze(){
   for (let i = 0; i < N; i++){
     let v = 4;
     v += parkNear[i] * 1.5;
+    v += forestNear[i] * 1.0; // 森林加分
     v -= pollution[i] * 1.2;
     v += infra.safety[i] * 3;
     v += infra.edu[i] * 3;
@@ -1457,51 +1287,63 @@ function analyze(){
     landValue[i] = clamp(v, 0, 20);
   }
 
-  let res=0, com=0, ind=0, park=0, road=0, rail=0, capacity=0, jobs=0, upkeep=0, disconnected=0, noRail=0;
+  let res=0, com=0, ind=0, park=0, road=0, rail=0, capacity=0, jobs=0, upkeep=0, disconnected=0, noRail=0, landmarks=0;
   let pollSum=0, safetySum=0, eduSum=0, healthSum=0, leisureSum=0, landSum=0, congSum=0, resCount=0;
   let powCover=0, watCover=0, wasCover=0, rciCount=0;
+  let totalGoodsProduced = 0;
+  let totalGoodsConsumed = 0;
+  
+  let wealthCounts = [0, 0, 0]; // 低, 中, 高
 
   for (let i = 0; i < N; i++){
     const t = state.grid[i];
-    if (t === 'empty') continue;
+    if (t === 'empty' || TERRAIN[t]) continue;
+    const def = B[t];
+    if (!def) continue;
 
-    let u = B[t].upkeep;
+    // 老化維護加成
+    let ageMult = 1;
+    if (state.ages[i] > 10) ageMult = 1.5;
+    if (state.ages[i] > 20) ageMult = 2.0;
+
+    let u = def.upkeep * ageMult;
     if (state.policies.eco && t === 'ind') u *= 1.3;
-    const bkey = B[t].service ? SERVICE_BUDGET[B[t].service] : null;
+    const bkey = def.service ? SERVICE_BUDGET[def.service] : null;
     if (bkey) u *= state.budgets[bkey] / 100;
     upkeep += u;
-
+    if (def.landmark) landmarks++;
+    
     if (ROAD_TYPES.has(t)){ road++; continue; }
     if (t === 'rail'){ rail++; continue; }
-
     const ok = !NEEDS_ROAD.has(t) || isConnected(i);
     if (!ok){ disconnected++; continue; }
     if (t === 'subway' && !isRailConnected(i)){ noRail++; continue; }
-
     if (RCI.has(t)){
       rciCount++;
-      if (infra.power[i]  >= 0.05) powCover++;
-      if (infra.water[i]  >= 0.05) watCover++;
-      if (infra.waste[i]  >= 0.05) wasCover++;
+      if (infra.power[i] >= 0.05) powCover++;
+      if (infra.water[i] >= 0.05) watCover++;
+      if (infra.waste[i] >= 0.05) wasCover++;
     }
 
     if (t === 'res'){
       res++;
       const hasUtil = infra.power[i] >= 0.05 && infra.water[i] >= 0.05;
       if (hasUtil){
-        const lvl = state.levels[i];
+        const lvl = state.levels[i] || 0;
         let cap = B.res.levels[lvl];
         cap *= 1 + (landValue[i] / 20) * 1.5;
         cap *= 1 + infra.edu[i] * 0.2;
         cap *= 1 + infra.health[i] * 0.15;
+        
+        // 老化降低容量
+        if (state.ages[i] > 10) cap *= 0.8;
+        if (state.ages[i] > 20) cap *= 0.6;
+
         capacity += Math.round(cap);
+        wealthCounts[state.wealth[i] || 0]++;
       }
-      pollSum   += pollution[i];
-      safetySum += infra.safety[i];
-      eduSum    += infra.edu[i];
-      healthSum += infra.health[i];
-      leisureSum+= infra.leisure[i];
-      landSum   += landValue[i];
+      pollSum += pollution[i]; safetySum += infra.safety[i]; eduSum += infra.edu[i];
+      healthSum += infra.health[i]; leisureSum += infra.leisure[i]; landSum += landValue[i];
       const x = i % SIZE, y = (i / SIZE) | 0;
       let cong = 0;
       for (const [dx,dy] of [[-1,0],[1,0],[0,-1],[0,1]]){
@@ -1515,28 +1357,35 @@ function analyze(){
       }
       congSum += cong;
       resCount++;
-    } else if (t === 'com'){
-      com++;
-      if (infra.power[i] >= 0.05 && infra.water[i] >= 0.05)
-        jobs += B.com.levels[state.levels[i]];
-    } else if (t === 'ind'){
-      ind++;
-      if (infra.power[i] >= 0.05 && infra.water[i] >= 0.05)
-        jobs += B.ind.levels[state.levels[i]];
-    } else if (t === 'park'){ park++; }
+    } else if (t === 'com'){ 
+      com++; 
+      if (infra.power[i] >= 0.05 && infra.water[i] >= 0.05) {
+        jobs += B.com.levels[state.levels[i] || 0];
+        totalGoodsConsumed += 10; // 商業消耗貨物
+      }
+    }
+    else if (t === 'ind'){ 
+      ind++; 
+      if (infra.power[i] >= 0.05 && infra.water[i] >= 0.05) {
+        jobs += B.ind.levels[state.levels[i] || 0];
+        totalGoodsProduced += 10; // 工業生產貨物
+      }
+    }
+    else if (t === 'park'){ park++; }
   }
 
   let policyCost = 0;
   for (const k in POLICY_COSTS) if (state.policies[k]) policyCost += POLICY_COSTS[k];
-  upkeep += policyCost;
+  const tradeCost = (state.trade.buyPower * 20) + (state.trade.buyWater * 15) + (state.trade.buyGoods * 30);
+  upkeep += policyCost + tradeCost;
 
-  const avgPoll    = resCount ? pollSum    / resCount : 0;
-  const avgSafety  = resCount ? safetySum  / resCount : 0;
-  const avgEdu     = resCount ? eduSum     / resCount : 0;
-  const avgHealth  = resCount ? healthSum  / resCount : 0;
-  const avgLeisure = resCount ? leisureSum / resCount : 0;
-  const avgLand    = resCount ? landSum    / resCount : 0;
-  const congestion = resCount ? congSum    / resCount : 0;
+  const avgPoll = resCount ? pollSum/resCount : 0;
+  const avgSafety = resCount ? safetySum/resCount : 0;
+  const avgEdu = resCount ? eduSum/resCount : 0;
+  const avgHealth = resCount ? healthSum/resCount : 0;
+  const avgLeisure = resCount ? leisureSum/resCount : 0;
+  const avgLand = resCount ? landSum/resCount : 0;
+  const congestion = resCount ? congSum/resCount : 0;
 
   let resDemand = clamp((jobs * 2 + 15 - state.population) / 80, -1, 1);
   let comDemand = clamp((state.population * 0.35 - com * 15) / 60, -1, 1);
@@ -1546,20 +1395,20 @@ function analyze(){
     indDemand = clamp(indDemand + 0.25, -1, 1);
   }
 
-  const env = { pollution, parkNear, landValue, roadLoad,
-                power: infra.power, water: infra.water, waste: infra.waste,
-                safety: infra.safety, fire: infra.fire, edu: infra.edu,
-                health: infra.health, leisure: infra.leisure,
-                bus: infra.bus, subway: infra.subway };
+  const env = { pollution, parkNear, landValue, roadLoad, forestNear,
+    power: infra.power, water: infra.water, waste: infra.waste,
+    safety: infra.safety, fire: infra.fire, edu: infra.edu,
+    health: infra.health, leisure: infra.leisure,
+    bus: infra.bus, subway: infra.subway, landmark: infra.landmark };
 
   const result = {
-    env, res, com, ind, park, road, rail, capacity, jobs, upkeep, policyCost,
-    disconnected, noRail,
+    env, res, com, ind, park, road, rail, capacity, jobs, upkeep, policyCost, disconnected, noRail, landmarks,
     avgPoll, avgSafety, avgEdu, avgHealth, avgLeisure, avgLand, congestion,
     powCover: rciCount ? powCover/rciCount : 0,
     watCover: rciCount ? watCover/rciCount : 0,
     wasCover: rciCount ? wasCover/rciCount : 0,
     resDemand, comDemand, indDemand,
+    wealthCounts, totalGoodsProduced, totalGoodsConsumed,
   };
   state._cache = result;
   state._env = env;
@@ -1568,37 +1417,267 @@ function analyze(){
 function invalidate(){ state._cache = null; }
 
 /* ============================================================
+   建筑详情 / 市民档案
+   ============================================================ */
+function getUpgradeRequirement(i){
+  const t = state.grid[i];
+  if (!RCI.has(t)) return null;
+  const lvl = state.levels[i] || 0;
+  if (lvl >= 2) return null;
+  const env = state._env || analyze();
+  const needLand = lvl === 0 ? 8 : 14;
+  const land = env.landValue[i];
+  const power = env.power[i] >= 0.05;
+  const water = env.water[i] >= 0.05;
+  const connected = isConnected(i);
+  const reqs = [
+    { label: `地價 > ${needLand}`, value: land.toFixed(1), done: land > needLand },
+    { label: '已連接道路', value: '', done: connected },
+    { label: '有電力', value: '', done: power },
+    { label: '有水源', value: '', done: water },
+  ];
+  return { targetLevel: LEVEL_NAMES[lvl + 1], reqs, allDone: reqs.every(r => r.done) };
+}
+
+function getBuildingDetails(i){
+  const t = state.grid[i];
+  const def = B[t];
+  if (t === 'empty' || !def) {
+    if (TERRAIN[t]) {
+      return { icon: TERRAIN[t].icon, name: TERRAIN[t].name, effectRows: [['地形', '不可建築']], costRows: [], status: null, empty: false, isLandmark: false };
+    }
+    return { empty: true };
+  }
+  
+  const lvl = state.levels[i] || 0;
+  const env = state._env || analyze();
+  let icon = def.icon;
+  let name = def.name;
+  if (VARIANTS[t]){
+    const safeVar = (state.variants[i] || 0) % VARIANTS[t].length;
+    const v = VARIANTS[t][safeVar];
+    icon = v.icons[lvl] || B[t].icon;
+    name = def.name + `（${LEVEL_NAMES[lvl]}）`;
+  }
+  
+  const age = state.ages[i] || 0;
+  if (age > 0) name += ` [${age}年]`;
+
+  let upkeep = def.upkeep;
+  if (age > 10) upkeep = Math.round(upkeep * 1.5);
+  if (age > 20) upkeep = Math.round(upkeep * 2.0);
+  if (state.policies.eco && t === 'ind') upkeep = Math.round(upkeep * 1.3);
+  const bkey = SERVICE_BUDGET[def.service];
+  if (bkey) upkeep = Math.round(upkeep * state.budgets[bkey] / 100);
+
+  const effectRows = [];
+  const costRows = [];
+  costRows.push(['建造費', '$' + def.cost.toLocaleString()]);
+  costRows.push(['維護費', '$' + upkeep + '/月']);
+
+  let status = null;
+  const st = cellStatus(i);
+  if (st === 'disconnected') status = { text: '⚠️ 未連接道路', cls: 'status-bad' };
+  else if (st === 'no-rail') status = { text: '⚠️ 未連接鐵軌', cls: 'status-bad' };
+  else if (st.includes('no-power') && st.includes('no-water')) status = { text: '⚠️ 缺電缺水，無法運作', cls: 'status-bad' };
+  else if (st.includes('no-power')) status = { text: '⚠️ 缺電，無法運作', cls: 'status-warn' };
+  else if (st.includes('no-water')) status = { text: '⚠️ 缺水，無法運作', cls: 'status-warn' };
+
+  if (t === 'res'){
+    const wName = ['低收', '中產', '高收'][state.wealth[i] || 0];
+    effectRows.push(['階層', wName]);
+    effectRows.push(['基礎容量', def.levels[lvl] + ' 人']);
+    if (!st || (!st.includes('no-power') && !st.includes('no-water') && st !== 'disconnected')){
+      let cap = def.levels[lvl];
+      cap *= 1 + (env.landValue[i] / 20) * 1.5;
+      cap *= 1 + env.edu[i] * 0.2;
+      cap *= 1 + env.health[i] * 0.15;
+      if (age > 10) cap *= 0.8;
+      if (age > 20) cap *= 0.6;
+      effectRows.push(['實際容量', Math.round(cap) + ' 人']);
+      status = { text: '✅ 正常運作中', cls: 'status-ok' };
+    }
+  }
+  else if (t === 'com'){ 
+    effectRows.push(['基礎就業', def.levels[lvl] + ' 人']); 
+    effectRows.push(['消耗貨物', '10 / 月']);
+    if (!st) status = { text: '✅ 正常運作中', cls: 'status-ok' }; 
+  }
+  else if (t === 'ind'){ 
+    effectRows.push(['基礎就業', def.levels[lvl] + ' 人']); 
+    effectRows.push(['生產貨物', '10 / 月']);
+    effectRows.push(['污染', '半徑 2 格內 +2/格']); 
+    if (!st) status = { text: '✅ 正常運作中', cls: 'status-ok' }; 
+  }
+  else if (def.service){
+    const radius = def.radius;
+    effectRows.push(['覆蓋半徑', radius + ' 格']);
+    effectRows.push(['服務類型', SERVICE_INFO[def.service]?.label || def.service]);
+    if (def.landmark) effectRows.push(['★ 地標效果', '見下方']);
+    if (t === 'cityhall'){ effectRows.push(['全城幸福度', '+10']); effectRows.push(['全城稅收', '+10%']); }
+    if (t === 'dome'){ effectRows.push(['觀光收入', '+$300/月']); }
+    if (t === 'tower'){ effectRows.push(['觀光收入', '+$500/月']); effectRows.push(['全城幸福度', '+5']); }
+    if (!status) status = { text: '✅ 正常運作中', cls: 'status-ok' };
+  }
+  else if (t === 'park'){
+    effectRows.push(['地價效果', '+1.5/格']);
+    effectRows.push(['幸福度效果', '+4/座']);
+    status = { text: '✅ 持續淨化中', cls: 'status-ok' };
+  }
+  else if (ROAD_TYPES.has(t)){
+    effectRows.push(['通勤容量', def.capacity + ' 人']);
+    effectRows.push(['行駛速度', def.speed + '×']);
+    const load = env.roadLoad[i];
+    effectRows.push(['目前負載', load + '/' + def.capacity]);
+    const ratio = load / def.capacity;
+    if (ratio > 1) status = { text: '⚠️ 壅塞中', cls: 'status-bad' };
+    else if (ratio > 0.7) status = { text: '🟡 繁忙', cls: 'status-warn' };
+    else status = { text: '✅ 暢通', cls: 'status-ok' };
+  }
+  else if (t === 'rail'){ effectRows.push(['行駛速度', def.speed + '×']); status = { text: '✅ 運作中', cls: 'status-ok' }; }
+
+  const upgrade = getUpgradeRequirement(i);
+  return { icon, name, effectRows, costRows, status, upgrade, empty: false, isLandmark: !!def.landmark, age };
+}
+
+function updateBuildingInfo(i){
+  const el = $('buildingInfo');
+  const coord = $('infoCoord');
+  state.selectedCell = i;
+
+  if (i < 0 || i >= N){
+    coord.textContent = '';
+    el.innerHTML = '<div class="empty-hint">👆 建造或右鍵點擊建築<br>查看詳細效果與成本</div>';
+    return;
+  }
+  coord.textContent = `（${(i % SIZE) + 1}, ${((i/SIZE)|0) + 1}）`;
+  const details = getBuildingDetails(i);
+  if (details.empty){
+    el.innerHTML = '<div class="empty-hint">這是一塊空地，可建造任何建築</div>';
+    return;
+  }
+
+  let html = `
+    <div class="info-head">
+      <span class="info-icon">${details.icon}</span>
+      <span class="info-name">${details.name}${details.isLandmark ? '<span class="landmark-badge">★ 地標</span>' : ''}</span>
+    </div>
+  `;
+  for (const [k, v] of details.effectRows){
+    html += `<div class="row"><span>${k}</span><span>${v}</span></div>`;
+  }
+  if (details.status){
+    html += `<div class="row"><span>狀態</span><span class="${details.status.cls}">${details.status.text}</span></div>`;
+  }
+  if (details.age > 10 && !details.empty && B[state.grid[i]]) {
+    html += `<div class="row" style="color:var(--red); margin-top:4px;"><span>⚠️ 建築老化</span><span>請使用「重新開發」翻新</span></div>`;
+  }
+  if (details.upgrade){
+    html += `<div class="upgrade-box">`;
+    html += `<div class="upgrade-title">⬆️ 升級至 ${details.upgrade.targetLevel} 條件</div>`;
+    for (const r of details.upgrade.reqs){
+      const cls = r.done ? 'done' : 'miss';
+      const check = r.done ? '✓' : '✗';
+      html += `<div class="upgrade-item ${cls}"><span>${check} ${r.label}</span><span>${r.value}</span></div>`;
+    }
+    if (details.upgrade.allDone){
+      html += `<div style="color:var(--green);margin-top:4px;font-size:10.5px;">全部達成！每 6 個月有機會升級</div>`;
+    }
+    html += `</div>`;
+  }
+  html += `<div class="divider"></div>`;
+  for (const [k, v] of details.costRows){
+    html += `<div class="row"><span>${k}</span><span style="color:var(--muted)">${v}</span></div>`;
+  }
+  el.innerHTML = html;
+}
+
+function showCitizenInfo(c){
+  const card = $('citizenCard');
+  const info = $('citizenInfo');
+  card.style.display = 'block';
+  state.selectedCitizen = c;
+
+  const homeX = (c.homeCell % SIZE) + 1;
+  const homeY = ((c.homeCell / SIZE) | 0) + 1;
+  const workX = c.workCell >= 0 ? (c.workCell % SIZE) + 1 : '-';
+  const workY = c.workCell >= 0 ? ((c.workCell / SIZE) | 0) + 1 : '-';
+  const workName = c.workCell >= 0 ? B[state.grid[c.workCell]].name : '（無工作）';
+  const modeName = c.mode === 'subway' ? '🚇 捷運' : c.mode === 'bus' ? '🚌 公車' : '🚶 步行/自行開車';
+  const modeColor = c.mode === 'subway' ? '#00d4ff' : c.mode === 'bus' ? '#ffaa00' : '#ffd257';
+  const phaseName = {
+    outbound: '🡒 正在前往工作',
+    working: '💼 工作中',
+    inbound: '🡐 正在返家',
+    home: '🏠 在家休息',
+  }[c.phase] || '';
+  const wName = ['低收入戶', '中產階級', '高收入戶'][state.wealth[c.homeCell] || 0];
+
+  info.innerHTML = `
+    <div class="info-head">
+      <span class="info-icon">👤</span>
+      <div>
+        <div class="info-name">匿名市民</div>
+        <div class="info-sub" style="color:${modeColor}">${modeName} ｜ ${wName}</div>
+      </div>
+    </div>
+    <div class="row"><span>🏠 住宅</span><span>(${homeX}, ${homeY})</span></div>
+    <div class="row"><span>💼 工作</span><span>${workName} (${workX}, ${workY})</span></div>
+    <div class="row"><span>🛤️ 通勤路徑</span><span>${c.path.length} 格</span></div>
+    <div class="row"><span>📍 目前狀態</span><span>${phaseName}</span></div>
+    <div style="margin-top:8px;font-size:10.5px;color:var(--muted);text-align:center;line-height:1.4;">
+      點擊地圖任意處關閉此面板
+    </div>
+  `;
+}
+
+function hideCitizenInfo(){
+  $('citizenCard').style.display = 'none';
+  state.selectedCitizen = null;
+}
+
+/* ============================================================
    Canvas 渲染
    ============================================================ */
 function cellBg(i){
   const t = state.grid[i];
+  if (TERRAIN[t]) return TERRAIN[t].color;
+  const def = B[t];
+  if (!def) return '#ff00ff'; 
+
   if (state.layer === 'pollution'){
+    if (!state._env) return '#1a1a1a';
     const a = Math.min(1, state._env.pollution[i] / 8);
     return `rgb(${Math.round(90 + a*165)},${Math.round(140 - a*100)},${Math.round(62 - a*40)})`;
   }
   if (state.layer === 'landvalue'){
+    if (!state._env) return '#1a1a1a';
     const v = Math.min(1, state._env.landValue[i] / 20);
     return `rgb(${Math.round(70 + v*175)},${Math.round(110 + v*120)},${Math.round(150 + v*105)})`;
   }
   if (state.layer === 'service'){
+    if (!state._env) return '#1a1a1a';
     if (isRoad(i) || isRail(i)) return '#4a505c';
     if (!RCI.has(t)) return '#2a3a2a';
     const s = (state._env.safety[i] + state._env.edu[i] + state._env.health[i]) / 3;
     return `rgb(${Math.round(50 + s*180)},${Math.round(90 + s*160)},${Math.round(50 + s*120)})`;
   }
   if (state.layer === 'power'){
+    if (!state._env) return '#1a1a1a';
     if (isRoad(i) || isRail(i)) return '#4a505c';
     if (!RCI.has(t)) return '#1a1a1a';
     const v = Math.min(1, state._env.power[i]);
     return `rgb(${Math.round(60 + v*195)},${Math.round(60 + v*150)},${Math.round(30 + v*20)})`;
   }
   if (state.layer === 'water'){
+    if (!state._env) return '#1a1a1a';
     if (isRoad(i) || isRail(i)) return '#4a505c';
     if (!RCI.has(t)) return '#1a1a1a';
     const v = Math.min(1, state._env.water[i]);
     return `rgb(${Math.round(30 + v*10)},${Math.round(60 + v*100)},${Math.round(100 + v*155)})`;
   }
   if (state.layer === 'traffic'){
+    if (!state._env) return '#1a1a1a';
     if (t === 'empty') return '#3a4a2e';
     if (!ROAD_TYPES.has(t) && t !== 'rail') return '#5b8c3e';
     if (t === 'rail'){
@@ -1609,10 +1688,7 @@ function cellBg(i){
     const load = state._env.roadLoad[i];
     const cap = B[t].capacity || 4;
     const ratio = Math.min(1, load / cap);
-    if (ratio < 0.5){
-      const k = ratio / 0.5;
-      return `rgb(${Math.round(60 + k*80)},${Math.round(180 - k*40)},${Math.round(80 - k*40)})`;
-    }
+    if (ratio < 0.5){ const k = ratio/0.5; return `rgb(${Math.round(60+k*80)},${Math.round(180-k*40)},${Math.round(80-k*40)})`; }
     const k = (ratio - 0.5) / 0.5;
     return `rgb(${Math.round(140 + k*115)},${Math.round(140 - k*100)},${Math.round(40 - k*40)})`;
   }
@@ -1624,13 +1700,17 @@ function cellBg(i){
   }
   if (t === 'empty') return '#5b8c3e';
   if (t === 'road')   return '#4a505c';
+  if (t === 'bridge') return '#525866';
   if (t === 'avenue') return '#525866';
   if (t === 'highway')return '#5a6070';
   if (t === 'rail')   return '#3a3a3a';
+  
   if (VARIANTS[t]){
-    const v = VARIANTS[t][state.variants[i] % VARIANTS[t].length];
-    return v.colors[state.levels[i]];
+    const safeVar = (state.variants[i] || 0) % VARIANTS[t].length;
+    const safeLvl = clamp(state.levels[i] || 0, 0, 2);
+    return VARIANTS[t][safeVar].colors[safeLvl];
   }
+  
   if (t === 'park')   return '#2e7d4f';
   if (t === 'power')  return '#a8902a';
   if (t === 'water')  return '#2a6a8a';
@@ -1644,13 +1724,16 @@ function cellBg(i){
   if (t === 'stadium') return '#8a6a3a';
   if (t === 'busstop') return '#3a6a8a';
   if (t === 'subway')  return '#5a3a8a';
+  if (t === 'cityhall') return '#6a5a3a';
+  if (t === 'dome') return '#5a4a8a';
+  if (t === 'tower') return '#8a7a2a';
   return '#5b8c3e';
 }
 
 function cellStatus(i){
   if (!state._env) return '';
   const t = state.grid[i];
-  if (t === 'empty' || ROAD_TYPES.has(t) || t === 'rail') return '';
+  if (t === 'empty' || ROAD_TYPES.has(t) || t === 'rail' || TERRAIN[t]) return '';
   if (NEEDS_ROAD.has(t) && !isConnected(i)) return 'disconnected';
   if (t === 'subway' && !isRailConnected(i)) return 'no-rail';
   if (RCI.has(t)){
@@ -1665,6 +1748,8 @@ function cellStatus(i){
 
 function drawStaticMap(){
   if (!state._env) analyze();
+  if (!state._env) return; 
+  
   sctx.clearRect(0, 0, canvasW, canvasH);
   const cs = cellSize;
   const fontSize = Math.max(8, Math.floor(cs * 0.6));
@@ -1675,27 +1760,47 @@ function drawStaticMap(){
     const x = (i % SIZE) * cs;
     const y = ((i / SIZE) | 0) * cs;
     const t = state.grid[i];
+    const def = B[t];
+    const terr = TERRAIN[t];
 
     sctx.fillStyle = cellBg(i);
     sctx.fillRect(x, y, cs, cs);
+    
+    // 繪製地形
+    if (state.layer === 'normal' && terr) {
+      sctx.font = fontSize + 'px system-ui, "Apple Color Emoji", "Segoe UI Emoji"';
+      sctx.fillText(terr.icon, x + cs / 2, y + cs / 2 + 1);
+      continue; // 地形不需要繪製建築屬性
+    }
 
     if (state.layer === 'normal' && t !== 'empty' && !ROAD_TYPES.has(t) && t !== 'rail'){
-      let icon;
-      if (VARIANTS[t]){
-        const v = VARIANTS[t][state.variants[i] % VARIANTS[t].length];
-        icon = v.icons[state.levels[i]];
-      } else {
-        icon = B[t].icon;
+      let icon = def ? def.icon : '';
+      if (def && VARIANTS[t]){
+        const safeVar = (state.variants[i] || 0) % VARIANTS[t].length;
+        const safeLvl = clamp(state.levels[i] || 0, 0, 2);
+        icon = VARIANTS[t][safeVar].icons[safeLvl] || icon;
       }
       if (icon){
         sctx.font = fontSize + 'px system-ui, "Apple Color Emoji", "Segoe UI Emoji"';
         sctx.fillText(icon, x + cs / 2, y + cs / 2 + 1);
       }
     }
-
     sctx.strokeStyle = 'rgba(0,0,0,0.12)';
     sctx.lineWidth = 1;
     sctx.strokeRect(x + 0.5, y + 0.5, cs - 1, cs - 1);
+
+    // 建築老化遮罩
+    if (state.ages[i] > 10 && t !== 'empty' && !ROAD_TYPES.has(t) && t !== 'rail') {
+      sctx.fillStyle = 'rgba(50, 50, 50, 0.4)';
+      sctx.fillRect(x, y, cs, cs);
+      // 繪製裂痕
+      sctx.strokeStyle = 'rgba(0,0,0,0.5)';
+      sctx.beginPath();
+      sctx.moveTo(x + cs*0.2, y + cs*0.2);
+      sctx.lineTo(x + cs*0.4, y + cs*0.4);
+      sctx.lineTo(x + cs*0.3, y + cs*0.7);
+      sctx.stroke();
+    }
 
     if (state.layer === 'normal' && t === 'rail'){
       const cx = x + cs/2, cy = y + cs/2;
@@ -1708,7 +1813,6 @@ function drawStaticMap(){
       if (i < N - SIZE && isRail(i + SIZE)){ sctx.moveTo(cx, cy); sctx.lineTo(cx, y + cs); }
       sctx.stroke();
     }
-
     if (state.layer === 'normal' && (t === 'avenue' || t === 'highway')){
       sctx.strokeStyle = t === 'highway' ? '#ffcc00' : '#aab0c0';
       sctx.lineWidth = Math.max(1, cs * 0.08);
@@ -1717,16 +1821,22 @@ function drawStaticMap(){
       sctx.lineTo(x + cs * (t === 'highway' ? 0.85 : 0.8), y + cs * 0.5);
       sctx.stroke();
     }
-
-    if (state.layer === 'normal' && RCI.has(t) && state.levels[i] >= 1){
+    if (state.layer === 'normal' && RCI.has(t) && (state.levels[i] || 0) >= 1){
       const bw = Math.max(9, Math.floor(cs * 0.4));
       sctx.fillStyle = 'rgba(0,0,0,0.65)';
       sctx.fillRect(x + cs - bw - 1, y + 1, bw, bw);
       sctx.fillStyle = '#ffd257';
       sctx.font = 'bold ' + Math.max(7, Math.floor(bw * 0.75)) + 'px system-ui';
-      sctx.fillText(String(state.levels[i] + 1), x + cs - bw/2 - 1, y + bw/2 + 1);
+      sctx.fillText(String((state.levels[i] || 0) + 1), x + cs - bw/2 - 1, y + bw/2 + 1);
     }
-
+    if (state.layer === 'normal' && def && def.landmark){
+      const sx = x + 3, sy = y + 3;
+      sctx.fillStyle = 'rgba(255, 210, 87, 0.9)';
+      sctx.font = 'bold ' + Math.max(8, Math.floor(cs * 0.35)) + 'px system-ui';
+      sctx.textAlign = 'left';
+      sctx.fillText('★', sx, sy + 6);
+      sctx.textAlign = 'center';
+    }
     const st = cellStatus(i);
     if (st){
       let color = '#ff6b6b';
@@ -1740,7 +1850,6 @@ function drawStaticMap(){
     }
   }
 
-  // 选中的格子
   if (state.selectedCell >= 0 && state.layer === 'normal'){
     const sx = (state.selectedCell % SIZE) * cs;
     const sy = ((state.selectedCell / SIZE) | 0) * cs;
@@ -1751,7 +1860,6 @@ function drawStaticMap(){
     sctx.setLineDash([]);
   }
 
-  // 捷運連線
   if (state.layer === 'normal' || state.layer === 'traffic'){
     const links = state._subwayLinks || new Map();
     sctx.save();
@@ -1773,8 +1881,6 @@ function drawStaticMap(){
     }
     sctx.restore();
   }
-
-  // 公車路線
   if (state.layer === 'normal'){
     for (const route of state.busRoutes){
       if (!route.path || route.path.length < 2) continue;
@@ -1798,16 +1904,13 @@ function drawStaticMap(){
 
 let hoverCell = -1;
 const demolitions = [];
+const smokeParticles = [];
 
-/* 绘制覆盖范围圈 */
 function drawServiceCoverage(){
   if (!state._env) return;
   const cs = cellSize;
-
-  // 决定要显示哪些服务的覆盖范围
   const showAll = state.showCoverage;
   const hoverIdx = state.coverageHoverCell >= 0 ? state.coverageHoverCell : state.selectedCell;
-
   const drawCircle = (cellIdx, radius, color, fill, alpha) => {
     const cx = (cellIdx % SIZE + 0.5) * cs;
     const cy = ((cellIdx / SIZE | 0) + 0.5) * cs;
@@ -1825,9 +1928,7 @@ function drawServiceCoverage(){
     dctx.setLineDash([]);
     dctx.restore();
   };
-
   if (showAll){
-    // 显示所有服务设施覆盖范围
     for (let i = 0; i < N; i++){
       const t = state.grid[i];
       const def = B[t];
@@ -1837,14 +1938,10 @@ function drawServiceCoverage(){
       if (!info) continue;
       let radius = def.radius;
       const bkey = SERVICE_BUDGET[def.service];
-      if (bkey){
-        const mult = state.budgets[bkey] / 100;
-        radius *= (0.7 + 0.3 * mult);
-      }
+      if (bkey){ const mult = state.budgets[bkey]/100; radius *= (0.7 + 0.3*mult); }
       drawCircle(i, radius, info.color, info.color, 0.12);
     }
   } else if (hoverIdx >= 0 && hoverIdx < N){
-    // 只显示悬停/选中建筑的覆盖范围
     const t = state.grid[hoverIdx];
     const def = B[t];
     if (def && def.service){
@@ -1852,10 +1949,7 @@ function drawServiceCoverage(){
       if (info){
         let radius = def.radius;
         const bkey = SERVICE_BUDGET[def.service];
-        if (bkey){
-          const mult = state.budgets[bkey] / 100;
-          radius *= (0.7 + 0.3 * mult);
-        }
+        if (bkey){ const mult = state.budgets[bkey]/100; radius *= (0.7 + 0.3*mult); }
         drawCircle(hoverIdx, radius, info.color, info.color, 0.25);
       }
     }
@@ -1865,15 +1959,11 @@ function drawServiceCoverage(){
 function drawDynamicMap(){
   dctx.clearRect(0, 0, canvasW, canvasH);
   const cs = cellSize;
-
-  // 服务覆盖范围（在底层）
   drawServiceCoverage();
 
-  // 夜间模式
   if (state.nightMode){
     dctx.fillStyle = 'rgba(10, 18, 45, 0.58)';
     dctx.fillRect(0, 0, canvasW, canvasH);
-
     dctx.fillStyle = 'rgba(255, 200, 100, 0.55)';
     dctx.beginPath();
     for (let i = 0; i < N; i++){
@@ -1881,7 +1971,7 @@ function drawDynamicMap(){
       let hasBuilding = false;
       for (const nb of getNeighbors(i)){
         const t = state.grid[nb];
-        if (t !== 'empty' && !ROAD_TYPES.has(t) && t !== 'rail'){ hasBuilding = true; break; }
+        if (t !== 'empty' && !ROAD_TYPES.has(t) && t !== 'rail' && !TERRAIN[t]){ hasBuilding = true; break; }
       }
       if (!hasBuilding) continue;
       const x = (i % SIZE + 0.5) * cs;
@@ -1890,7 +1980,6 @@ function drawDynamicMap(){
       dctx.arc(x, y, cs * 0.12, 0, Math.PI * 2);
     }
     dctx.fill();
-
     for (let i = 0; i < N; i++){
       const t = state.grid[i];
       if (t !== 'res' && t !== 'com' && t !== 'ind') continue;
@@ -1977,16 +2066,24 @@ function drawDynamicMap(){
   for (const c of commuters){
     const pos = getCommitterPos(c);
     if (!pos) continue;
-    if (state.nightMode){
-      dctx.fillStyle = c.color + '55';
+    const selected = state.selectedCitizen === c;
+    if (state.nightMode || selected){
+      dctx.fillStyle = selected ? '#ffffff' : c.color + '55';
       dctx.beginPath();
-      dctx.arc(pos.x, pos.y, c.size * 2.2, 0, Math.PI * 2);
+      dctx.arc(pos.x, pos.y, c.size * (selected ? 3 : 2.2), 0, Math.PI * 2);
       dctx.fill();
     }
     dctx.fillStyle = c.color;
     dctx.beginPath();
     dctx.arc(pos.x, pos.y, c.size, 0, Math.PI * 2);
     dctx.fill();
+    if (selected){
+      dctx.strokeStyle = '#fff';
+      dctx.lineWidth = 1.5;
+      dctx.beginPath();
+      dctx.arc(pos.x, pos.y, c.size + 4, 0, Math.PI * 2);
+      dctx.stroke();
+    }
   }
 
   const now = performance.now();
@@ -2008,16 +2105,39 @@ function drawDynamicMap(){
     dctx.stroke();
     dctx.globalAlpha = 1;
   }
+
+  for (let k = smokeParticles.length - 1; k >= 0; k--){
+    const p = smokeParticles[k];
+    if (p.life <= 0){ smokeParticles.splice(k, 1); continue; }
+    const alpha = Math.max(0, p.life / p.maxLife);
+    dctx.globalAlpha = alpha * 0.65;
+    dctx.fillStyle = p.color;
+    dctx.beginPath();
+    dctx.arc(p.x, p.y, p.size, 0, Math.PI * 2);
+    dctx.fill();
+    dctx.globalAlpha = 1;
+  }
 }
 
 function addDemolitionEffect(i, color){
-  demolitions.push({
-    cx: (i % SIZE + 0.5) * cellSize,
-    cy: ((i/SIZE|0) + 0.5) * cellSize,
-    start: performance.now(),
-    color: color || '#888888',
-  });
+  const cx = (i % SIZE + 0.5) * cellSize;
+  const cy = ((i/SIZE|0) + 0.5) * cellSize;
+  demolitions.push({ cx, cy, start: performance.now(), color: color || '#888888' });
   if (demolitions.length > 80) demolitions.shift();
+  const smokeColors = ['#888888', '#666666', '#aaaaaa', '#555555'];
+  for (let n = 0; n < 14; n++){
+    smokeParticles.push({
+      x: cx + (Math.random() - 0.5) * cellSize * 0.5,
+      y: cy + (Math.random() - 0.5) * cellSize * 0.5,
+      vx: (Math.random() - 0.5) * cellSize * 1.5,
+      vy: -cellSize * (0.8 + Math.random() * 1.5),
+      life: 0.8 + Math.random() * 0.6,
+      maxLife: 0.8 + Math.random() * 0.6,
+      size: cellSize * (0.15 + Math.random() * 0.25),
+      color: smokeColors[Math.floor(Math.random() * smokeColors.length)],
+    });
+  }
+  if (smokeParticles.length > 200) smokeParticles.splice(0, smokeParticles.length - 200);
 }
 
 /* ============================================================
@@ -2025,52 +2145,43 @@ function addDemolitionEffect(i, color){
    ============================================================ */
 const minimap = $('minimap');
 const mmCtx = minimap.getContext('2d');
-
 function drawMinimap(){
   if (!state._env) analyze();
   const W = minimap.width, H = minimap.height;
   const pxPerCell = W / SIZE;
   mmCtx.clearRect(0, 0, W, H);
-
   for (let i = 0; i < N; i++){
     const x = (i % SIZE) * pxPerCell;
     const y = ((i / SIZE) | 0) * pxPerCell;
     mmCtx.fillStyle = cellBg(i);
     mmCtx.fillRect(x, y, pxPerCell + 0.5, pxPerCell + 0.5);
   }
-
   if (state.nightMode){
     mmCtx.fillStyle = 'rgba(10, 18, 45, 0.5)';
     mmCtx.fillRect(0, 0, W, H);
   }
-
   const vx = mapWrap.scrollLeft / cellSize;
   const vy = mapWrap.scrollTop / cellSize;
   const vw = mapWrap.clientWidth / cellSize;
   const vh = mapWrap.clientHeight / cellSize;
-
   mmCtx.strokeStyle = '#4a9eff';
   mmCtx.lineWidth = 2;
   mmCtx.strokeRect(vx * pxPerCell, vy * pxPerCell, vw * pxPerCell, vh * pxPerCell);
 }
-
 minimap.addEventListener('pointerdown', e => {
   const rect = minimap.getBoundingClientRect();
   const mx = (e.clientX - rect.left) / rect.width * SIZE;
-  const my = (e.clientY - rect.top)  / rect.height * SIZE;
+  const my = (e.clientY - rect.top) / rect.height * SIZE;
   mapWrap.scrollTo({
     left: mx * cellSize - mapWrap.clientWidth / 2,
-    top:  my * cellSize - mapWrap.clientHeight / 2,
+    top: my * cellSize - mapWrap.clientHeight / 2,
     behavior: 'smooth',
   });
 });
-
-mapWrap.addEventListener('scroll', () => {
-  drawMinimap();
-}, { passive: true });
+mapWrap.addEventListener('scroll', () => { drawMinimap(); }, { passive: true });
 
 /* ============================================================
-   动画
+   动画循环
    ============================================================ */
 let lastFrame = 0;
 function getSpeedAt(cell){
@@ -2080,62 +2191,76 @@ function getSpeedAt(cell){
   return 1;
 }
 function animate(now){
-  const dt = Math.min(50, now - lastFrame) / 1000;
-  lastFrame = now;
+  try {
+    const dt = Math.min(50, now - lastFrame) / 1000;
+    lastFrame = now;
 
-  if (state.speed > 0 && !state.paused){
-    const simDt = dt * state.speed;
-    for (const c of commuters){
-      const L = c.path.length;
-      const idx = clamp(Math.floor(c.t), 0, L - 1);
-      const spd = getSpeedAt(c.path[idx]) * c.speedMult;
-      if (c.phase === 'outbound'){
-        c.t += c.speed * spd * simDt;
-        if (c.t >= L - 1){ c.t = L - 1; c.phase = 'working'; c.waitLeft = c.waitTime; }
-      } else if (c.phase === 'working'){
-        c.waitLeft -= simDt;
-        if (c.waitLeft <= 0){ c.phase = 'inbound'; c.t = L - 1; }
-      } else if (c.phase === 'inbound'){
-        c.t -= c.speed * spd * simDt;
-        if (c.t <= 0){ c.t = 0; c.phase = 'home'; c.waitLeft = c.waitTime; }
-      } else if (c.phase === 'home'){
-        c.waitLeft -= simDt;
-        if (c.waitLeft <= 0){ c.phase = 'outbound'; c.t = 0; }
+    if (state.speed > 0 && !state.paused){
+      const simDt = dt * state.speed;
+      for (const c of commuters){
+        const L = c.path.length;
+        const idx = clamp(Math.floor(c.t), 0, L - 1);
+        const spd = getSpeedAt(c.path[idx]) * c.speedMult;
+        if (c.phase === 'outbound'){
+          c.t += c.speed * spd * simDt;
+          if (c.t >= L - 1){ c.t = L - 1; c.phase = 'working'; c.waitLeft = c.waitTime; }
+        } else if (c.phase === 'working'){
+          c.waitLeft -= simDt;
+          if (c.waitLeft <= 0){ c.phase = 'inbound'; c.t = L - 1; }
+        } else if (c.phase === 'inbound'){
+          c.t -= c.speed * spd * simDt;
+          if (c.t <= 0){ c.t = 0; c.phase = 'home'; c.waitLeft = c.waitTime; }
+        } else if (c.phase === 'home'){
+          c.waitLeft -= simDt;
+          if (c.waitLeft <= 0){ c.phase = 'outbound'; c.t = 0; }
+        }
+      }
+      for (const route of state.busRoutes){
+        const L = route.path ? route.path.length : 0;
+        if (L < 2) continue;
+        for (const bus of route.buses){
+          bus.t += bus.dir * 3 * simDt;
+          if (bus.t >= L - 1){ bus.t = L - 1; bus.dir = -1; }
+          if (bus.t <= 0){ bus.t = 0; bus.dir = 1; }
+        }
+      }
+      for (const train of state.subwayTrains){
+        const L = train.path.length;
+        if (L < 2) continue;
+        train.t += train.dir * 4 * simDt;
+        if (train.t >= L - 1){ train.t = L - 1; train.dir = -1; }
+        if (train.t <= 0){ train.t = 0; train.dir = 1; }
       }
     }
-    for (const route of state.busRoutes){
-      const L = route.path ? route.path.length : 0;
-      if (L < 2) continue;
-      for (const bus of route.buses){
-        bus.t += bus.dir * 3 * simDt;
-        if (bus.t >= L - 1){ bus.t = L - 1; bus.dir = -1; }
-        if (bus.t <= 0){ bus.t = 0; bus.dir = 1; }
-      }
-    }
-    for (const train of state.subwayTrains){
-      const L = train.path.length;
-      if (L < 2) continue;
-      train.t += train.dir * 4 * simDt;
-      if (train.t >= L - 1){ train.t = L - 1; train.dir = -1; }
-      if (train.t <= 0){ train.t = 0; train.dir = 1; }
-    }
-  }
 
-  if (needsStaticRedraw){
-    drawStaticMap();
-    needsStaticRedraw = false;
-    drawMinimap();
+    for (let k = smokeParticles.length - 1; k >= 0; k--){
+      const p = smokeParticles[k];
+      p.life -= dt;
+      p.x += p.vx * dt;
+      p.y += p.vy * dt;
+      p.vy += 25 * dt;
+      p.size *= 0.985;
+    }
+
+    if (needsStaticRedraw){
+      needsStaticRedraw = false; 
+      drawStaticMap();
+      drawMinimap();
+    }
+    drawDynamicMap();
+  } catch (e) {
+    needsStaticRedraw = false; 
+    console.error("渲染錯誤 (已捕捉，不影響遊戲):", e);
   }
-  drawDynamicMap();
+  
   requestAnimationFrame(animate);
 }
 function requestStaticRedraw(){ needsStaticRedraw = true; }
 
 /* ============================================================
-   拆除确认
+   拆除确认 / 建造 / 撤销
    ============================================================ */
 let pendingDemolish = -1;
-
 function showConfirm(title, text, onConfirm){
   $('confirmTitle').textContent = title;
   $('confirmText').textContent = text;
@@ -2152,130 +2277,149 @@ $('confirmOk').addEventListener('click', () => {
   pendingDemolish = -1;
 });
 
-/* ============================================================
-   建造 / 拆除 / 撤销
-   ============================================================ */
 function pushUndo(i, delta){
-  undoStack.push({
-    i, prev: state.grid[i], prevLvl: state.levels[i],
-    prevVar: state.variants[i], delta,
-  });
+  undoStack.push({ i, prev: state.grid[i], prevLvl: state.levels[i], prevVar: state.variants[i], prevAge: state.ages[i], prevWealth: state.wealth[i], delta });
   if (undoStack.length > 100) undoStack.shift();
 }
-
 function doDemolish(i){
   const cur = state.grid[i];
-  if (cur === 'empty') return;
+  if (cur === 'empty' || TERRAIN[cur]) return;
   const refund = Math.floor(B[cur].cost * 0.25);
   pushUndo(i, +refund);
   state.money += refund;
-  addDemolitionEffect(i, VARIANTS[cur] ? VARIANTS[cur][state.variants[i]].colors[0] : '#888');
+  const safeVar = (state.variants[i] || 0) % (VARIANTS[cur] ? VARIANTS[cur].length : 1);
+  addDemolitionEffect(i, VARIANTS[cur] ? VARIANTS[cur][safeVar].colors[0] : '#888');
   state.grid[i] = 'empty';
   state.levels[i] = 0;
   state.variants[i] = 0;
-  invalidate();
-  requestStaticRedraw();
-  scheduleCommuteRebuild();
-  updateBuildingInfo(i);
-  updateUI();
+  state.ages[i] = 0;
+  state.wealth[i] = 0;
+  invalidate(); requestStaticRedraw(); scheduleCommuteRebuild();
+  updateBuildingInfo(i); updateUI();
 }
-
 function buildAt(i){
   if (i == null || i < 0 || i >= N) return;
   const cur = state.grid[i];
-
+  
   if (state.tool === 'demolish'){
-    if (cur === 'empty') return;
+    if (cur === 'empty' || TERRAIN[cur]) return;
     const cost = B[cur].cost;
     if (cost >= DEMOLISH_CONFIRM_THRESHOLD){
-      showConfirm(
-        '確認拆除？',
+      showConfirm('確認拆除？',
         `即將拆除「${B[cur].name}」（原造價 $${cost.toLocaleString()}），可退回 $${Math.floor(cost*0.25).toLocaleString()}。此操作可以 Ctrl+Z 撤銷。`,
-        () => doDemolish(i)
-      );
-    } else {
-      doDemolish(i);
-    }
+        () => doDemolish(i));
+    } else doDemolish(i);
+    return;
+  }
+  
+  if (state.tool === 'redevelop') {
+    if (cur === 'empty' || !B[cur] || ROAD_TYPES.has(cur) || cur === 'rail') return;
+    if (state.ages[i] < 10) { toast('建築還很新，不需要都更'); return; }
+    const cost = Math.floor(B[cur].cost * 0.25);
+    if (state.money < cost) { toast('資金不足！'); return; }
+    
+    state.money -= cost;
+    state.ages[i] = 0; // 重置年齡
+    if (state.levels[i] < 2) state.levels[i]++; // 升一級
+    addLog(`🏗️ 完成都更，建築升級並翻新！`);
+    toast('都更完成！', true);
+    invalidate(); requestStaticRedraw(); updateBuildingInfo(i); updateUI();
     return;
   }
 
-  if (cur !== 'empty') return;
-  const cost = B[state.tool].cost;
-  if (state.money < cost){ toast('資金不足！'); return; }
+  if (cur !== 'empty' && !TERRAIN[cur]) return;
 
+  // 地形限制：只能建橋在 water 上
+  if (TERRAIN[cur]) {
+    if (cur === 'water' && state.tool !== 'bridge') {
+      toast('水域只能建造橋樑！'); return;
+    }
+    if (cur === 'forest' && state.tool !== 'road' && state.tool !== 'demolish') {
+      // 允許在森林上蓋東西，但需先整地？這裡簡化，直接允許覆蓋，森林消失
+    }
+    if (cur === 'mountain') {
+      toast('山地無法建築！'); return;
+    }
+  }
+
+  const def = B[state.tool];
+  if (!def) return;
+  if (def.unique && state.grid.includes(state.tool)){
+    toast('這座地標每城只能建造一座！');
+    return;
+  }
+  const cost = def.cost;
+  if (state.money < cost){ toast('資金不足！'); return; }
+  
   pushUndo(i, -cost);
   state.money -= cost;
   state.grid[i] = state.tool;
   state.levels[i] = 0;
+  state.ages[i] = 0;
+  state.wealth[i] = 0;
   const variants = VARIANTS[state.tool];
   state.variants[i] = variants ? Math.floor(Math.random() * variants.length) : 0;
-
-  invalidate();
-  requestStaticRedraw();
-  scheduleCommuteRebuild();
-  updateBuildingInfo(i);
-  updateUI();
+  
+  invalidate(); requestStaticRedraw(); scheduleCommuteRebuild();
+  updateBuildingInfo(i); updateUI();
 }
-
 function undo(){
   if (!undoStack.length){ toast('沒有可撤銷的動作'); return; }
   const last = undoStack.pop();
   state.grid[last.i] = last.prev;
   state.levels[last.i] = last.prevLvl || 0;
   state.variants[last.i] = last.prevVar || 0;
+  state.ages[last.i] = last.prevAge || 0;
+  state.wealth[last.i] = last.prevWealth || 0;
   state.money -= last.delta;
-  invalidate();
-  requestStaticRedraw();
-  scheduleCommuteRebuild();
-  updateBuildingInfo(last.i);
-  updateUI();
+  invalidate(); requestStaticRedraw(); scheduleCommuteRebuild();
+  updateBuildingInfo(last.i); updateUI();
 }
-
 function selectTool(id){
   if (state.tool === 'busroute' && id !== 'busroute' && state.busRouteStart >= 0){
-    state.busRouteStart = -1;
-    requestStaticRedraw();
+    state.busRouteStart = -1; requestStaticRedraw();
   }
   state.tool = id;
-  document.querySelectorAll('.tool').forEach(b =>
-    b.classList.toggle('active', b.dataset.tool === id));
+  document.querySelectorAll('.tool').forEach(b => b.classList.toggle('active', b.dataset.tool === id));
 }
 
 /* ============================================================
    输入
    ============================================================ */
 let dragging = false;
-
 function pointToCell(clientX, clientY){
   const rect = mapDynamic.getBoundingClientRect();
   const x = (clientX - rect.left) / (rect.width / SIZE);
-  const y = (clientY - rect.top)  / (rect.height / SIZE);
+  const y = (clientY - rect.top) / (rect.height / SIZE);
   const ix = Math.floor(x), iy = Math.floor(y);
   if (ix < 0 || ix >= SIZE || iy < 0 || iy >= SIZE) return -1;
   return iy * SIZE + ix;
 }
 
 const tooltipEl = $('hoverTooltip');
-
 function showHoverTooltip(i, clientX, clientY){
   if (i < 0 || i >= N){ tooltipEl.style.display = 'none'; return; }
   const t = state.grid[i];
   const def = B[t];
-  if (!def) return;
+  if (!def && !TERRAIN[t]) return;
+  
   let html = '';
   if (t === 'empty'){
     html = `<div class="tt-name">空地</div><div class="tt-line">（${(i%SIZE)+1}, ${((i/SIZE)|0)+1}）</div>`;
+  } else if (TERRAIN[t]) {
+    html = `<div class="tt-name">${TERRAIN[t].icon} ${TERRAIN[t].name}</div><div class="tt-line">不可建築</div>`;
   } else {
     const lvl = state.levels[i] || 0;
     let icon = def.icon, name = def.name;
     if (VARIANTS[t]){
-      icon = VARIANTS[t][state.variants[i] % VARIANTS[t].length].icons[lvl];
+      const safeVar = (state.variants[i] || 0) % VARIANTS[t].length;
+      icon = VARIANTS[t][safeVar].icons[lvl] || icon;
       name = def.name + ` (${LEVEL_NAMES[lvl]})`;
     }
+    if (def.landmark) name = '★ ' + name;
+    if (state.ages[i] > 0) name += ` [${state.ages[i]}年]`;
     html = `<div class="tt-name">${icon} ${name}</div>`;
-    if (RCI.has(t)){
-      html += `<div class="tt-line">容量/就業：${def.levels[lvl]}</div>`;
-    }
+    if (RCI.has(t)) html += `<div class="tt-line">容量/就業：${def.levels[lvl]}</div>`;
     const st = cellStatus(i);
     if (st === 'disconnected') html += `<div class="tt-line" style="color:#ff6b6b">⚠️ 未連接道路</div>`;
     else if (st.includes('no-power')) html += `<div class="tt-line" style="color:#ffaa00">⚠️ 缺電</div>`;
@@ -2293,15 +2437,31 @@ function showHoverTooltip(i, clientX, clientY){
   tooltipEl.style.top = ty + 'px';
 }
 
+function findNearestCitizen(clientX, clientY){
+  const rect = mapDynamic.getBoundingClientRect();
+  const mx = clientX - rect.left;
+  const my = clientY - rect.top;
+  let best = null, bestD = 100;
+  for (const c of commuters){
+    const pos = getCommitterPos(c);
+    if (!pos) continue;
+    const dx = pos.x - mx, dy = pos.y - my;
+    const d = dx*dx + dy*dy;
+    if (d < bestD){ bestD = d; best = c; }
+  }
+  return best;
+}
+
 mapDynamic.addEventListener('pointerdown', e => {
   if (e.button === 2) return;
   e.preventDefault();
+  const citizen = findNearestCitizen(e.clientX, e.clientY);
+  if (citizen){ showCitizenInfo(citizen); return; }
+  hideCitizenInfo();
+
   const i = pointToCell(e.clientX, e.clientY);
   if (i < 0) return;
-  if (state.tool === 'busroute'){
-    handleBusRouteClick(i);
-    return;
-  }
+  if (state.tool === 'busroute'){ handleBusRouteClick(i); return; }
   dragging = true;
   buildAt(i);
   try { mapDynamic.setPointerCapture(e.pointerId); } catch (err) {}
@@ -2316,8 +2476,7 @@ mapDynamic.addEventListener('pointermove', e => {
 window.addEventListener('pointerup', () => { dragging = false; });
 window.addEventListener('pointercancel', () => { dragging = false; });
 mapDynamic.addEventListener('pointerleave', () => {
-  hoverCell = -1;
-  state.coverageHoverCell = -1;
+  hoverCell = -1; state.coverageHoverCell = -1;
   tooltipEl.style.display = 'none';
 });
 
@@ -2335,9 +2494,11 @@ window.addEventListener('keydown', e => {
   if (!isNaN(n) && n >= 1 && n <= 9) selectTool(ALL_TOOLS[n - 1].id);
   if (e.code === 'Space'){ e.preventDefault(); togglePause(); }
   if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'z'){ e.preventDefault(); undo(); }
-  if (e.key === 'Escape' && $('confirmDialog').classList.contains('show')){
-    $('confirmDialog').classList.remove('show');
-    pendingDemolish = -1;
+  if (e.key === 'Escape'){
+    if ($('confirmDialog').classList.contains('show')){
+      $('confirmDialog').classList.remove('show'); pendingDemolish = -1;
+    }
+    hideCitizenInfo();
   }
 });
 
@@ -2347,30 +2508,22 @@ window.addEventListener('keydown', e => {
 const EVENTS = [
   { w:3, run(){ state.money += 2000; addLog('📈 經濟繁榮，稅收超額 +$2,000'); } },
   { w:3, run(){ state.money += 1200; addLog('🏭 工業外銷訂單 +$1,200'); } },
-  { w:2, run(){ state.money += 800;  addLog('🎪 觀光熱潮 +$800'); } },
-  { w:2, run(){
-      const add = Math.max(1, Math.round(state.population * 0.04));
-      state.population += add;
-      addLog(`🚶 人口湧入，新增 ${add} 位市民`);
-  } },
+  { w:2, run(){ state.money += 800; addLog('🎪 觀光熱潮 +$800'); } },
+  { w:2, run(){ const add = Math.max(1, Math.round(state.population * 0.04)); state.population += add; addLog(`🚶 人口湧入，新增 ${add} 位市民`); } },
   { w:2, run(){ state.money -= 500; addLog('🔥 老舊管線維修 -$500'); } },
 ];
 const EVENT_TOTAL_W = EVENTS.reduce((s,e) => s + e.w, 0);
 function rollEvent(){
   if (Math.random() > 0.12) return;
   let r = Math.random() * EVENT_TOTAL_W;
-  for (const ev of EVENTS){
-    r -= ev.w;
-    if (r <= 0){ ev.run(); return; }
-  }
+  for (const ev of EVENTS){ r -= ev.w; if (r <= 0){ ev.run(); return; } }
 }
 
 function rollFire(){
   if (Math.random() > 0.05) return;
   const s = analyze();
   const cand = [];
-  for (let i = 0; i < N; i++)
-    if (RCI.has(state.grid[i]) && isConnected(i)) cand.push(i);
+  for (let i = 0; i < N; i++) if (RCI.has(state.grid[i]) && isConnected(i)) cand.push(i);
   if (!cand.length) return;
   const idx = cand[Math.floor(Math.random() * cand.length)];
   if (Math.random() < s.env.fire[idx] * 0.9) return;
@@ -2384,8 +2537,7 @@ function rollQuake(){
   if (state.population < 100) return;
   if (Math.random() > 0.006) return;
   const cand = [];
-  for (let i = 0; i < N; i++)
-    if (RCI.has(state.grid[i]) && isConnected(i)) cand.push(i);
+  for (let i = 0; i < N; i++) if (RCI.has(state.grid[i]) && isConnected(i)) cand.push(i);
   if (!cand.length) return;
   const s = analyze();
   const count = 1 + Math.floor(Math.random() * 2);
@@ -2398,12 +2550,12 @@ function rollQuake(){
     state.grid[idx] = 'empty';
     state.levels[idx] = 0;
     state.variants[idx] = 0;
+    state.ages[idx] = 0;
+    state.wealth[idx] = 0;
     destroyed++;
   }
   if (destroyed > 0){
-    invalidate();
-    requestStaticRedraw();
-    scheduleCommuteRebuild();
+    invalidate(); requestStaticRedraw(); scheduleCommuteRebuild();
     addLog(`🌋 地震！${destroyed} 棟建築倒塌`);
     toast('地震發生！請加强防災');
     document.body.animate([
@@ -2415,7 +2567,7 @@ function rollQuake(){
 }
 
 /* ============================================================
-   建筑升级
+   建筑升级 / 顾问 / 细节
    ============================================================ */
 function updateLevels(){
   if (!state._env) analyze();
@@ -2425,72 +2577,68 @@ function updateLevels(){
     const t = state.grid[i];
     if (!RCI.has(t) || !isConnected(i)) continue;
     if (env.power[i] < 0.05 || env.water[i] < 0.05) continue;
-    const lvl = state.levels[i];
+    const lvl = state.levels[i] || 0;
+    
+    // 老化進程
+    if (state.month % 12 === 0) state.ages[i]++;
+
     if (lvl >= 2) continue;
     const land = env.landValue[i];
     const canUp = (lvl === 0 && land > 8) || (lvl === 1 && land > 14);
     if (canUp && Math.random() < 0.45){
-      state.levels[i] = lvl + 1;
-      ups++;
+      state.levels[i] = lvl + 1; ups++;
       if (ups <= 3) addLog(`🏗️ ${B[t].name}升級至 ${LEVEL_NAMES[lvl + 1]}`);
     }
   }
   if (ups > 3) addLog(`🏗️ 共 ${ups} 棟建築完成升級`);
   if (ups > 0){
-    invalidate();
-    requestStaticRedraw();
-    scheduleCommuteRebuild();
+    invalidate(); requestStaticRedraw(); scheduleCommuteRebuild();
     if (state.selectedCell >= 0) updateBuildingInfo(state.selectedCell);
   }
 }
 
-/* ============================================================
-   顾问（可点击跳转）
-   ============================================================ */
 function getTips(){
   const s = analyze();
   const tips = [];
   const push = (p, msg, cls, target) => tips.push({ p, msg, cls, target });
-
   if (state.money < 0) push(0, '⚠️ 市庫赤字！提高稅率或降低預算。', 'warn');
   else if (state.money < 3000) push(4, '💰 資金吃緊，注意支出節奏。', 'warn');
-
   if (s.disconnected > 0){
-    let firstDisconnected = -1;
-    for (let i = 0; i < N; i++){
-      if (NEEDS_ROAD.has(state.grid[i]) && !isRoad(i) && !isConnected(i)){
-        firstDisconnected = i; break;
-      }
-    }
-    push(0, `🔌 ${s.disconnected} 棟建築未連接道路。`, 'warn', firstDisconnected);
+    let first = -1;
+    for (let i = 0; i < N; i++) if (NEEDS_ROAD.has(state.grid[i]) && !isRoad(i) && !isConnected(i)){ first = i; break; }
+    push(0, `🔌 ${s.disconnected} 棟建築未連接道路。`, 'warn', first);
   }
   if (s.noRail > 0){
-    let firstNoRail = -1;
-    for (let i = 0; i < N; i++){
-      if (state.grid[i] === 'subway' && !isRailConnected(i)){ firstNoRail = i; break; }
-    }
-    push(0, `🚇 ${s.noRail} 座捷運站沒有鐵軌連接。`, 'warn', firstNoRail);
+    let first = -1;
+    for (let i = 0; i < N; i++) if (state.grid[i] === 'subway' && !isRailConnected(i)){ first = i; break; }
+    push(0, `🚇 ${s.noRail} 座捷運站沒有鐵軌連接。`, 'warn', first);
   }
-
   if (state.population > 30 && s.jobs < state.population * 0.45)
     push(1, '🏭 失業率偏高，建設商業／工業區創造就業。', 'warn');
+  
+  // 貨物短缺警告
+  if (s.totalGoodsConsumed > state.goods + s.totalGoodsProduced) {
+    push(0, '📦 貨物短缺！商業區無法運作，請增建工業或進口。', 'warn');
+  }
 
   if (s.resDemand > 0.4) push(1, '🏠 住宅需求高，擴建住宅區。');
   if (s.comDemand > 0.4) push(2, '🏬 商業需求高，增設商業區。');
   if (s.indDemand > 0.4) push(3, '🏭 工業需求高，可開闢工業區。');
-
   if (s.res + s.com + s.ind > 3){
     if (s.powCover < 0.7) push(1, '⚡ 電力覆蓋不足，增設發電廠。', 'warn');
     if (s.watCover < 0.7) push(1, '💧 水源覆蓋不足，增設水塔。', 'warn');
     if (s.wasCover < 0.6) push(3, '🗑️ 垃圾處理不足，影響地價。', 'warn');
   }
-
-  if (s.avgPoll > 3)      push(2, '🌫️ 污染偏高，增設公園或啟用環保法規。');
+  if (s.avgPoll > 3) push(2, '🌫️ 污染偏高，增設公園或啟用環保法規。');
   if (s.congestion > 1.0) push(2, '🚗 道路擁擠，升級大道／高速公路或分散車流。');
-  if (s.avgSafety < 0.3 && s.res > 3)  push(2, '🚓 警力覆蓋不足。');
-  if (s.avgEdu < 0.3 && s.res > 3)     push(3, '🏫 教育資源不足。');
-  if (s.avgHealth < 0.3 && s.res > 5)  push(3, '🏥 醫療資源不足。');
+  if (s.avgSafety < 0.3 && s.res > 3) push(2, '🚓 警力覆蓋不足。');
+  if (s.avgEdu < 0.3 && s.res > 3) push(3, '🏫 教育資源不足。');
+  if (s.avgHealth < 0.3 && s.res > 5) push(3, '🏥 醫療資源不足。');
   if (s.avgLeisure < 0.2 && s.res > 5) push(4, '🎭 休閒設施不足，市民感到無聊。');
+  
+  // 老化警告
+  const oldBuildings = state.ages.filter(a => a > 10).length;
+  if (oldBuildings > 5) push(2, '🏚️ 有許多老舊建築，請使用都更工具翻新。', 'warn');
 
   if (!tips.length) push(9, '🌱 城市穩定發展，繼續擴張吧！', 'info');
   return tips.sort((a,b) => a.p - b.p).slice(0, 3);
@@ -2501,141 +2649,145 @@ function renderAdvisor(){
   $('advisorList').innerHTML = tips
     .map(t => `<li class="${t.cls || ''}" ${t.target >= 0 ? `data-target="${t.target}"` : ''}>${t.msg}</li>`)
     .join('');
-
-  // 绑定点击跳转
   document.querySelectorAll('#advisorList li[data-target]').forEach(li => {
     li.addEventListener('click', () => {
       const idx = parseInt(li.dataset.target);
       if (idx >= 0){
         const cx = (idx % SIZE + 0.5) * cellSize;
         const cy = ((idx / SIZE | 0) + 0.5) * cellSize;
-        mapWrap.scrollTo({
-          left: cx - mapWrap.clientWidth / 2,
-          top: cy - mapWrap.clientHeight / 2,
-          behavior: 'smooth'
-        });
-        state.selectedCell = idx;
-        state.coverageHoverCell = idx;
-        updateBuildingInfo(idx);
-        requestStaticRedraw();
+        mapWrap.scrollTo({ left: cx - mapWrap.clientWidth / 2, top: cy - mapWrap.clientHeight / 2, behavior: 'smooth' });
+        state.selectedCell = idx; state.coverageHoverCell = idx;
+        updateBuildingInfo(idx); requestStaticRedraw();
       }
     });
   });
 }
 
-/* ============================================================
-   收支明细
-   ============================================================ */
 function renderUpkeepDetail(){
-  const detail = {};
-  let total = 0;
-
+  const detail = {}; let total = 0;
   for (let i = 0; i < N; i++){
     const t = state.grid[i];
-    if (t === 'empty') continue;
-    let u = B[t].upkeep;
+    if (t === 'empty' || TERRAIN[t]) continue;
+    const def = B[t];
+    if (!def) continue;
+    let u = def.upkeep;
+    if (state.ages[i] > 10) u *= 1.5;
+    if (state.ages[i] > 20) u *= 2.0;
     if (state.policies.eco && t === 'ind') u *= 1.3;
-    const bkey = B[t].service ? SERVICE_BUDGET[B[t].service] : null;
+    const bkey = def.service ? SERVICE_BUDGET[def.service] : null;
     if (bkey) u *= state.budgets[bkey] / 100;
     if (!detail[t]) detail[t] = { count: 0, total: 0 };
-    detail[t].count++;
-    detail[t].total += u;
-    total += u;
+    detail[t].count++; detail[t].total += u; total += u;
   }
-
   for (const k in POLICY_COSTS){
     if (state.policies[k]){
       const key = '_policy_' + k;
-      detail[key] = { count: 1, total: POLICY_COSTS[k], isPolicy: true, label: {
-        transit:'🚌 公共交通', healthcare:'🏥 免費醫療', subsidy:'💰 企業補貼'
-      }[k] };
+      detail[key] = { count: 1, total: POLICY_COSTS[k], isPolicy: true, label: { transit:'🚌 公共交通', healthcare:'🏥 免費醫療', subsidy:'💰 企業補貼' }[k] };
       total += POLICY_COSTS[k];
     }
   }
-
+  if (state.trade.buyPower > 0){
+    detail['_trade_power'] = { count: 1, total: state.trade.buyPower * 20, isPolicy: true, label: '⚡ 外部購電' };
+    total += state.trade.buyPower * 20;
+  }
+  if (state.trade.buyWater > 0){
+    detail['_trade_water'] = { count: 1, total: state.trade.buyWater * 15, isPolicy: true, label: '💧 外部購水' };
+    total += state.trade.buyWater * 15;
+  }
+  if (state.trade.buyGoods > 0){
+    detail['_trade_goods'] = { count: 1, total: state.trade.buyGoods * 30, isPolicy: true, label: '📦 外部購貨' };
+    total += state.trade.buyGoods * 30;
+  }
   let html = '';
   const entries = Object.entries(detail).sort((a, b) => b[1].total - a[1].total);
   for (const [key, info] of entries){
     const name = info.isPolicy ? info.label : (B[key] ? B[key].name : key);
-    const countText = info.isPolicy ? '政策' : `×${info.count}`;
-    html += `<div class="ud-row"><span>${name} ${countText}</span><span>-$${Math.round(info.total)}</span></div>`;
+    const countText = info.isPolicy ? '' : ` ×${info.count}`;
+    html += `<div class="ud-row"><span>${name}${countText}</span><span>-$${Math.round(info.total)}</span></div>`;
   }
   html += `<div class="ud-row" style="border-top:1px solid var(--border);margin-top:3px;padding-top:4px;color:var(--text)"><span>合計</span><span style="color:var(--red)">-$${Math.round(total)}</span></div>`;
-
   $('upkeepDetail').innerHTML = html || '<div style="color:var(--muted)">尚無建築</div>';
 }
 
+function renderHappyDetails(){
+  const s = analyze();
+  const factors = [
+    { label: '🏞️ 公園', value: Math.min(s.park * 4, 20) },
+    { label: '🚓 治安', value: s.avgSafety * 10 },
+    { label: '🏫 教育', value: s.avgEdu * 6 },
+    { label: '🏥 醫療', value: s.avgHealth * 8 },
+    { label: '🎭 休閒', value: s.avgLeisure * 8 },
+    { label: '🌫️ 污染', value: -Math.min(s.avgPoll * 4, 25) },
+    { label: '🚗 擁擠', value: -Math.min(s.congestion * 6, 12) },
+    { label: '💰 稅率', value: -Math.max(0, state.taxRate - 15) * 2.5 + Math.max(0, 6 - state.taxRate) * 1.5 },
+    { label: '📜 政策', value: (state.policies.transit ? 8 : 0) + (state.policies.healthcare ? 12 : 0) },
+    { label: '⭐ 地標', value: (hasLandmark('cityhall') ? 10 : 0) + (hasLandmark('tower') ? 5 : 0) },
+  ];
+  if (state.population > 0) {
+    const need = state.population * 0.45;
+    if (s.jobs < need) factors.push({ label: '🏭 失業', value: -(((need - s.jobs) / need) * 35) });
+  }
+  let html = `<div class="row"><span>🏙️ 基礎</span><span style="color:var(--muted)">50</span></div>`;
+  for (const f of factors) {
+    if (f.value === 0) continue;
+    const color = f.value > 0 ? 'var(--green)' : 'var(--red)';
+    const sign = f.value > 0 ? '+' : '';
+    html += `<div class="row"><span>${f.label}</span><span style="color:${color}">${sign}${f.value.toFixed(1)}</span></div>`;
+  }
+  $('happyDetails').innerHTML = html;
+
+  // 階層比例
+  const totalRes = s.wealthCounts[0] + s.wealthCounts[1] + s.wealthCounts[2];
+  let wHtml = '';
+  if (totalRes > 0) {
+    wHtml = `${Math.round(s.wealthCounts[0]/totalRes*100)}% / ${Math.round(s.wealthCounts[1]/totalRes*100)}% / ${Math.round(s.wealthCounts[2]/totalRes*100)}%`;
+  } else {
+    wHtml = '0% / 0% / 0%';
+  }
+  $('wealthStats').textContent = wHtml;
+}
+
 /* ============================================================
-   12 个月预算报表
+   12 个月预算
    ============================================================ */
 function drawBudgetChart(){
   const c = $('chartBudget');
   const ctx = c.getContext('2d');
   const W = c.width, H = c.height;
   ctx.clearRect(0, 0, W, H);
-
   const hist = state.budgetHistory.slice(-12);
   if (!hist.length){
-    ctx.fillStyle = '#555';
-    ctx.font = '12px system-ui';
-    ctx.textAlign = 'center';
+    ctx.fillStyle = '#555'; ctx.font = '12px system-ui'; ctx.textAlign = 'center';
     ctx.fillText('尚無資料（需經過一個月）', W/2, H/2);
     return;
   }
-
   const padding = { l: 4, r: 4, t: 6, b: 14 };
   const innerW = W - padding.l - padding.r;
   const innerH = H - padding.t - padding.b;
   const n = hist.length;
   const slotW = innerW / n;
   const barW = Math.max(2, slotW * 0.28);
-
   let maxVal = 100;
-  for (const h of hist){
-    maxVal = Math.max(maxVal, Math.abs(h.income), Math.abs(h.upkeep));
-  }
+  for (const h of hist) maxVal = Math.max(maxVal, Math.abs(h.income), Math.abs(h.upkeep));
   const zeroY = padding.t + innerH * 0.55;
-
-  // 零线
   ctx.strokeStyle = '#333a47';
-  ctx.lineWidth = 1;
-  ctx.beginPath();
-  ctx.moveTo(padding.l, zeroY);
-  ctx.lineTo(W - padding.r, zeroY);
-  ctx.stroke();
-
-  // 柱状
+  ctx.beginPath(); ctx.moveTo(padding.l, zeroY); ctx.lineTo(W - padding.r, zeroY); ctx.stroke();
   for (let i = 0; i < n; i++){
     const h = hist[i];
     const cx = padding.l + slotW * (i + 0.5);
     const incH = (h.income / maxVal) * innerH * 0.4;
-    const upH  = (h.upkeep / maxVal) * innerH * 0.4;
-
-    ctx.fillStyle = '#3ecf8e';
-    ctx.fillRect(cx - barW - 1, zeroY - incH, barW, incH);
-    ctx.fillStyle = '#ff6b6b';
-    ctx.fillRect(cx + 1, zeroY, barW, upH);
-
-    // 净收点
+    const upH = (h.upkeep / maxVal) * innerH * 0.4;
+    ctx.fillStyle = '#3ecf8e'; ctx.fillRect(cx - barW - 1, zeroY - incH, barW, incH);
+    ctx.fillStyle = '#ff6b6b'; ctx.fillRect(cx + 1, zeroY, barW, upH);
     const netH = ((h.income - h.upkeep) / maxVal) * innerH * 0.4;
     ctx.fillStyle = '#4a9eff';
-    ctx.beginPath();
-    ctx.arc(cx, zeroY - netH, 2, 0, Math.PI * 2);
-    ctx.fill();
+    ctx.beginPath(); ctx.arc(cx, zeroY - netH, 2, 0, Math.PI * 2); ctx.fill();
   }
-
-  // 月份标签
-  ctx.fillStyle = '#8b93a3';
-  ctx.font = '9px system-ui';
-  ctx.textAlign = 'center';
+  ctx.fillStyle = '#8b93a3'; ctx.font = '9px system-ui'; ctx.textAlign = 'center';
   const step = Math.max(1, Math.floor(n / 6));
   for (let i = 0; i < n; i += step){
-    const h = hist[i];
-    const cx = padding.l + slotW * (i + 0.5);
-    ctx.fillText(h.label, cx, H - 3);
+    ctx.fillText(hist[i].label, padding.l + slotW * (i + 0.5), H - 3);
   }
-
-  // 总计
   const total = hist.reduce((s, h) => s + (h.income - h.upkeep), 0);
   const el = $('budget12m');
   el.textContent = (total >= 0 ? '+$' : '-$') + Math.abs(Math.round(total)).toLocaleString();
@@ -2659,12 +2811,17 @@ function tick(){
   h -= Math.min(s.congestion * 6, 12);
   h -= Math.max(0, state.taxRate - 15) * 2.5;
   h += Math.max(0, 6 - state.taxRate) * 1.5;
-  if (state.policies.transit)    h += 8;
+  if (state.policies.transit) h += 8;
   if (state.policies.healthcare) h += 12;
+  if (hasLandmark('cityhall')) h += 10;
+  if (hasLandmark('tower')) h += 5;
   if (state.population > 0){
     const need = state.population * 0.45;
     if (s.jobs < need) h -= ((need - s.jobs) / need) * 35;
   }
+  
+  // 貨物短缺扣幸福度
+  if (s.totalGoodsConsumed > state.goods + s.totalGoodsProduced) h -= 15;
   h = clamp(h, 0, 100);
 
   const target = Math.min(s.capacity, s.jobs * 2 + 15);
@@ -2679,18 +2836,31 @@ function tick(){
   state.population = Math.max(0, Math.round(pop));
   state.happiness = h;
 
-  const income = Math.round(state.population * (state.taxRate / 100) * INCOME_PER_CAPITA);
+  let income = Math.round(state.population * (state.taxRate / 100) * INCOME_PER_CAPITA);
+  if (hasLandmark('cityhall')) income = Math.round(income * 1.1);
+  const towerIncome = hasLandmark('tower') ? 500 : 0;
+  const domeIncome = hasLandmark('dome') ? 300 : 0;
+  state.money += income + towerIncome + domeIncome;
+
   const upkeep = s.upkeep;
-  state.money += income - upkeep;
-  state.lastIncome = income;
+  state.money -= upkeep;
+  state.lastIncome = income + towerIncome + domeIncome;
   state.lastUpkeep = upkeep;
 
-  // 记录 12 个月预算
-  state.budgetHistory.push({
-    label: `${state.month}月`,
-    income: income,
-    upkeep: upkeep,
-  });
+  // 貨物結算
+  state.goods = state.goods + s.totalGoodsProduced + (state.trade.buyGoods * 10) - s.totalGoodsConsumed;
+  if (state.goods < 0) state.goods = 0;
+
+  // 教育帶動階層提升
+  for (let i = 0; i < N; i++) {
+    if (state.grid[i] === 'res' && s.env.edu[i] > 0.3) {
+      if (Math.random() < 0.1 && state.wealth[i] < 2) {
+        state.wealth[i]++;
+      }
+    }
+  }
+
+  state.budgetHistory.push({ label: `${state.month}月`, income: state.lastIncome, upkeep: upkeep });
   if (state.budgetHistory.length > 12) state.budgetHistory.shift();
 
   if (state.money < 0){
@@ -2705,9 +2875,7 @@ function tick(){
   state.month++;
   if (state.month > 12){ state.month = 1; state.year++; }
 
-  state.history.push({
-    pop: state.population, money: state.money, happy: Math.round(state.happiness),
-  });
+  state.history.push({ pop: state.population, money: state.money, happy: Math.round(state.happiness) });
   if (state.history.length > 60) state.history.shift();
 
   invalidate();
@@ -2718,43 +2886,40 @@ function tick(){
   save();
 }
 
-/* ============================================================
-   成就
-   ============================================================ */
 function checkAchievements(){
   const s = analyze();
   let hasLink = false;
-  if (state._subwayLinks){
-    for (const targets of state._subwayLinks.values())
-      if (targets.length > 0){ hasLink = true; break; }
-  }
-
+  if (state._subwayLinks) for (const t of state._subwayLinks.values()) if (t.length > 0){ hasLink = true; break; }
   const list = [
-    { id:'pop100',   cond: state.population >= 100,   msg:'🏆 人口達 100' },
-    { id:'pop500',   cond: state.population >= 500,   msg:'🏆 人口達 500' },
-    { id:'pop1000',  cond: state.population >= 1000,  msg:'🏆 人口達 1,000' },
-    { id:'pop2000',  cond: state.population >= 2000,  msg:'🏆 特大城市' },
-    { id:'rich',     cond: state.money >= 100000,     msg:'🏆 資金達 $100,000' },
-    { id:'happy80',  cond: state.happiness >= 80,     msg:'🏆 幸福度達 80' },
-    { id:'powered',  cond: s.powCover >= 0.9,         msg:'🏆 九成 RCI 有電' },
-    { id:'watered',  cond: s.watCover >= 0.9,         msg:'🏆 九成 RCI 有水' },
-    { id:'lvl3',     cond: state.levels.some(l => l >= 2), msg:'🏆 首棟 3 級建築' },
+    { id:'pop100', cond: state.population >= 100, msg:'🏆 人口達 100' },
+    { id:'pop500', cond: state.population >= 500, msg:'🏆 人口達 500' },
+    { id:'pop1000', cond: state.population >= 1000, msg:'🏆 人口達 1,000' },
+    { id:'pop2000', cond: state.population >= 2000, msg:'🏆 特大城市' },
+    { id:'rich', cond: state.money >= 100000, msg:'🏆 資金達 $100,000' },
+    { id:'happy80', cond: state.happiness >= 80, msg:'🏆 幸福度達 80' },
+    { id:'powered', cond: s.powCover >= 0.9, msg:'🏆 九成 RCI 有電' },
+    { id:'watered', cond: s.watCover >= 0.9, msg:'🏆 九成 RCI 有水' },
+    { id:'lvl3', cond: state.levels.some(l => l >= 2), msg:'🏆 首棟 3 級建築' },
     { id:'policies', cond: Object.values(state.policies).every(v => v), msg:'🏆 政策全開' },
-    { id:'commute',  cond: commuters.length >= 30,    msg:'🏆 30 位通勤市民' },
-    { id:'highway',  cond: state.grid.includes('highway'), msg:'🏆 建造高速公路' },
-    { id:'rail',     cond: state.grid.includes('rail'),   msg:'🏆 建造鐵軌' },
-    { id:'subway',   cond: state.grid.includes('subway'), msg:'🏆 建造捷運站' },
-    { id:'subway_link', cond: hasLink,                msg:'🏆 捷運連線建立' },
-    { id:'transit',  cond: state.grid.includes('busstop') && state.grid.includes('subway'), msg:'🏆 大眾運輸網成形' },
-    { id:'bus_route',cond: state.busRoutes.length >= 1, msg:'🏆 首條公車路線' },
-    { id:'night',    cond: state.nightMode,           msg:'🏆 切換夜間模式' },
+    { id:'commute', cond: commuters.length >= 30, msg:'🏆 30 位通勤市民' },
+    { id:'highway', cond: state.grid.includes('highway'), msg:'🏆 建造高速公路' },
+    { id:'rail', cond: state.grid.includes('rail'), msg:'🏆 建造鐵軌' },
+    { id:'subway', cond: state.grid.includes('subway'), msg:'🏆 建造捷運站' },
+    { id:'subway_link', cond: hasLink, msg:'🏆 捷運連線建立' },
+    { id:'transit', cond: state.grid.includes('busstop') && state.grid.includes('subway'), msg:'🏆 大眾運輸網成形' },
+    { id:'bus_route', cond: state.busRoutes.length >= 1, msg:'🏆 首條公車路線' },
+    { id:'night', cond: state.nightMode, msg:'🏆 切換夜間模式' },
     { id:'balanced', cond: state.budgetHistory.length >= 12, msg:'🏆 一年預算紀錄' },
+    { id:'landmark1', cond: s.landmarks >= 1, msg:'🏆 首座地標建築' },
+    { id:'landmark3', cond: s.landmarks >= 3, msg:'🏆 三座地標完成' },
+    { id:'bridge', cond: state.grid.includes('bridge'), msg:'🏆 建造跨河大橋' },
+    { id:'highclass', cond: s.wealthCounts[2] >= 10, msg:'🏆 10 棟高收入住宅' },
   ];
   for (const a of list){
     if (!state.achievements.includes(a.id) && a.cond){
       state.achievements.push(a.id);
       addLog(a.msg, true);
-      toast(a.msg.replace('🏆 ','' ), true);
+      toast(a.msg.replace('🏆 ',''), true);
     }
   }
 }
@@ -2764,43 +2929,36 @@ function checkAchievements(){
    ============================================================ */
 function updateUI(){
   const s = analyze();
-
   $('money').textContent = '$' + fmt(state.money);
   $('money').style.color = state.money < 0 ? 'var(--red)' : '';
-  $('pop').textContent  = fmt(state.population);
-  $('jobs').textContent = fmt(s.jobs);
+  $('pop').textContent = fmt(state.population);
+  $('goods').textContent = fmt(state.goods);
+  $('goods').style.color = (s.totalGoodsConsumed > state.goods + s.totalGoodsProduced) ? 'var(--red)' : 'var(--yellow)';
+  
   $('date').textContent = `${state.year}/${String(state.month).padStart(2,'0')}`;
-
   const h = Math.round(state.happiness);
   $('happy').textContent = h;
   $('happy').style.color = h > 65 ? 'var(--green)' : h > 35 ? 'var(--yellow)' : 'var(--red)';
-
   $('income').textContent = '+$' + fmt(state.lastIncome);
   $('upkeep').textContent = '-$' + fmt(state.lastUpkeep);
   const net = state.lastIncome - state.lastUpkeep;
   $('net').textContent = (net >= 0 ? '+$' : '-$') + fmt(Math.abs(net));
   $('net').style.color = net >= 0 ? 'var(--green)' : 'var(--red)';
-
   $('powerCov').textContent = (s.powCover * 100).toFixed(0) + '%';
   $('waterCov').textContent = (s.watCover * 100).toFixed(0) + '%';
   $('wasteCov').textContent = (s.wasCover * 100).toFixed(0) + '%';
-
   $('capacity').textContent = fmt(s.capacity);
   $('disc').textContent = fmt(s.disconnected);
   $('disc').style.color = s.disconnected > 0 ? 'var(--red)' : '';
-  $('noRail').textContent = fmt(s.noRail);
-  $('noRail').style.color = s.noRail > 0 ? '#8a5aff' : 'var(--muted)';
-  $('busRoutes').textContent = fmt(state.busRoutes.length);
+  $('landmarkCount').textContent = `${s.landmarks} / 3`;
   $('pollution').textContent = s.avgPoll.toFixed(1);
   $('pollution').style.color = s.avgPoll > 2 ? 'var(--red)' : '';
   $('landval').textContent = s.avgLand.toFixed(1);
   $('cong').textContent = s.congestion.toFixed(2);
   $('cong').style.color = s.congestion > 1 ? 'var(--yellow)' : '';
-
   const bar = $('happyBar');
   bar.style.width = h + '%';
   bar.style.background = h > 65 ? 'var(--green)' : h > 35 ? 'var(--yellow)' : 'var(--red)';
-
   const setD = (id, v) => {
     const el = $(id);
     const pct = Math.abs(v) * 50;
@@ -2811,28 +2969,27 @@ function updateUI(){
   setD('dRes', s.resDemand);
   setD('dCom', s.comDemand);
   setD('dInd', s.indDemand);
-
   document.querySelectorAll('.tool').forEach(btn => {
     const id = btn.dataset.tool;
-    if (id === 'demolish' || id === 'busroute') return;
-    btn.classList.toggle('poor', state.money < B[id].cost);
+    if (id === 'demolish' || id === 'busroute' || id === 'redevelop') return;
+    if (B[id] && B[id].unique && state.grid.includes(id)){
+      btn.classList.add('poor');
+    } else {
+      btn.classList.toggle('poor', state.money < B[id].cost);
+    }
   });
-
   const stage = getStage();
   const badge = $('stageBadge');
   badge.textContent = stage.icon + ' ' + stage.name;
   badge.style.borderColor = stage.color;
   badge.style.color = stage.color;
-
   renderAdvisor();
   renderUpkeepDetail();
+  renderHappyDetails();
   drawBudgetChart();
   drawChart();
 }
 
-/* ============================================================
-   趋势图
-   ============================================================ */
 function drawChart(){
   const c = $('chart');
   const ctx = c.getContext('2d');
@@ -2864,17 +3021,17 @@ function drawChart(){
 }
 
 /* ============================================================
-   税率 / 预算 / 政策 / 夜间 / 覆盖
+   輸入控制與監聽
    ============================================================ */
 const taxEl = $('tax');
 taxEl.addEventListener('input', () => {
   state.taxRate = +taxEl.value;
   $('taxLabel').textContent = state.taxRate + '%';
   const hint = $('taxHint');
-  if (state.taxRate <= 8)       hint.textContent = '低稅率，市民很開心，但市庫收入少。';
+  if (state.taxRate <= 8) hint.textContent = '低稅率，市民很開心，但市庫收入少。';
   else if (state.taxRate <= 15) hint.textContent = '平衡的稅率，市民尚可接受。';
   else if (state.taxRate <= 22) hint.textContent = '偏高！市民開始抱怨。';
-  else                          hint.textContent = '重稅！市民正在考慮搬走…';
+  else hint.textContent = '重稅！市民正在考慮搬走…';
   invalidate(); updateUI();
   if (state.selectedCell >= 0) updateBuildingInfo(state.selectedCell);
 });
@@ -2894,36 +3051,51 @@ document.querySelectorAll('.policy input').forEach(cb => {
     invalidate(); updateUI();
   });
 });
-
 $('nightBtn').addEventListener('click', () => {
   state.nightMode = !state.nightMode;
   $('nightBtn').textContent = state.nightMode ? '☀️ 白天' : '🌙 夜間';
   $('nightBtn').classList.toggle('night', state.nightMode);
-  requestStaticRedraw();
-  checkAchievements();
-  save();
+  requestStaticRedraw(); checkAchievements(); save();
 });
-
 $('coverageBtn').addEventListener('click', () => {
   state.showCoverage = !state.showCoverage;
   $('coverageBtn').classList.toggle('active-accent', state.showCoverage);
   $('coverageBtn').textContent = state.showCoverage ? '📡 隱藏範圍' : '📡 覆蓋範圍';
-  if (state.showCoverage){
-    toast('顯示所有服務設施覆蓋範圍', true);
-  }
-  // 立即重繪動態層
+  if (state.showCoverage) toast('顯示所有服務設施覆蓋範圍', true);
   drawDynamicMap();
 });
 
-/* ============================================================
-   縮放
-   ============================================================ */
-$('zoomIn').addEventListener('click',  () => { cellSize += 3; applyCanvasSize(); });
+const buyPowerEl = $('buyPower');
+const buyWaterEl = $('buyWater');
+const buyGoodsEl = $('buyGoods');
+buyPowerEl.addEventListener('input', () => {
+  state.trade.buyPower = +buyPowerEl.value;
+  $('vBuyPower').textContent = buyPowerEl.value;
+  invalidate(); updateUI();
+});
+buyWaterEl.addEventListener('input', () => {
+  state.trade.buyWater = +buyWaterEl.value;
+  $('vBuyWater').textContent = buyWaterEl.value;
+  invalidate(); updateUI();
+});
+buyGoodsEl.addEventListener('input', () => {
+  state.trade.buyGoods = +buyGoodsEl.value;
+  $('vBuyGoods').textContent = buyGoodsEl.value;
+  invalidate(); updateUI();
+});
+
+$('themeBtn').addEventListener('click', () => {
+  themeIdx = (themeIdx + 1) % THEME_KEYS.length;
+  state.theme = THEME_KEYS[themeIdx];
+  VARIANTS = THEME_DATA[state.theme];
+  $('themeBtn').textContent = THEME_DATA[state.theme].name;
+  requestStaticRedraw();
+  save();
+});
+
+$('zoomIn').addEventListener('click', () => { cellSize += 3; applyCanvasSize(); });
 $('zoomOut').addEventListener('click', () => { cellSize -= 3; applyCanvasSize(); });
 
-/* ============================================================
-   速度控制
-   ============================================================ */
 let timerId = null;
 function scheduleTick(){
   if (timerId) clearTimeout(timerId);
@@ -2934,8 +3106,7 @@ function scheduleTick(){
 document.querySelectorAll('.speed-btn').forEach(b => {
   b.addEventListener('click', () => {
     state.speed = +b.dataset.speed;
-    document.querySelectorAll('.speed-btn').forEach(x =>
-      x.classList.toggle('active', x === b));
+    document.querySelectorAll('.speed-btn').forEach(x => x.classList.toggle('active', x === b));
     scheduleTick();
   });
 });
@@ -2949,14 +3120,14 @@ function save(){
       version: SAVE_VERSION,
       money: state.money, taxRate: state.taxRate,
       population: state.population, happiness: state.happiness,
-      year: state.year, month: state.month,
+      goods: state.goods, year: state.year, month: state.month,
       grid: state.grid, levels: state.levels, variants: state.variants,
+      ages: state.ages, wealth: state.wealth,
       busRoutes: state.busRoutes.map(r => ({ stations: r.stations })),
-      nightMode: state.nightMode,
-      showCoverage: state.showCoverage,
+      nightMode: state.nightMode, showCoverage: state.showCoverage,
       budgets: state.budgets, policies: state.policies,
-      log: state.log, history: state.history,
-      budgetHistory: state.budgetHistory,
+      trade: state.trade, theme: state.theme,
+      log: state.log, history: state.history, budgetHistory: state.budgetHistory,
       achievements: state.achievements,
     }));
   } catch (e) {}
@@ -2967,26 +3138,37 @@ function load(){
     if (!raw) return false;
     const d = JSON.parse(raw);
     if (!d || !Array.isArray(d.grid) || d.grid.length !== N) return false;
-
-    state.money        = d.money ?? 70000;
-    state.taxRate      = d.taxRate ?? 10;
-    state.population   = d.population ?? 0;
-    state.happiness    = d.happiness ?? 55;
-    state.year         = d.year ?? 2025;
-    state.month        = d.month ?? 1;
-    state.grid         = d.grid.map(t => B[t] ? t : 'empty');
-    state.levels       = Array.isArray(d.levels) && d.levels.length === N
-                         ? d.levels.map(v => clamp(v|0, 0, 2)) : new Array(N).fill(0);
-    state.variants     = Array.isArray(d.variants) && d.variants.length === N
-                         ? d.variants.map(v => clamp(v|0, 0, 2)) : new Array(N).fill(0);
-    state.nightMode    = !!d.nightMode;
+    state.money = d.money ?? 70000;
+    state.taxRate = d.taxRate ?? 10;
+    state.population = d.population ?? 0;
+    state.happiness = d.happiness ?? 55;
+    state.goods = d.goods ?? 0;
+    state.year = d.year ?? 2025;
+    state.month = d.month ?? 1;
+    
+    // 安全載入
+    state.grid = d.grid.map(t => (B[t] && B[t].cost > 0) || TERRAIN[t] ? t : 'empty');
+    
+    state.levels = Array.isArray(d.levels) && d.levels.length === N ? d.levels.map(v => clamp(v|0, 0, 2)) : new Array(N).fill(0);
+    state.variants = Array.isArray(d.variants) && d.variants.length === N ? d.variants.map(v => clamp(v|0, 0, 2)) : new Array(N).fill(0);
+    state.ages = Array.isArray(d.ages) && d.ages.length === N ? d.ages : new Array(N).fill(0);
+    state.wealth = Array.isArray(d.wealth) && d.wealth.length === N ? d.wealth : new Array(N).fill(0);
+    
+    state.nightMode = !!d.nightMode;
     state.showCoverage = !!d.showCoverage;
-    state.budgets      = Object.assign({ police:100, fire:100, edu:100, health:100 }, d.budgets || {});
-    state.policies     = Object.assign({ eco:false, transit:false, healthcare:false, subsidy:false }, d.policies || {});
-    state.log          = Array.isArray(d.log) ? d.log.slice(0, 7) : [];
-    state.history      = Array.isArray(d.history) ? d.history.slice(-60) : [];
+    state.budgets = Object.assign({ police:100, fire:100, edu:100, health:100 }, d.budgets || {});
+    state.policies = Object.assign({ eco:false, transit:false, healthcare:false, subsidy:false }, d.policies || {});
+    state.trade = Object.assign({ buyPower: 0, buyWater: 0, buyGoods: 0 }, d.trade || {});
+    state.theme = d.theme || 'modern';
+    state.log = Array.isArray(d.log) ? d.log.slice(0, 7) : [];
+    state.history = Array.isArray(d.history) ? d.history.slice(-60) : [];
     state.budgetHistory = Array.isArray(d.budgetHistory) ? d.budgetHistory.slice(-12) : [];
     state.achievements = Array.isArray(d.achievements) ? d.achievements : [];
+    
+    themeIdx = THEME_KEYS.indexOf(state.theme);
+    if (themeIdx === -1) themeIdx = 0;
+    VARIANTS = THEME_DATA[state.theme];
+    $('themeBtn').textContent = THEME_DATA[state.theme].name;
 
     state.busRoutes = [];
     if (Array.isArray(d.busRoutes)){
@@ -2996,11 +3178,7 @@ function load(){
         if (state.grid[a] !== 'busstop' || state.grid[b] !== 'busstop') continue;
         const path = findPathAlongRoads(a, b);
         if (!path) continue;
-        state.busRoutes.push({
-          stations: [a, b], path,
-          buses: [{ t: 0, dir: 1 }, { t: path.length - 1, dir: -1 }],
-          broken: false,
-        });
+        state.busRoutes.push({ stations: [a, b], path, buses: [{ t: 0, dir: 1 }, { t: path.length - 1, dir: -1 }], broken: false });
       }
     }
     return true;
@@ -3008,7 +3186,7 @@ function load(){
 }
 
 /* ============================================================
-   按钮
+   按鈕
    ============================================================ */
 function togglePause(){
   state.paused = !state.paused;
@@ -3032,19 +3210,20 @@ $('resetBtn').addEventListener('click', () => {
 function init(){
   applyCanvasSize();
   const restored = load();
+  
+  if (!restored) {
+    generateTerrain(); // 初次遊玩生成地形
+  }
 
   taxEl.value = state.taxRate;
   $('taxLabel').textContent = state.taxRate + '%';
-  document.querySelectorAll('.policy input').forEach(cb => {
-    cb.checked = !!state.policies[cb.dataset.policy];
-  });
+  document.querySelectorAll('.policy input').forEach(cb => { cb.checked = !!state.policies[cb.dataset.policy]; });
   document.querySelectorAll('input[data-budget]').forEach(inp => {
     const k = inp.dataset.budget;
     inp.value = state.budgets[k];
     const label = $('b' + k.charAt(0).toUpperCase() + k.slice(1));
     if (label) label.textContent = state.budgets[k] + '%';
   });
-
   if (state.nightMode){
     $('nightBtn').textContent = '☀️ 白天';
     $('nightBtn').classList.add('night');
@@ -3053,9 +3232,16 @@ function init(){
     $('coverageBtn').textContent = '📡 隱藏範圍';
     $('coverageBtn').classList.add('active-accent');
   }
+  
+  buyPowerEl.value = state.trade.buyPower;
+  $('vBuyPower').textContent = state.trade.buyPower;
+  buyWaterEl.value = state.trade.buyWater;
+  $('vBuyWater').textContent = state.trade.buyWater;
+  buyGoodsEl.value = state.trade.buyGoods;
+  $('vBuyGoods').textContent = state.trade.buyGoods;
 
   invalidate();
-  analyze();
+  analyze(); 
   state._subwayLinks = computeSubwayLinks();
   state.subwayTrains = computeSubwayTrains();
   rebuildCommuters();
@@ -3063,14 +3249,14 @@ function init(){
   selectTool('road');
   updateUI();
   requestStaticRedraw();
-
+  
   if (restored){
     addLog('💾 已載入上次存檔');
   } else {
-    addLog('🏗️ 歡迎，市長！右鍵查看建築詳情、📡 顯示覆蓋範圍。');
+    addLog('🏗️ 歡迎，市長！點擊市民可查看檔案、右鍵查看建築。');
     setTimeout(() => toast('先鋪道路 → 發電廠 → 水塔 → 住宅'), 400);
   }
-
+  
   requestAnimationFrame(animate);
   scheduleTick();
   setInterval(save, 5000);
