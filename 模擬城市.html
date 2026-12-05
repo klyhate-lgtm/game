@@ -3,14 +3,14 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>迷你市長 v11 — 模擬城市</title>
+<title>迷你市長 v12 — 模擬城市</title>
 <style>
   :root{
     --cell:22px;
     --panel:#1e222a; --panel2:#262b35; --border:#333a47;
     --text:#e6e9ef; --muted:#8b93a3;
     --accent:#4a9eff; --green:#3ecf8e; --red:#ff6b6b; --yellow:#e8b923;
-    --orange:#ffaa00; --cyan:#00aaff;
+    --orange:#ffaa00; --cyan:#00aaff; --purple:#8a5aff;
   }
   *{box-sizing:border-box;}
   body{
@@ -38,6 +38,7 @@
   .btn:active{transform:translateY(1px);}
   .btn.paused{background:#4a3a12;border-color:#a8821a;color:#ffd257;}
   .btn.night{background:#1a1e3a;border-color:#5a3a8a;color:#c4a4ff;}
+  .btn.active-accent{background:#1d3a5f;border-color:var(--accent);color:#c4e4ff;}
   .btn.small{padding:4px 9px;font-size:11.5px;}
   .stage-badge{
     display:inline-flex;align-items:center;gap:6px;
@@ -128,10 +129,14 @@
   .advisor-list li{
     padding:5px 8px;border-radius:6px;margin-bottom:4px;
     background:#21262f;border-left:3px solid var(--accent);
+    cursor:pointer;transition:.15s;
   }
+  .advisor-list li:hover{background:#2a3140;}
   .advisor-list li:last-child{margin-bottom:0;}
   .advisor-list li.warn{border-left-color:var(--red);background:#2a1d1d;}
-  .advisor-list li.info{border-left-color:var(--green);}
+  .advisor-list li.warn:hover{background:#3a2525;}
+  .advisor-list li.info{border-left-color:var(--green);cursor:default;}
+  .advisor-list li.info:hover{background:#21262f;}
   .demand-row{display:flex;align-items:center;gap:7px;font-size:11.5px;margin:4px 0;}
   .demand-row .dname{width:30px;color:var(--muted);}
   .dbar{flex:1;height:7px;border-radius:99px;background:#2c3240;position:relative;overflow:hidden;}
@@ -152,6 +157,7 @@
   .bar{height:6px;border-radius:99px;background:#2c3240;overflow:hidden;margin-top:4px;}
   .bar > i{display:block;height:100%;width:55%;border-radius:99px;transition:.4s;}
   #chart{width:100%;height:65px;display:block;border-radius:6px;background:#161a20;}
+  #chartBudget{width:100%;height:80px;display:block;border-radius:6px;background:#161a20;}
   .legend{display:flex;gap:10px;font-size:10.5px;color:var(--muted);margin-top:5px;}
   .legend i{display:inline-block;width:9px;height:3px;border-radius:2px;margin-right:3px;vertical-align:middle;}
   .log{list-style:none;margin:0;padding:0;font-size:11px;line-height:1.55;}
@@ -182,6 +188,18 @@
   #buildingInfo .status-bad{color:var(--red);}
   #buildingInfo .status-ok{color:var(--green);}
   #buildingInfo .status-warn{color:var(--yellow);}
+  #buildingInfo .upgrade-box{
+    background:#1a2530;border:1px dashed #3a5a7a;border-radius:6px;
+    padding:6px 8px;margin-top:6px;font-size:11px;
+  }
+  #buildingInfo .upgrade-title{
+    color:var(--accent);font-weight:700;margin-bottom:4px;
+  }
+  #buildingInfo .upgrade-item{
+    display:flex;justify-content:space-between;padding:1px 0;
+  }
+  #buildingInfo .upgrade-item.done{color:var(--green);}
+  #buildingInfo .upgrade-item.miss{color:var(--red);}
 
   /* 收支明细 */
   .sub-details{margin:4px 0;}
@@ -200,6 +218,19 @@
   }
   .upkeep-detail .ud-row span:last-child{color:var(--red);font-variant-numeric:tabular-nums;}
 
+  /* 悬停 tooltip */
+  #hoverTooltip{
+    position:fixed;z-index:200;pointer-events:none;
+    background:rgba(20, 24, 32, 0.95);
+    border:1px solid var(--accent);
+    border-radius:6px;padding:5px 9px;
+    font-size:11px;color:var(--text);
+    box-shadow:0 4px 16px rgba(0,0,0,.6);
+    display:none;white-space:nowrap;line-height:1.4;
+  }
+  #hoverTooltip .tt-name{font-weight:700;color:var(--accent);}
+  #hoverTooltip .tt-line{color:var(--muted);}
+
   #toast{
     position:fixed;left:50%;bottom:34px;transform:translate(-50%,20px);
     background:#2a1d1d;border:1px solid #6b3a3a;color:#ffb3b3;
@@ -209,6 +240,38 @@
   }
   #toast.show{opacity:1;transform:translate(-50%,0);}
   #toast.good{background:#1d2a1d;border-color:#3a6b3a;color:#b3ffb3;}
+
+  /* 拆除确认对话 */
+  #confirmDialog{
+    position:fixed;inset:0;background:rgba(0,0,0,.6);
+    display:none;align-items:center;justify-content:center;z-index:300;
+  }
+  #confirmDialog.show{display:flex;}
+  #confirmDialog .dialog{
+    background:var(--panel);border:1px solid var(--border);
+    border-radius:12px;padding:20px 24px;max-width:360px;
+    box-shadow:0 20px 60px rgba(0,0,0,.7);
+  }
+  #confirmDialog h3{
+    margin:0 0 10px;font-size:15px;color:var(--text);
+  }
+  #confirmDialog p{
+    margin:0 0 16px;font-size:12.5px;color:var(--muted);line-height:1.5;
+  }
+  #confirmDialog .btns{display:flex;gap:8px;justify-content:flex-end;}
+  #confirmDialog .btns button{
+    padding:7px 16px;border-radius:8px;font-size:12.5px;font-weight:600;
+    cursor:pointer;font-family:inherit;transition:.15s;
+  }
+  #confirmDialog .btns .cancel{
+    background:var(--panel2);color:var(--text);border:1px solid var(--border);
+  }
+  #confirmDialog .btns .cancel:hover{background:#31384a;}
+  #confirmDialog .btns .confirm{
+    background:#4a1a1a;color:#ffb3b3;border:1px solid #8a3a3a;
+  }
+  #confirmDialog .btns .confirm:hover{background:#6a2a2a;}
+
   @media (max-width:1300px){ .sidebar{width:290px;} }
   @media (max-width:1100px){
     .main{flex-direction:column;}
@@ -237,6 +300,7 @@
       <button class="speed-btn" data-speed="2">2x</button>
       <button class="speed-btn" data-speed="4">4x</button>
     </div>
+    <button class="btn" id="coverageBtn" title="顯示服務覆蓋範圍">📡 覆蓋範圍</button>
     <button class="btn" id="nightBtn">🌙 夜間</button>
     <button class="btn" id="undoBtn" title="Ctrl+Z">↩</button>
     <button class="btn" id="pauseBtn">⏸ 暫停</button>
@@ -264,7 +328,7 @@
           <canvas id="mapDynamic"></canvas>
         </div>
       </div>
-      <p class="hint" style="margin:0 4px;">左鍵建造 ｜ 右鍵查看建築 ｜ 1~9、0 切換工具 ｜ 空白鍵暫停 ｜ Ctrl+Z 撤銷</p>
+      <p class="hint" style="margin:0 4px;">左鍵建造 ｜ 右鍵查看詳情 ｜ 📡 顯示覆蓋範圍 ｜ 1~9、0 切換工具 ｜ Ctrl+Z 撤銷</p>
     </div>
 
     <aside class="sidebar">
@@ -278,11 +342,10 @@
       <div class="card">
         <h3>城市導覽</h3>
         <canvas id="minimap" width="240" height="240"></canvas>
-        <p class="hint">點擊小地圖快速跳轉到城市角落。</p>
       </div>
 
       <div class="card">
-        <h3>市政顧問</h3>
+        <h3>市政顧問 <span style="color:var(--muted);font-size:9px;font-weight:normal;text-transform:none;">（點擊跳轉）</span></h3>
         <ul class="advisor-list" id="advisorList"></ul>
       </div>
 
@@ -301,7 +364,7 @@
       <div class="card">
         <h3>稅率 <span id="taxLabel" style="color:var(--accent);font-size:12.5px;">10%</span></h3>
         <input type="range" id="tax" min="0" max="30" value="10">
-        <p class="hint" id="taxHint">超過 12% 市民會開始不滿。</p>
+        <p class="hint" id="taxHint">超過 15% 市民會開始不滿。</p>
       </div>
 
       <details class="card" open>
@@ -324,6 +387,19 @@
           <span>淨收入</span><span id="net">+$0</span>
         </div>
       </div>
+
+      <details class="card">
+        <summary>12 個月預算報表</summary>
+        <canvas id="chartBudget" width="300" height="80"></canvas>
+        <div class="legend">
+          <span><i style="background:#3ecf8e"></i>收入</span>
+          <span><i style="background:#ff6b6b"></i>支出</span>
+          <span><i style="background:#4a9eff"></i>淨收</span>
+        </div>
+        <div class="row" style="margin-top:6px;border-top:1px solid var(--border);padding-top:5px;">
+          <span>12 個月總淨收</span><span id="budget12m">+$0</span>
+        </div>
+      </details>
 
       <div class="card">
         <h3>城市概況</h3>
@@ -367,7 +443,19 @@
   </div>
 </div>
 
+<div id="hoverTooltip"></div>
 <div id="toast"></div>
+
+<div id="confirmDialog">
+  <div class="dialog">
+    <h3 id="confirmTitle">確認拆除？</h3>
+    <p id="confirmText"></p>
+    <div class="btns">
+      <button class="cancel" id="confirmCancel">取消</button>
+      <button class="confirm" id="confirmOk">拆除</button>
+    </div>
+  </div>
+</div>
 
 <script>
 (() => {
@@ -379,10 +467,10 @@
 const SIZE = 40, N = SIZE * SIZE;
 const BASE_TICK_MS = 2000;
 const INCOME_PER_CAPITA = 100;
-const SAVE_KEY = 'minicity_v11';
-const SAVE_VERSION = 11;
+const SAVE_KEY = 'minicity_v12';
+const SAVE_VERSION = 12;
+const DEMOLISH_CONFIRM_THRESHOLD = 1500;
 
-/* ---- 平衡調整後的建築數值 ---- */
 const B = {
   empty:     { name:'空地',   cost:0,    upkeep:0,   icon:'' },
   road:      { name:'道路',   cost:50,   upkeep:2,   icon:'', speed:1.0, capacity:4,  service:null },
@@ -433,6 +521,20 @@ const RCI = new Set(['res','com','ind']);
 const SERVICE_BUDGET = { safety:'police', fire:'fire', edu:'edu', health:'health' };
 const LEVEL_NAMES = ['1 級','2 級','3 級'];
 const POLICY_COSTS = { transit:600, healthcare:900, subsidy:400 };
+
+/* 服務類型對應中文與顏色 */
+const SERVICE_INFO = {
+  power:   { label:'電力',   color:'#ffaa00' },
+  water:   { label:'水源',   color:'#00aaff' },
+  waste:   { label:'垃圾處理', color:'#9a9a9a' },
+  safety:  { label:'警察',   color:'#5a7fff' },
+  fire:    { label:'消防',   color:'#ff5a5a' },
+  edu:     { label:'教育',   color:'#8a5aff' },
+  health:  { label:'醫療',   color:'#ff5aaa' },
+  leisure: { label:'休閒',   color:'#e8b923' },
+  bus:     { label:'公車',   color:'#ffaa00' },
+  subway:  { label:'捷運',   color:'#8a5aff' },
+};
 
 const TOOL_GROUPS = [
   { name:'道路 / 鐵軌', tools:[
@@ -485,10 +587,13 @@ const state = {
   subwayTrains: [],
   tool: 'road', layer: 'normal', paused: false, speed: 1,
   nightMode: false,
+  showCoverage: false,
+  coverageHoverCell: -1,
   lastIncome: 0, lastUpkeep: 0,
   budgets: { police:100, fire:100, edu:100, health:100 },
   policies: { eco:false, transit:false, healthcare:false, subsidy:false },
   log: [], history: [], achievements: [],
+  budgetHistory: [],
   selectedCell: -1,
   _cache: null, _env: null, _subwayLinks: null,
 };
@@ -524,13 +629,37 @@ function renderLog(){
 }
 
 /* ============================================================
-   建築詳細資訊
+   建築詳細資訊（含升級條件）
    ============================================================ */
+function getUpgradeRequirement(i){
+  const t = state.grid[i];
+  if (!RCI.has(t)) return null;
+  const lvl = state.levels[i] || 0;
+  if (lvl >= 2) return null;
+
+  const env = state._env || analyze();
+  const needLand = lvl === 0 ? 8 : 14;
+  const land = env.landValue[i];
+  const power = env.power[i] >= 0.05;
+  const water = env.water[i] >= 0.05;
+  const connected = isConnected(i);
+
+  const reqs = [
+    { label: `地價 > ${needLand}`, value: land.toFixed(1), done: land > needLand },
+    { label: '已連接道路', value: '', done: connected },
+    { label: '有電力', value: '', done: power },
+    { label: '有水源', value: '', done: water },
+  ];
+  return {
+    targetLevel: LEVEL_NAMES[lvl + 1],
+    reqs,
+    allDone: reqs.every(r => r.done),
+  };
+}
+
 function getBuildingDetails(i){
   const t = state.grid[i];
-  if (t === 'empty'){
-    return { empty: true };
-  }
+  if (t === 'empty') return { empty: true };
   const def = B[t];
   const lvl = state.levels[i] || 0;
   const env = state._env || analyze();
@@ -552,7 +681,6 @@ function getBuildingDetails(i){
   costRows.push(['建造費', '$' + def.cost.toLocaleString()]);
   costRows.push(['維護費', '$' + upkeep + '/月']);
 
-  // 状态
   let status = null;
   const st = cellStatus(i);
   if (st === 'disconnected') status = { text: '⚠️ 未連接道路', cls: 'status-bad' };
@@ -577,22 +705,19 @@ function getBuildingDetails(i){
   }
   else if (t === 'com'){
     effectRows.push(['基礎就業', def.levels[lvl] + ' 人']);
-    if (!st || (!st.includes('no-power') && !st.includes('no-water') && st !== 'disconnected')){
-      status = { text: '✅ 正常運作中', cls: 'status-ok' };
-    }
+    if (!st) status = { text: '✅ 正常運作中', cls: 'status-ok' };
   }
   else if (t === 'ind'){
     effectRows.push(['基礎就業', def.levels[lvl] + ' 人']);
     effectRows.push(['污染', '半徑 2 格內 +2 污染/格']);
-    if (!st || (!st.includes('no-power') && !st.includes('no-water') && st !== 'disconnected')){
-      status = { text: '✅ 正常運作中', cls: 'status-ok' };
-    }
+    if (!st) status = { text: '✅ 正常運作中', cls: 'status-ok' };
   }
   else if (def.service){
     const radius = def.radius;
     effectRows.push(['覆蓋半徑', radius + ' 格']);
-    let coveredRCI = 0, coveredRes = 0;
+    effectRows.push(['服務類型', SERVICE_INFO[def.service]?.label || def.service]);
     const x = i % SIZE, y = (i/SIZE)|0;
+    let coveredRCI = 0, coveredRes = 0;
     for (let dy = -radius; dy <= radius; dy++){
       for (let dx = -radius; dx <= radius; dx++){
         if (dx*dx + dy*dy > radius*radius) continue;
@@ -606,10 +731,6 @@ function getBuildingDetails(i){
       }
     }
     effectRows.push(['服務 RCI', coveredRCI + ' 棟']);
-    if (t === 'police' || t === 'fire' || t === 'school' || t === 'hospital' ||
-        t === 'university' || t === 'library' || t === 'stadium'){
-      effectRows.push(['服務住宅', coveredRes + ' 棟']);
-    }
     if (t === 'subway'){
       const links = state._subwayLinks || new Map();
       effectRows.push(['連通捷運站', (links.get(i) || []).length + ' 座']);
@@ -618,17 +739,7 @@ function getBuildingDetails(i){
       const cnt = state.busRoutes.filter(r => r.stations.includes(i)).length;
       effectRows.push(['公車路線', cnt + ' 條']);
     }
-    if (t === 'power' || t === 'water' || t === 'waste'){
-      const key = t;
-      let covered = 0;
-      for (let k = 0; k < N; k++){
-        if (RCI.has(state.grid[k]) && env[key][k] >= 0.05) covered++;
-      }
-      effectRows.push(['已服務建築', covered + ' 棟']);
-    }
-    if (!status && (!st || st === '')){
-      status = { text: '✅ 正常運作中', cls: 'status-ok' };
-    }
+    if (!status) status = { text: '✅ 正常運作中', cls: 'status-ok' };
   }
   else if (t === 'park'){
     let nearby = 0;
@@ -660,7 +771,9 @@ function getBuildingDetails(i){
     status = { text: '✅ 運作中', cls: 'status-ok' };
   }
 
-  return { icon, name, effectRows, costRows, status, empty: false };
+  const upgrade = getUpgradeRequirement(i);
+
+  return { icon, name, effectRows, costRows, status, upgrade, empty: false };
 }
 
 function updateBuildingInfo(i){
@@ -694,6 +807,20 @@ function updateBuildingInfo(i){
 
   if (details.status){
     html += `<div class="row"><span>狀態</span><span class="${details.status.cls}">${details.status.text}</span></div>`;
+  }
+
+  if (details.upgrade){
+    html += `<div class="upgrade-box">`;
+    html += `<div class="upgrade-title">⬆️ 升級至 ${details.upgrade.targetLevel} 條件</div>`;
+    for (const r of details.upgrade.reqs){
+      const cls = r.done ? 'done' : 'miss';
+      const check = r.done ? '✓' : '✗';
+      html += `<div class="upgrade-item ${cls}"><span>${check} ${r.label}</span><span>${r.value}</span></div>`;
+    }
+    if (details.upgrade.allDone){
+      html += `<div style="color:var(--green);margin-top:4px;font-size:10.5px;">全部達成！每 6 個月有機會升級</div>`;
+    }
+    html += `</div>`;
   }
 
   html += `<div class="divider"></div>`;
@@ -731,7 +858,7 @@ const sctx = mapStatic.getContext('2d');
 const dctx = mapDynamic.getContext('2d');
 const mapWrap = $('mapWrap');
 
-let cellSize = parseInt(localStorage.getItem('minicity_cell_v11') || '20', 10);
+let cellSize = parseInt(localStorage.getItem('minicity_cell_v12') || '20', 10);
 let canvasW = 0, canvasH = 0;
 let needsStaticRedraw = true;
 
@@ -744,7 +871,7 @@ function applyCanvasSize(){
   mapDynamic.width = canvasW;
   mapDynamic.height = canvasH;
   document.documentElement.style.setProperty('--cell', cellSize + 'px');
-  localStorage.setItem('minicity_cell_v11', cellSize);
+  localStorage.setItem('minicity_cell_v12', cellSize);
   needsStaticRedraw = true;
 }
 
@@ -1005,8 +1132,7 @@ function rebuildBusRoutes(){
   for (const route of state.busRoutes){
     const [a, b] = route.stations;
     if (state.grid[a] !== 'busstop' || state.grid[b] !== 'busstop'){
-      route.broken = true;
-      continue;
+      route.broken = true; continue;
     }
     const path = findPathAlongRoads(a, b);
     if (path){
@@ -1040,8 +1166,7 @@ function computeSubwayTrains(){
       if (path && path.length >= 2 && path.length <= 30){
         seen.add(key);
         trains.push({
-          stations: [sa, sb],
-          path,
+          stations: [sa, sb], path,
           t: Math.random() * (path.length - 1),
           dir: Math.random() < 0.5 ? 1 : -1,
         });
@@ -1104,8 +1229,7 @@ function buildPathTree(subwayLinks){
     if ((t === 'com' || t === 'ind') && isConnected(i)){
       for (const nb of getNeighbors(i)){
         if (isRoad(nb) && dist[nb] === Infinity){
-          dist[nb] = 0;
-          prev[nb] = -1;
+          dist[nb] = 0; prev[nb] = -1;
           heap.push({ node: nb, d: 0 });
         }
       }
@@ -1126,16 +1250,11 @@ function buildPathTree(subwayLinks){
       const nt = state.grid[ni];
 
       let cost = Infinity;
-      if (isRoad(ni)){
-        cost = d + 1 / (B[nt].speed || 1);
-      } else if (isRail(ni)){
-        cost = d + 1 / 6;
-      } else if (nt === 'subway' && (isRail(node) || ct === 'subway')){
-        cost = d + 1;
-      }
+      if (isRoad(ni)) cost = d + 1 / (B[nt].speed || 1);
+      else if (isRail(ni)) cost = d + 1 / 6;
+      else if (nt === 'subway' && (isRail(node) || ct === 'subway')) cost = d + 1;
       if (cost < dist[ni]){
-        dist[ni] = cost;
-        prev[ni] = node;
+        dist[ni] = cost; prev[ni] = node;
         heap.push({ node: ni, d: cost });
       }
     }
@@ -1145,8 +1264,7 @@ function buildPathTree(subwayLinks){
       for (const target of targets){
         const cost = d + 0.1;
         if (cost < dist[target]){
-          dist[target] = cost;
-          prev[target] = node;
+          dist[target] = cost; prev[target] = node;
           heap.push({ node: target, d: cost });
         }
       }
@@ -1178,8 +1296,7 @@ function rebuildCommuters(){
     let bestStart = -1, bestDist = Infinity;
     for (const nb of getNeighbors(i)){
       if (isRoad(nb) && dist[nb] < bestDist){
-        bestDist = dist[nb];
-        bestStart = nb;
+        bestDist = dist[nb]; bestStart = nb;
       }
     }
     if (bestStart === -1 || bestDist === Infinity) continue;
@@ -1237,14 +1354,11 @@ function rebuildCommuters(){
 
     for (let k = 0; k < count; k++){
       commuters.push({
-        path,
-        phase: 'outbound',
+        path, phase:'outbound',
         t: Math.random() * (path.length - 1),
-        waitLeft: 0,
-        waitTime: 2 + Math.random() * 3,
+        waitLeft: 0, waitTime: 2 + Math.random() * 3,
         speed: 3 + Math.random() * 2.5,
-        speedMult,
-        color,
+        speedMult, color,
         size: 2.2 + Math.random() * 0.8,
       });
     }
@@ -1626,7 +1740,7 @@ function drawStaticMap(){
     }
   }
 
-  // 选中的格子外框
+  // 选中的格子
   if (state.selectedCell >= 0 && state.layer === 'normal'){
     const sx = (state.selectedCell % SIZE) * cs;
     const sy = ((state.selectedCell / SIZE) | 0) * cs;
@@ -1685,9 +1799,75 @@ function drawStaticMap(){
 let hoverCell = -1;
 const demolitions = [];
 
+/* 绘制覆盖范围圈 */
+function drawServiceCoverage(){
+  if (!state._env) return;
+  const cs = cellSize;
+
+  // 决定要显示哪些服务的覆盖范围
+  const showAll = state.showCoverage;
+  const hoverIdx = state.coverageHoverCell >= 0 ? state.coverageHoverCell : state.selectedCell;
+
+  const drawCircle = (cellIdx, radius, color, fill, alpha) => {
+    const cx = (cellIdx % SIZE + 0.5) * cs;
+    const cy = ((cellIdx / SIZE | 0) + 0.5) * cs;
+    dctx.save();
+    dctx.globalAlpha = alpha || 0.18;
+    dctx.fillStyle = fill || color;
+    dctx.beginPath();
+    dctx.arc(cx, cy, radius * cs, 0, Math.PI * 2);
+    dctx.fill();
+    dctx.globalAlpha = 0.7;
+    dctx.strokeStyle = color;
+    dctx.lineWidth = 1.5;
+    dctx.setLineDash([4, 3]);
+    dctx.stroke();
+    dctx.setLineDash([]);
+    dctx.restore();
+  };
+
+  if (showAll){
+    // 显示所有服务设施覆盖范围
+    for (let i = 0; i < N; i++){
+      const t = state.grid[i];
+      const def = B[t];
+      if (!def || !def.service) continue;
+      if (NEEDS_ROAD.has(t) && !isConnected(i)) continue;
+      const info = SERVICE_INFO[def.service];
+      if (!info) continue;
+      let radius = def.radius;
+      const bkey = SERVICE_BUDGET[def.service];
+      if (bkey){
+        const mult = state.budgets[bkey] / 100;
+        radius *= (0.7 + 0.3 * mult);
+      }
+      drawCircle(i, radius, info.color, info.color, 0.12);
+    }
+  } else if (hoverIdx >= 0 && hoverIdx < N){
+    // 只显示悬停/选中建筑的覆盖范围
+    const t = state.grid[hoverIdx];
+    const def = B[t];
+    if (def && def.service){
+      const info = SERVICE_INFO[def.service];
+      if (info){
+        let radius = def.radius;
+        const bkey = SERVICE_BUDGET[def.service];
+        if (bkey){
+          const mult = state.budgets[bkey] / 100;
+          radius *= (0.7 + 0.3 * mult);
+        }
+        drawCircle(hoverIdx, radius, info.color, info.color, 0.25);
+      }
+    }
+  }
+}
+
 function drawDynamicMap(){
   dctx.clearRect(0, 0, canvasW, canvasH);
   const cs = cellSize;
+
+  // 服务覆盖范围（在底层）
+  drawServiceCoverage();
 
   // 夜间模式
   if (state.nightMode){
@@ -1841,7 +2021,7 @@ function addDemolitionEffect(i, color){
 }
 
 /* ============================================================
-   小地圖
+   小地图
    ============================================================ */
 const minimap = $('minimap');
 const mmCtx = minimap.getContext('2d');
@@ -1890,7 +2070,7 @@ mapWrap.addEventListener('scroll', () => {
 }, { passive: true });
 
 /* ============================================================
-   動畫
+   动画
    ============================================================ */
 let lastFrame = 0;
 function getSpeedAt(cell){
@@ -1923,7 +2103,6 @@ function animate(now){
         if (c.waitLeft <= 0){ c.phase = 'outbound'; c.t = 0; }
       }
     }
-
     for (const route of state.busRoutes){
       const L = route.path ? route.path.length : 0;
       if (L < 2) continue;
@@ -1933,7 +2112,6 @@ function animate(now){
         if (bus.t <= 0){ bus.t = 0; bus.dir = 1; }
       }
     }
-
     for (const train of state.subwayTrains){
       const L = train.path.length;
       if (L < 2) continue;
@@ -1954,7 +2132,28 @@ function animate(now){
 function requestStaticRedraw(){ needsStaticRedraw = true; }
 
 /* ============================================================
-   建造 / 拆除 / 撤銷
+   拆除确认
+   ============================================================ */
+let pendingDemolish = -1;
+
+function showConfirm(title, text, onConfirm){
+  $('confirmTitle').textContent = title;
+  $('confirmText').textContent = text;
+  $('confirmDialog').classList.add('show');
+  pendingDemolish = onConfirm;
+}
+$('confirmCancel').addEventListener('click', () => {
+  $('confirmDialog').classList.remove('show');
+  pendingDemolish = -1;
+});
+$('confirmOk').addEventListener('click', () => {
+  $('confirmDialog').classList.remove('show');
+  if (pendingDemolish) pendingDemolish();
+  pendingDemolish = -1;
+});
+
+/* ============================================================
+   建造 / 拆除 / 撤销
    ============================================================ */
 function pushUndo(i, delta){
   undoStack.push({
@@ -1964,24 +2163,39 @@ function pushUndo(i, delta){
   if (undoStack.length > 100) undoStack.shift();
 }
 
+function doDemolish(i){
+  const cur = state.grid[i];
+  if (cur === 'empty') return;
+  const refund = Math.floor(B[cur].cost * 0.25);
+  pushUndo(i, +refund);
+  state.money += refund;
+  addDemolitionEffect(i, VARIANTS[cur] ? VARIANTS[cur][state.variants[i]].colors[0] : '#888');
+  state.grid[i] = 'empty';
+  state.levels[i] = 0;
+  state.variants[i] = 0;
+  invalidate();
+  requestStaticRedraw();
+  scheduleCommuteRebuild();
+  updateBuildingInfo(i);
+  updateUI();
+}
+
 function buildAt(i){
   if (i == null || i < 0 || i >= N) return;
   const cur = state.grid[i];
 
   if (state.tool === 'demolish'){
     if (cur === 'empty') return;
-    const refund = Math.floor(B[cur].cost * 0.25);
-    pushUndo(i, +refund);
-    state.money += refund;
-    addDemolitionEffect(i, VARIANTS[cur] ? VARIANTS[cur][state.variants[i]].colors[0] : '#888');
-    state.grid[i] = 'empty';
-    state.levels[i] = 0;
-    state.variants[i] = 0;
-    invalidate();
-    requestStaticRedraw();
-    scheduleCommuteRebuild();
-    updateBuildingInfo(i);
-    updateUI();
+    const cost = B[cur].cost;
+    if (cost >= DEMOLISH_CONFIRM_THRESHOLD){
+      showConfirm(
+        '確認拆除？',
+        `即將拆除「${B[cur].name}」（原造價 $${cost.toLocaleString()}），可退回 $${Math.floor(cost*0.25).toLocaleString()}。此操作可以 Ctrl+Z 撤銷。`,
+        () => doDemolish(i)
+      );
+    } else {
+      doDemolish(i);
+    }
     return;
   }
 
@@ -1999,7 +2213,7 @@ function buildAt(i){
   invalidate();
   requestStaticRedraw();
   scheduleCommuteRebuild();
-  updateBuildingInfo(i); // 自動顯示新建的建築
+  updateBuildingInfo(i);
   updateUI();
 }
 
@@ -2028,7 +2242,7 @@ function selectTool(id){
 }
 
 /* ============================================================
-   輸入
+   输入
    ============================================================ */
 let dragging = false;
 
@@ -2041,8 +2255,46 @@ function pointToCell(clientX, clientY){
   return iy * SIZE + ix;
 }
 
+const tooltipEl = $('hoverTooltip');
+
+function showHoverTooltip(i, clientX, clientY){
+  if (i < 0 || i >= N){ tooltipEl.style.display = 'none'; return; }
+  const t = state.grid[i];
+  const def = B[t];
+  if (!def) return;
+  let html = '';
+  if (t === 'empty'){
+    html = `<div class="tt-name">空地</div><div class="tt-line">（${(i%SIZE)+1}, ${((i/SIZE)|0)+1}）</div>`;
+  } else {
+    const lvl = state.levels[i] || 0;
+    let icon = def.icon, name = def.name;
+    if (VARIANTS[t]){
+      icon = VARIANTS[t][state.variants[i] % VARIANTS[t].length].icons[lvl];
+      name = def.name + ` (${LEVEL_NAMES[lvl]})`;
+    }
+    html = `<div class="tt-name">${icon} ${name}</div>`;
+    if (RCI.has(t)){
+      html += `<div class="tt-line">容量/就業：${def.levels[lvl]}</div>`;
+    }
+    const st = cellStatus(i);
+    if (st === 'disconnected') html += `<div class="tt-line" style="color:#ff6b6b">⚠️ 未連接道路</div>`;
+    else if (st.includes('no-power')) html += `<div class="tt-line" style="color:#ffaa00">⚠️ 缺電</div>`;
+    else if (st.includes('no-water')) html += `<div class="tt-line" style="color:#00aaff">⚠️ 缺水</div>`;
+    else if (st === 'no-rail') html += `<div class="tt-line" style="color:#8a5aff">⚠️ 未連接鐵軌</div>`;
+    html += `<div class="tt-line">維護：-$${def.upkeep}/月</div>`;
+  }
+  tooltipEl.innerHTML = html;
+  tooltipEl.style.display = 'block';
+  const tw = tooltipEl.offsetWidth, th = tooltipEl.offsetHeight;
+  let tx = clientX + 14, ty = clientY + 14;
+  if (tx + tw > window.innerWidth - 8) tx = clientX - tw - 14;
+  if (ty + th > window.innerHeight - 8) ty = clientY - th - 14;
+  tooltipEl.style.left = tx + 'px';
+  tooltipEl.style.top = ty + 'px';
+}
+
 mapDynamic.addEventListener('pointerdown', e => {
-  if (e.button === 2) return; // 右键单独处理
+  if (e.button === 2) return;
   e.preventDefault();
   const i = pointToCell(e.clientX, e.clientY);
   if (i < 0) return;
@@ -2057,13 +2309,18 @@ mapDynamic.addEventListener('pointerdown', e => {
 mapDynamic.addEventListener('pointermove', e => {
   const i = pointToCell(e.clientX, e.clientY);
   hoverCell = i;
+  state.coverageHoverCell = i;
   if (dragging && i >= 0) buildAt(i);
+  showHoverTooltip(i, e.clientX, e.clientY);
 });
 window.addEventListener('pointerup', () => { dragging = false; });
 window.addEventListener('pointercancel', () => { dragging = false; });
-mapDynamic.addEventListener('pointerleave', () => { hoverCell = -1; });
+mapDynamic.addEventListener('pointerleave', () => {
+  hoverCell = -1;
+  state.coverageHoverCell = -1;
+  tooltipEl.style.display = 'none';
+});
 
-// 右键查看建筑详情
 mapDynamic.addEventListener('contextmenu', e => {
   e.preventDefault();
   const i = pointToCell(e.clientX, e.clientY);
@@ -2078,6 +2335,10 @@ window.addEventListener('keydown', e => {
   if (!isNaN(n) && n >= 1 && n <= 9) selectTool(ALL_TOOLS[n - 1].id);
   if (e.code === 'Space'){ e.preventDefault(); togglePause(); }
   if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'z'){ e.preventDefault(); undo(); }
+  if (e.key === 'Escape' && $('confirmDialog').classList.contains('show')){
+    $('confirmDialog').classList.remove('show');
+    pendingDemolish = -1;
+  }
 });
 
 /* ============================================================
@@ -2154,7 +2415,7 @@ function rollQuake(){
 }
 
 /* ============================================================
-   建築升級
+   建筑升级
    ============================================================ */
 function updateLevels(){
   if (!state._env) analyze();
@@ -2184,17 +2445,32 @@ function updateLevels(){
 }
 
 /* ============================================================
-   顧問
+   顾问（可点击跳转）
    ============================================================ */
 function getTips(){
   const s = analyze();
   const tips = [];
-  const push = (p, msg, cls) => tips.push({ p, msg, cls });
+  const push = (p, msg, cls, target) => tips.push({ p, msg, cls, target });
 
   if (state.money < 0) push(0, '⚠️ 市庫赤字！提高稅率或降低預算。', 'warn');
   else if (state.money < 3000) push(4, '💰 資金吃緊，注意支出節奏。', 'warn');
-  if (s.disconnected > 0) push(0, `🔌 ${s.disconnected} 棟建築未連接道路。`, 'warn');
-  if (s.noRail > 0) push(0, `🚇 ${s.noRail} 座捷運站沒有鐵軌連接。`, 'warn');
+
+  if (s.disconnected > 0){
+    let firstDisconnected = -1;
+    for (let i = 0; i < N; i++){
+      if (NEEDS_ROAD.has(state.grid[i]) && !isRoad(i) && !isConnected(i)){
+        firstDisconnected = i; break;
+      }
+    }
+    push(0, `🔌 ${s.disconnected} 棟建築未連接道路。`, 'warn', firstDisconnected);
+  }
+  if (s.noRail > 0){
+    let firstNoRail = -1;
+    for (let i = 0; i < N; i++){
+      if (state.grid[i] === 'subway' && !isRailConnected(i)){ firstNoRail = i; break; }
+    }
+    push(0, `🚇 ${s.noRail} 座捷運站沒有鐵軌連接。`, 'warn', firstNoRail);
+  }
 
   if (state.population > 30 && s.jobs < state.population * 0.45)
     push(1, '🏭 失業率偏高，建設商業／工業區創造就業。', 'warn');
@@ -2219,14 +2495,36 @@ function getTips(){
   if (!tips.length) push(9, '🌱 城市穩定發展，繼續擴張吧！', 'info');
   return tips.sort((a,b) => a.p - b.p).slice(0, 3);
 }
+
 function renderAdvisor(){
   const tips = getTips();
   $('advisorList').innerHTML = tips
-    .map(t => `<li class="${t.cls || ''}">${t.msg}</li>`).join('');
+    .map(t => `<li class="${t.cls || ''}" ${t.target >= 0 ? `data-target="${t.target}"` : ''}>${t.msg}</li>`)
+    .join('');
+
+  // 绑定点击跳转
+  document.querySelectorAll('#advisorList li[data-target]').forEach(li => {
+    li.addEventListener('click', () => {
+      const idx = parseInt(li.dataset.target);
+      if (idx >= 0){
+        const cx = (idx % SIZE + 0.5) * cellSize;
+        const cy = ((idx / SIZE | 0) + 0.5) * cellSize;
+        mapWrap.scrollTo({
+          left: cx - mapWrap.clientWidth / 2,
+          top: cy - mapWrap.clientHeight / 2,
+          behavior: 'smooth'
+        });
+        state.selectedCell = idx;
+        state.coverageHoverCell = idx;
+        updateBuildingInfo(idx);
+        requestStaticRedraw();
+      }
+    });
+  });
 }
 
 /* ============================================================
-   收支明細
+   收支明细
    ============================================================ */
 function renderUpkeepDetail(){
   const detail = {};
@@ -2245,7 +2543,6 @@ function renderUpkeepDetail(){
     total += u;
   }
 
-  // 政策成本
   for (const k in POLICY_COSTS){
     if (state.policies[k]){
       const key = '_policy_' + k;
@@ -2257,7 +2554,6 @@ function renderUpkeepDetail(){
   }
 
   let html = '';
-  // 按總額排序
   const entries = Object.entries(detail).sort((a, b) => b[1].total - a[1].total);
   for (const [key, info] of entries){
     const name = info.isPolicy ? info.label : (B[key] ? B[key].name : key);
@@ -2270,7 +2566,84 @@ function renderUpkeepDetail(){
 }
 
 /* ============================================================
-   每月模擬
+   12 个月预算报表
+   ============================================================ */
+function drawBudgetChart(){
+  const c = $('chartBudget');
+  const ctx = c.getContext('2d');
+  const W = c.width, H = c.height;
+  ctx.clearRect(0, 0, W, H);
+
+  const hist = state.budgetHistory.slice(-12);
+  if (!hist.length){
+    ctx.fillStyle = '#555';
+    ctx.font = '12px system-ui';
+    ctx.textAlign = 'center';
+    ctx.fillText('尚無資料（需經過一個月）', W/2, H/2);
+    return;
+  }
+
+  const padding = { l: 4, r: 4, t: 6, b: 14 };
+  const innerW = W - padding.l - padding.r;
+  const innerH = H - padding.t - padding.b;
+  const n = hist.length;
+  const slotW = innerW / n;
+  const barW = Math.max(2, slotW * 0.28);
+
+  let maxVal = 100;
+  for (const h of hist){
+    maxVal = Math.max(maxVal, Math.abs(h.income), Math.abs(h.upkeep));
+  }
+  const zeroY = padding.t + innerH * 0.55;
+
+  // 零线
+  ctx.strokeStyle = '#333a47';
+  ctx.lineWidth = 1;
+  ctx.beginPath();
+  ctx.moveTo(padding.l, zeroY);
+  ctx.lineTo(W - padding.r, zeroY);
+  ctx.stroke();
+
+  // 柱状
+  for (let i = 0; i < n; i++){
+    const h = hist[i];
+    const cx = padding.l + slotW * (i + 0.5);
+    const incH = (h.income / maxVal) * innerH * 0.4;
+    const upH  = (h.upkeep / maxVal) * innerH * 0.4;
+
+    ctx.fillStyle = '#3ecf8e';
+    ctx.fillRect(cx - barW - 1, zeroY - incH, barW, incH);
+    ctx.fillStyle = '#ff6b6b';
+    ctx.fillRect(cx + 1, zeroY, barW, upH);
+
+    // 净收点
+    const netH = ((h.income - h.upkeep) / maxVal) * innerH * 0.4;
+    ctx.fillStyle = '#4a9eff';
+    ctx.beginPath();
+    ctx.arc(cx, zeroY - netH, 2, 0, Math.PI * 2);
+    ctx.fill();
+  }
+
+  // 月份标签
+  ctx.fillStyle = '#8b93a3';
+  ctx.font = '9px system-ui';
+  ctx.textAlign = 'center';
+  const step = Math.max(1, Math.floor(n / 6));
+  for (let i = 0; i < n; i += step){
+    const h = hist[i];
+    const cx = padding.l + slotW * (i + 0.5);
+    ctx.fillText(h.label, cx, H - 3);
+  }
+
+  // 总计
+  const total = hist.reduce((s, h) => s + (h.income - h.upkeep), 0);
+  const el = $('budget12m');
+  el.textContent = (total >= 0 ? '+$' : '-$') + Math.abs(Math.round(total)).toLocaleString();
+  el.style.color = total >= 0 ? 'var(--green)' : 'var(--red)';
+}
+
+/* ============================================================
+   每月模拟
    ============================================================ */
 function tick(){
   if (state.paused) return;
@@ -2311,6 +2684,14 @@ function tick(){
   state.money += income - upkeep;
   state.lastIncome = income;
   state.lastUpkeep = upkeep;
+
+  // 记录 12 个月预算
+  state.budgetHistory.push({
+    label: `${state.month}月`,
+    income: income,
+    upkeep: upkeep,
+  });
+  if (state.budgetHistory.length > 12) state.budgetHistory.shift();
 
   if (state.money < 0){
     state.happiness = Math.max(0, state.happiness - 8);
@@ -2367,6 +2748,7 @@ function checkAchievements(){
     { id:'transit',  cond: state.grid.includes('busstop') && state.grid.includes('subway'), msg:'🏆 大眾運輸網成形' },
     { id:'bus_route',cond: state.busRoutes.length >= 1, msg:'🏆 首條公車路線' },
     { id:'night',    cond: state.nightMode,           msg:'🏆 切換夜間模式' },
+    { id:'balanced', cond: state.budgetHistory.length >= 12, msg:'🏆 一年預算紀錄' },
   ];
   for (const a of list){
     if (!state.achievements.includes(a.id) && a.cond){
@@ -2444,11 +2826,12 @@ function updateUI(){
 
   renderAdvisor();
   renderUpkeepDetail();
+  drawBudgetChart();
   drawChart();
 }
 
 /* ============================================================
-   趨勢圖
+   趋势图
    ============================================================ */
 function drawChart(){
   const c = $('chart');
@@ -2481,7 +2864,7 @@ function drawChart(){
 }
 
 /* ============================================================
-   稅率 / 預算 / 政策 / 夜間
+   税率 / 预算 / 政策 / 夜间 / 覆盖
    ============================================================ */
 const taxEl = $('tax');
 taxEl.addEventListener('input', () => {
@@ -2521,6 +2904,17 @@ $('nightBtn').addEventListener('click', () => {
   save();
 });
 
+$('coverageBtn').addEventListener('click', () => {
+  state.showCoverage = !state.showCoverage;
+  $('coverageBtn').classList.toggle('active-accent', state.showCoverage);
+  $('coverageBtn').textContent = state.showCoverage ? '📡 隱藏範圍' : '📡 覆蓋範圍';
+  if (state.showCoverage){
+    toast('顯示所有服務設施覆蓋範圍', true);
+  }
+  // 立即重繪動態層
+  drawDynamicMap();
+});
+
 /* ============================================================
    縮放
    ============================================================ */
@@ -2547,7 +2941,7 @@ document.querySelectorAll('.speed-btn').forEach(b => {
 });
 
 /* ============================================================
-   存檔 / 讀檔
+   存档 / 读档
    ============================================================ */
 function save(){
   try {
@@ -2559,8 +2953,11 @@ function save(){
       grid: state.grid, levels: state.levels, variants: state.variants,
       busRoutes: state.busRoutes.map(r => ({ stations: r.stations })),
       nightMode: state.nightMode,
+      showCoverage: state.showCoverage,
       budgets: state.budgets, policies: state.policies,
-      log: state.log, history: state.history, achievements: state.achievements,
+      log: state.log, history: state.history,
+      budgetHistory: state.budgetHistory,
+      achievements: state.achievements,
     }));
   } catch (e) {}
 }
@@ -2579,16 +2976,16 @@ function load(){
     state.month        = d.month ?? 1;
     state.grid         = d.grid.map(t => B[t] ? t : 'empty');
     state.levels       = Array.isArray(d.levels) && d.levels.length === N
-                         ? d.levels.map(v => clamp(v|0, 0, 2))
-                         : new Array(N).fill(0);
+                         ? d.levels.map(v => clamp(v|0, 0, 2)) : new Array(N).fill(0);
     state.variants     = Array.isArray(d.variants) && d.variants.length === N
-                         ? d.variants.map(v => clamp(v|0, 0, 2))
-                         : new Array(N).fill(0);
+                         ? d.variants.map(v => clamp(v|0, 0, 2)) : new Array(N).fill(0);
     state.nightMode    = !!d.nightMode;
+    state.showCoverage = !!d.showCoverage;
     state.budgets      = Object.assign({ police:100, fire:100, edu:100, health:100 }, d.budgets || {});
     state.policies     = Object.assign({ eco:false, transit:false, healthcare:false, subsidy:false }, d.policies || {});
     state.log          = Array.isArray(d.log) ? d.log.slice(0, 7) : [];
     state.history      = Array.isArray(d.history) ? d.history.slice(-60) : [];
+    state.budgetHistory = Array.isArray(d.budgetHistory) ? d.budgetHistory.slice(-12) : [];
     state.achievements = Array.isArray(d.achievements) ? d.achievements : [];
 
     state.busRoutes = [];
@@ -2600,12 +2997,8 @@ function load(){
         const path = findPathAlongRoads(a, b);
         if (!path) continue;
         state.busRoutes.push({
-          stations: [a, b],
-          path,
-          buses: [
-            { t: 0, dir: 1 },
-            { t: path.length - 1, dir: -1 },
-          ],
+          stations: [a, b], path,
+          buses: [{ t: 0, dir: 1 }, { t: path.length - 1, dir: -1 }],
           broken: false,
         });
       }
@@ -2615,7 +3008,7 @@ function load(){
 }
 
 /* ============================================================
-   按鈕
+   按钮
    ============================================================ */
 function togglePause(){
   state.paused = !state.paused;
@@ -2656,6 +3049,10 @@ function init(){
     $('nightBtn').textContent = '☀️ 白天';
     $('nightBtn').classList.add('night');
   }
+  if (state.showCoverage){
+    $('coverageBtn').textContent = '📡 隱藏範圍';
+    $('coverageBtn').classList.add('active-accent');
+  }
 
   invalidate();
   analyze();
@@ -2670,7 +3067,7 @@ function init(){
   if (restored){
     addLog('💾 已載入上次存檔');
   } else {
-    addLog('🏗️ 歡迎，市長！點擊或右鍵任何建築查看詳細效果。');
+    addLog('🏗️ 歡迎，市長！右鍵查看建築詳情、📡 顯示覆蓋範圍。');
     setTimeout(() => toast('先鋪道路 → 發電廠 → 水塔 → 住宅'), 400);
   }
 
