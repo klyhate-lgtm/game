@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>迷你市長 v20 — 模擬城市</title>
+<title>迷你市長 v21 — 模擬城市</title>
 <style>
   :root{
     --cell:22px;
@@ -306,7 +306,7 @@
           <canvas id="mapDynamic" width="800" height="800"></canvas>
         </div>
       </div>
-      <p class="hint" style="margin:0 4px;">左鍵建造 ｜ 按住 <b>Shift</b> 拖曳可框選建造 ｜ 右鍵查看建築 ｜ 點擊市民查看檔案 ｜ Ctrl+Z 撤銷</p>
+      <p class="hint" style="margin:0 4px;">左鍵建造 ｜ 按住 <b>Shift</b> 拖曳可框選建造 ｜ 右鍵查看建築 ｜ 點擊市民查看路徑 ｜ Ctrl+Z 撤銷</p>
     </div>
 
     <aside class="sidebar">
@@ -358,17 +358,24 @@
         <div class="budget-row"><span class="bname">醫療</span><input type="range" min="50" max="150" step="10" value="100" data-budget="health"><span class="bval" id="bHealth">100%</span></div>
       </details>
 
-      <div class="card">
-        <h3>跨城市交易</h3>
+      <details class="card">
+        <summary>跨城市貿易</summary>
+        <div style="font-size:11px;color:var(--muted);margin-bottom:4px;">購買 (進口) - 花費資金</div>
         <div class="budget-row"><span class="bname">購電</span><input type="range" id="buyPower" min="0" max="50" step="5" value="0"><span class="bval" id="vBuyPower">0</span></div>
         <div class="budget-row"><span class="bname">購水</span><input type="range" id="buyWater" min="0" max="50" step="5" value="0"><span class="bval" id="vBuyWater">0</span></div>
-        <div class="budget-row"><span class="bname">購貨物</span><input type="range" id="buyGoods" min="0" max="100" step="10" value="0"><span class="bval" id="vBuyGoods">0</span></div>
-        <p class="hint">電力 $20/單位，水 $15/單位，貨物 $30/單位。</p>
-      </div>
+        <div class="budget-row"><span class="bname">購貨</span><input type="range" id="buyGoods" min="0" max="100" step="10" value="0"><span class="bval" id="vBuyGoods">0</span></div>
+        <div class="divider"></div>
+        <div style="font-size:11px;color:var(--muted);margin-bottom:4px;">出口 (賣出) - 賺取資金</div>
+        <div class="budget-row"><span class="bname">賣電</span><input type="range" id="sellPower" min="0" max="50" step="5" value="0"><span class="bval" id="vSellPower">0</span></div>
+        <div class="budget-row"><span class="bname">賣水</span><input type="range" id="sellWater" min="0" max="50" step="5" value="0"><span class="bval" id="vSellWater">0</span></div>
+        <div class="budget-row"><span class="bname">賣貨</span><input type="range" id="sellGoods" min="0" max="100" step="10" value="0"><span class="bval" id="vSellGoods">0</span></div>
+        <p class="hint">賣出多餘資源，單價與買入相同。</p>
+      </details>
 
       <div class="card">
         <h3>每月收支</h3>
         <div class="row"><span>稅收</span><span id="income" style="color:var(--green)">+$0</span></div>
+        <div class="row"><span>貿易淨收</span><span id="tradeNet" style="color:var(--green)">+$0</span></div>
         <div class="row"><span>維護＋預算</span><span id="upkeep" style="color:var(--red)">-$0</span></div>
         <details class="sub-details">
           <summary>維護明細</summary>
@@ -462,9 +469,9 @@
 const SIZE = 40, N = SIZE * SIZE;
 const BASE_TICK_MS = 2000;
 const INCOME_PER_CAPITA = 100;
-const SAVE_KEY = 'minicity_v20';
-const SAVE_KEY_MANUAL = 'minicity_v20_manual';
-const SAVE_VERSION = 20;
+const SAVE_KEY = 'minicity_v21';
+const SAVE_KEY_MANUAL = 'minicity_v21_manual';
+const SAVE_VERSION = 21;
 const DEMOLISH_CONFIRM_THRESHOLD = 1500;
 
 const TERRAIN = {
@@ -484,8 +491,8 @@ const B = {
   com:       { name:'商業',   cost:1200, upkeep:20,  icon:'🏬', levels:[25,50,90] },
   ind:       { name:'工業',   cost:1500, upkeep:25,  icon:'🏭', levels:[35,65,110], goods:10 },
   park:      { name:'公園',   cost:400,  upkeep:10,  icon:'🌳' },
-  power:     { name:'發電廠', cost:5000, upkeep:120, icon:'⚡', service:'power',   radius:8 },
-  water:     { name:'水塔',   cost:3000, upkeep:70,  icon:'💧', service:'water',   radius:6 },
+  power:     { name:'發電廠', cost:5000, upkeep:120, icon:'⚡', service:'power',   radius:8, capacity: 50 },
+  water:     { name:'水塔',   cost:3000, upkeep:70,  icon:'💧', service:'water',   radius:6, capacity: 50 },
   waste:     { name:'垃圾廠', cost:3500, upkeep:90,  icon:'🗑️', service:'waste',   radius:5 },
   police:    { name:'警察局', cost:2500, upkeep:50,  icon:'🚓', service:'safety',  radius:4 },
   fire:      { name:'消防局', cost:2000, upkeep:40,  icon:'🚒', service:'fire',    radius:4 },
@@ -630,7 +637,7 @@ const ALL_TOOLS = TOOL_GROUPS.flatMap(g => g.tools);
 const state = {
   money: 70000, taxRate: 10,
   population: 0, happiness: 55,
-  year: 2025, month: 1,
+  year: 2025, month: 1, season: 0, // 0春 1夏 2秋 3冬
   goods: 0, plagueMonths: 0,
   grid: new Array(N).fill('empty'),
   levels: new Array(N).fill(0),
@@ -641,10 +648,10 @@ const state = {
   tool: 'road', layer: 'normal', paused: false, speed: 1,
   nightMode: false, showCoverage: false, coverageHoverCell: -1,
   selectedCitizen: null,
-  lastIncome: 0, lastUpkeep: 0,
+  lastIncome: 0, lastUpkeep: 0, lastTradeNet: 0,
   budgets: { police:100, fire:100, edu:100, health:100 },
   policies: { eco:false, transit:false, healthcare:false, subsidy:false },
-  trade: { buyPower: 0, buyWater: 0, buyGoods: 0 },
+  trade: { buyPower: 0, buyWater: 0, buyGoods: 0, sellPower: 0, sellWater: 0, sellGoods: 0 },
   theme: 'modern',
   log: [], history: [], achievements: [], budgetHistory: [],
   selectedCell: -1, _cache: null, _env: null, _subwayLinks: null,
@@ -674,6 +681,10 @@ function addLog(msg, isAch){
 }
 function renderLog(){
   $('log').innerHTML = state.log.map(m => `<li class="${m.ach ? 'ach' : ''}">${m.msg}</li>`).join('');
+}
+
+function getSeasonName(){
+  return ['🌸 春', '☀️ 夏', '🍁 秋', '❄️ 冬'][state.season];
 }
 
 /* ============================================================
@@ -722,7 +733,7 @@ const sctx = mapStatic.getContext('2d');
 const dctx = mapDynamic.getContext('2d');
 const mapWrap = $('mapWrap');
 
-let savedCellSize = parseInt(localStorage.getItem('minicity_cell_v20'), 10);
+let savedCellSize = parseInt(localStorage.getItem('minicity_cell_v21'), 10);
 let cellSize = isNaN(savedCellSize) || savedCellSize < 10 || savedCellSize > 40 ? 20 : savedCellSize;
 let canvasW = 0, canvasH = 0;
 let needsStaticRedraw = true;
@@ -740,7 +751,7 @@ function applyCanvasSize(){
   mapDynamic.width = canvasW;
   mapDynamic.height = canvasH;
   document.documentElement.style.setProperty('--cell', cellSize + 'px');
-  localStorage.setItem('minicity_cell_v20', cellSize);
+  localStorage.setItem('minicity_cell_v21', cellSize);
   needsStaticRedraw = true;
 }
 
@@ -805,7 +816,7 @@ function getNeighbors(i){
 }
 
 /* ============================================================
-   基礎設施 & 跨城交易
+   基礎設施（容量與跨城交易）
    ============================================================ */
 function computeInfra(){
   const g = {
@@ -814,12 +825,27 @@ function computeInfra(){
     health: new Float32Array(N), leisure: new Float32Array(N), bus: new Float32Array(N),
     subway: new Float32Array(N), landmark: new Float32Array(N),
   };
+  
+  let powerDemand = 0, waterDemand = 0;
+  let powerCap = 0, waterCap = 0;
+
+  for (let i = 0; i < N; i++){
+    if (RCI.has(state.grid[i])) {
+      powerDemand++;
+      waterDemand++;
+    }
+  }
+
   for (let i = 0; i < N; i++){
     const t = state.grid[i];
     const def = B[t];
     if (!def || !def.service) continue;
     if (NEEDS_ROAD.has(t) && !isConnected(i)) continue;
     if (t === 'subway' && !isRailConnected(i)) continue;
+    
+    if (t === 'power') powerCap += def.capacity || 0;
+    if (t === 'water') waterCap += def.capacity || 0;
+
     let radius = def.radius;
     let strength = 1;
     const bkey = SERVICE_BUDGET[def.service];
@@ -845,26 +871,26 @@ function computeInfra(){
     }
   }
 
-  if (state.trade && state.trade.buyPower > 0) {
-    let remaining = state.trade.buyPower * 5;
-    for (let i = 0; i < N; i++) {
-      if (RCI.has(state.grid[i]) && g.power[i] < 0.05) {
-        if (remaining > 0) { g.power[i] = 0.5; remaining--; }
-        else break;
-      }
-    }
+  // 匯入跨城貿易的資源
+  const importPowerCap = state.trade.buyPower * 5;
+  const importWaterCap = state.trade.buyWater * 5;
+
+  const totalPowerSupply = powerCap + importPowerCap;
+  const totalWaterSupply = waterCap + importWaterCap;
+
+  // 如果供給不足，削減覆蓋率
+  let pCover = 1, wCover = 1;
+  if (powerDemand > totalPowerSupply) pCover = totalPowerSupply / powerDemand;
+  if (waterDemand > totalWaterSupply) wCover = totalWaterSupply / waterDemand;
+
+  if (pCover < 1) {
+    for (let i = 0; i < N; i++) g.power[i] *= pCover;
   }
-  if (state.trade && state.trade.buyWater > 0) {
-    let remaining = state.trade.buyWater * 5;
-    for (let i = 0; i < N; i++) {
-      if (RCI.has(state.grid[i]) && g.water[i] < 0.05) {
-        if (remaining > 0) { g.water[i] = 0.5; remaining--; }
-        else break;
-      }
-    }
+  if (wCover < 1) {
+    for (let i = 0; i < N; i++) g.water[i] *= wCover;
   }
 
-  return g;
+  return { g, powerDemand, powerCap: totalPowerSupply, waterDemand, waterCap: totalWaterSupply };
 }
 
 /* ============================================================
@@ -970,7 +996,6 @@ function handleBusRouteMove(i){
   const last = routePath[routePath.length - 1];
   if (i === last) return;
   
-  // 確認是相鄰的道路
   if (isRoad(i) && Math.abs((i%SIZE)-(last%SIZE)) + Math.abs(((i/SIZE)|0)-((last/SIZE)|0)) === 1) {
     routePath.push(i);
     requestStaticRedraw();
@@ -1007,7 +1032,6 @@ function rebuildBusRoutes(){
   for (const route of state.busRoutes){
     const [a, b] = route.stations;
     if (state.grid[a] !== 'busstop' || state.grid[b] !== 'busstop'){ route.broken = true; continue; }
-    // 保留手繪路徑，只需檢查是否還相連 (簡化處理，不重算 BFS)
   }
   state.busRoutes = state.busRoutes.filter(r => !r.broken);
 }
@@ -1128,7 +1152,8 @@ function rebuildCommuters(){
   const subwayLinks = computeSubwayLinks();
   state._subwayLinks = subwayLinks;
   const { dist, prev } = buildPathTree(subwayLinks);
-  const infra = computeInfra();
+  const infraRes = computeInfra();
+  const infra = infraRes.g;
   const stationLoad = new Map();
   const busStations = [];
   for (let i = 0; i < N; i++)
@@ -1248,7 +1273,8 @@ function analyze(){
     }
   }
 
-  const infra = computeInfra();
+  const infraRes = computeInfra();
+  const infra = infraRes.g;
   const roadLoad = computeRoadLoad();
   const pollution = new Float32Array(N);
   const parkNear = new Float32Array(N);
@@ -1387,8 +1413,12 @@ function analyze(){
 
   let policyCost = 0;
   for (const k in POLICY_COSTS) if (state.policies[k]) policyCost += POLICY_COSTS[k];
-  const tradeCost = (state.trade.buyPower * 20) + (state.trade.buyWater * 15) + (state.trade.buyGoods * 30);
-  upkeep += policyCost + tradeCost;
+  
+  const buyCost = (state.trade.buyPower * 20) + (state.trade.buyWater * 15) + (state.trade.buyGoods * 30);
+  const sellIncome = (state.trade.sellPower * 15) + (state.trade.sellWater * 10) + (state.trade.sellGoods * 25);
+  const tradeNet = sellIncome - buyCost;
+  
+  upkeep += policyCost;
 
   const avgPoll = resCount ? pollSum/resCount : 0;
   const avgSafety = resCount ? safetySum/resCount : 0;
@@ -1420,6 +1450,8 @@ function analyze(){
     wasCover: rciCount ? wasCover/rciCount : 0,
     resDemand, comDemand, indDemand,
     wealthCounts, totalGoodsProduced, totalGoodsConsumed,
+    tradeNet, powerDemand: infraRes.powerDemand, powerCap: infraRes.powerCap,
+    waterDemand: infraRes.waterDemand, waterCap: infraRes.waterCap,
   };
   state._cache = result;
   state._env = env;
@@ -1524,6 +1556,7 @@ function getBuildingDetails(i){
     const radius = def.radius;
     effectRows.push(['覆蓋半徑', radius + ' 格']);
     effectRows.push(['服務類型', SERVICE_INFO[def.service]?.label || def.service]);
+    if (def.capacity) effectRows.push(['服務上限', def.capacity + ' 棟建築']);
     if (def.landmark) effectRows.push(['★ 地標效果', '見下方']);
     if (t === 'cityhall'){ effectRows.push(['全城幸福度', '+10']); effectRows.push(['全城稅收', '+10%']); }
     if (t === 'dome'){ effectRows.push(['觀光收入', '+$300/月']); }
@@ -1637,7 +1670,7 @@ function showCitizenInfo(c){
     <div class="row"><span>🛤️ 通勤路徑</span><span>${c.path.length} 格</span></div>
     <div class="row"><span>📍 目前狀態</span><span>${phaseName}</span></div>
     <div style="margin-top:8px;font-size:10.5px;color:var(--muted);text-align:center;line-height:1.4;">
-      點擊地圖任意處關閉此面板
+      地圖上已用白線標示路徑<br>點擊地圖任意處關閉
     </div>
   `;
 }
@@ -1652,7 +1685,11 @@ function hideCitizenInfo(){
    ============================================================ */
 function cellBg(i){
   const t = state.grid[i];
-  if (TERRAIN[t]) return TERRAIN[t].color;
+  if (TERRAIN[t]) {
+    if (t === 'forest' && state.season === 3) return '#e0e0e0'; // 冬季森林雪白
+    if (t === 'forest' && state.season === 2) return '#8a5a2b'; // 秋季森林枯黃
+    return TERRAIN[t].color;
+  }
   const def = B[t];
   if (!def) return '#ff00ff'; 
 
@@ -1709,7 +1746,11 @@ function cellBg(i){
     if (t === 'rail') return '#3a3a3a';
     return isConnected(i) ? '#3ecf8e' : '#ff6b6b';
   }
-  if (t === 'empty') return '#5b8c3e';
+  if (t === 'empty') {
+    if (state.season === 3) return '#b0c4de'; // 冬季草地
+    if (state.season === 2) return '#6b8e23'; // 秋季草地
+    return '#5b8c3e';
+  }
   if (t === 'road')   return '#4a505c';
   if (t === 'bridge') return '#525866';
   if (t === 'avenue') return '#525866';
@@ -1722,7 +1763,7 @@ function cellBg(i){
     return VARIANTS[t][safeVar].colors[safeLvl];
   }
   
-  if (t === 'park')   return '#2e7d4f';
+  if (t === 'park')   return state.season === 3 ? '#ffffff' : '#2e7d4f';
   if (t === 'power')  return '#a8902a';
   if (t === 'water')  return '#2a6a8a';
   if (t === 'waste')  return '#5a5a5a';
@@ -1890,7 +1931,6 @@ function drawStaticMap(){
     sctx.restore();
   }
   
-  // 繪製公車路線與拖曳中路線
   if (state.layer === 'normal'){
     for (const route of state.busRoutes){
       if (!route.path || route.path.length < 2) continue;
@@ -2045,6 +2085,37 @@ function drawDynamicMap(){
       dctx.arc(x, y, cs * 0.12, 0, Math.PI * 2);
     }
     dctx.fill();
+  }
+
+  // 框選預覽
+  if (dragging && isShiftDown && dragStart >= 0 && dragCurrent >= 0) {
+    const x1 = (dragStart % SIZE) * cs;
+    const y1 = ((dragStart / SIZE) | 0) * cs;
+    const x2 = (dragCurrent % SIZE) * cs;
+    const y2 = ((dragCurrent / SIZE) | 0) * cs;
+    const rx = Math.min(x1, x2), ry = Math.min(y1, y2);
+    const rw = Math.abs(x1 - x2) + cs, rh = Math.abs(y1 - y2) + cs;
+    dctx.fillStyle = 'rgba(74, 158, 255, 0.2)';
+    dctx.fillRect(rx, ry, rw, rh);
+    dctx.strokeStyle = 'rgba(74, 158, 255, 0.8)';
+    dctx.lineWidth = 2;
+    dctx.strokeRect(rx, ry, rw, rh);
+  }
+
+  // 市民通勤路徑高亮
+  if (state.selectedCitizen && state.selectedCitizen.path) {
+    dctx.strokeStyle = 'rgba(255, 255, 255, 0.8)';
+    dctx.lineWidth = Math.max(2, cs * 0.15);
+    dctx.setLineDash([5, 3]);
+    dctx.beginPath();
+    const p = state.selectedCitizen.path;
+    for (let k = 0; k < p.length; k++) {
+      const px = (p[k] % SIZE + 0.5) * cs;
+      const py = ((p[k] / SIZE | 0) + 0.5) * cs;
+      k === 0 ? dctx.moveTo(px, py) : dctx.lineTo(px, py);
+    }
+    dctx.stroke();
+    dctx.setLineDash([]);
   }
 
   if (hoverCell >= 0 && !dragging && !isDrawingRoute){
@@ -2383,7 +2454,7 @@ function buildAt(i, isDrag = false){
       if(!isDrag) toast('水域只能建造橋樑！'); return;
     }
     if (cur === 'forest' && state.tool !== 'road' && state.tool !== 'demolish') {
-      // 允許
+      // 允許覆蓋森林
     }
     if (cur === 'mountain') {
       if(!isDrag) toast('山地無法建築！'); return;
@@ -2523,12 +2594,11 @@ mapDynamic.addEventListener('pointerdown', e => {
     dragging = true;
     dragStart = i;
     dragCurrent = i;
-    requestStaticRedraw(); // 顯示框選預覽
+    requestStaticRedraw();
     try { mapDynamic.setPointerCapture(e.pointerId); } catch (err) {}
     return;
   }
 
-  // 單點點擊行為 (優先偵測市民)
   const citizen = findNearestCitizen(e.clientX, e.clientY);
   if (citizen && state.tool !== 'demolish'){ showCitizenInfo(citizen); return; }
   hideCitizenInfo();
@@ -2571,7 +2641,6 @@ window.addEventListener('pointerup', e => {
   if (dragging) {
     dragging = false;
     if (isShiftDown && dragStart >= 0 && dragCurrent >= 0) {
-      // 執行批量建造
       const x1 = dragStart % SIZE, y1 = (dragStart / SIZE) | 0;
       const x2 = dragCurrent % SIZE, y2 = (dragCurrent / SIZE) | 0;
       const minX = Math.min(x1, x2), maxX = Math.max(x1, x2);
@@ -2767,10 +2836,14 @@ function getTips(){
   if (s.comDemand > 0.4) push(2, '🏬 商業需求高，增設商業區。');
   if (s.indDemand > 0.4) push(3, '🏭 工業需求高，可開闢工業區。');
   if (s.res + s.com + s.ind > 3){
-    if (s.powCover < 0.7) push(1, '⚡ 電力覆蓋不足，增設發電廠。', 'warn');
-    if (s.watCover < 0.7) push(1, '💧 水源覆蓋不足，增設水塔。', 'warn');
+    if (s.powCover < 0.7) push(1, '⚡ 電力覆蓋不足，增設發電廠或跨城買電。', 'warn');
+    if (s.watCover < 0.7) push(1, '💧 水源覆蓋不足，增設水塔或跨城買水。', 'warn');
     if (s.wasCover < 0.6) push(3, '🗑️ 垃圾處理不足，影響地價。', 'warn');
   }
+  
+  if (s.powerDemand > s.powerCap) push(0, '⚡ 電網超載！部分區域已斷電。', 'warn');
+  if (s.waterDemand > s.waterCap) push(0, '💧 水管超載！部分區域已斷水。', 'warn');
+
   if (s.avgPoll > 3) push(2, '🌫️ 污染偏高，增設公園或啟用環保法規。');
   if (s.congestion > 1.0) push(2, '🚗 道路擁擠，升級大道／高速公路或分散車流。');
   if (s.avgSafety < 0.3 && s.res > 3) push(2, '🚓 警力覆蓋不足。');
@@ -2826,18 +2899,6 @@ function renderUpkeepDetail(){
       detail[key] = { count: 1, total: POLICY_COSTS[k], isPolicy: true, label: { transit:'🚌 公共交通', healthcare:'🏥 免費醫療', subsidy:'💰 企業補貼' }[k] };
       total += POLICY_COSTS[k];
     }
-  }
-  if (state.trade.buyPower > 0){
-    detail['_trade_power'] = { count: 1, total: state.trade.buyPower * 20, isPolicy: true, label: '⚡ 外部購電' };
-    total += state.trade.buyPower * 20;
-  }
-  if (state.trade.buyWater > 0){
-    detail['_trade_water'] = { count: 1, total: state.trade.buyWater * 15, isPolicy: true, label: '💧 外部購水' };
-    total += state.trade.buyWater * 15;
-  }
-  if (state.trade.buyGoods > 0){
-    detail['_trade_goods'] = { count: 1, total: state.trade.buyGoods * 30, isPolicy: true, label: '📦 外部購貨' };
-    total += state.trade.buyGoods * 30;
   }
   let html = '';
   const entries = Object.entries(detail).sort((a, b) => b[1].total - a[1].total);
@@ -2961,8 +3022,7 @@ function tick(){
   }
   
   if (s.totalGoodsConsumed > state.goods + s.totalGoodsProduced) h -= 15;
-  
-  if (state.plagueMonths > 0) h -= 20; // 瘟疫扣幸福度
+  if (state.plagueMonths > 0) h -= 20;
   
   h = clamp(h, 0, 100);
 
@@ -2970,7 +3030,7 @@ function tick(){
   let pop = state.population;
   
   if (state.plagueMonths > 0) {
-    pop *= 0.85; // 瘟疫流失人口
+    pop *= 0.85; 
   } else {
     if (pop < target){
       let rate = 0.10 + 0.28 * (h / 100) + s.resDemand * 0.08;
@@ -2986,18 +3046,19 @@ function tick(){
 
   let income = Math.round(state.population * (state.taxRate / 100) * INCOME_PER_CAPITA);
   if (hasLandmark('cityhall')) income = Math.round(income * 1.1);
-  if (state.nightMode) income = Math.round(income * 1.15); // 夜經濟加成
+  if (state.nightMode) income = Math.round(income * 1.15); 
   
   const towerIncome = hasLandmark('tower') ? 500 : 0;
   const domeIncome = hasLandmark('dome') ? 300 : 0;
-  state.money += income + towerIncome + domeIncome;
+  state.money += income + towerIncome + domeIncome + s.tradeNet;
 
   const upkeep = s.upkeep;
   state.money -= upkeep;
   state.lastIncome = income + towerIncome + domeIncome;
   state.lastUpkeep = upkeep;
+  state.lastTradeNet = s.tradeNet;
 
-  state.goods = state.goods + s.totalGoodsProduced + (state.trade.buyGoods * 10) - s.totalGoodsConsumed;
+  state.goods = state.goods + s.totalGoodsProduced + (state.trade.buyGoods * 10) - s.totalGoodsConsumed - (state.trade.sellGoods * 10);
   if (state.goods < 0) state.goods = 0;
 
   for (let i = 0; i < N; i++) {
@@ -3008,7 +3069,7 @@ function tick(){
     }
   }
 
-  state.budgetHistory.push({ label: `${state.month}月`, income: state.lastIncome, upkeep: upkeep });
+  state.budgetHistory.push({ label: `${state.month}月`, income: state.lastIncome + s.tradeNet, upkeep: upkeep });
   if (state.budgetHistory.length > 12) state.budgetHistory.shift();
 
   if (state.money < 0){
@@ -3023,6 +3084,13 @@ function tick(){
 
   state.month++;
   if (state.month > 12){ state.month = 1; state.year++; }
+  
+  // 季節切換 (每3個月)
+  if ((state.month - 1) % 3 === 0) {
+    state.season = (state.season + 1) % 4;
+    addLog(`🍂 進入 ${getSeasonName()} 季`);
+    requestStaticRedraw();
+  }
 
   state.history.push({ pop: state.population, money: state.money, happy: Math.round(state.happiness) });
   if (state.history.length > 60) state.history.shift();
@@ -3084,18 +3152,25 @@ function updateUI(){
   $('goods').textContent = fmt(state.goods);
   $('goods').style.color = (s.totalGoodsConsumed > state.goods + s.totalGoodsProduced) ? 'var(--red)' : 'var(--yellow)';
   
-  $('date').textContent = `${state.year}/${String(state.month).padStart(2,'0')}`;
+  $('date').textContent = `${state.year}/${String(state.month).padStart(2,'0')} (${getSeasonName()})`;
   const h = Math.round(state.happiness);
   $('happy').textContent = h;
   $('happy').style.color = h > 65 ? 'var(--green)' : h > 35 ? 'var(--yellow)' : 'var(--red)';
   $('income').textContent = '+$' + fmt(state.lastIncome);
+  $('tradeNet').textContent = (s.tradeNet >= 0 ? '+$' : '-$') + fmt(Math.abs(s.tradeNet));
+  $('tradeNet').style.color = s.tradeNet >= 0 ? 'var(--green)' : 'var(--red)';
+  
   $('upkeep').textContent = '-$' + fmt(state.lastUpkeep);
-  const net = state.lastIncome - state.lastUpkeep;
+  const net = state.lastIncome + s.tradeNet - state.lastUpkeep;
   $('net').textContent = (net >= 0 ? '+$' : '-$') + fmt(Math.abs(net));
   $('net').style.color = net >= 0 ? 'var(--green)' : 'var(--red)';
+  
   $('powerCov').textContent = (s.powCover * 100).toFixed(0) + '%';
+  $('powerCov').style.color = s.powerDemand > s.powerCap ? 'var(--red)' : '';
   $('waterCov').textContent = (s.watCover * 100).toFixed(0) + '%';
+  $('waterCov').style.color = s.waterDemand > s.waterCap ? 'var(--red)' : '';
   $('wasteCov').textContent = (s.wasCover * 100).toFixed(0) + '%';
+  
   $('capacity').textContent = fmt(s.capacity);
   $('disc').textContent = fmt(s.disconnected);
   $('disc').style.color = s.disconnected > 0 ? 'var(--red)' : '';
@@ -3217,21 +3292,16 @@ $('coverageBtn').addEventListener('click', () => {
 const buyPowerEl = $('buyPower');
 const buyWaterEl = $('buyWater');
 const buyGoodsEl = $('buyGoods');
-buyPowerEl.addEventListener('input', () => {
-  state.trade.buyPower = +buyPowerEl.value;
-  $('vBuyPower').textContent = buyPowerEl.value;
-  invalidate(); updateUI();
-});
-buyWaterEl.addEventListener('input', () => {
-  state.trade.buyWater = +buyWaterEl.value;
-  $('vBuyWater').textContent = buyWaterEl.value;
-  invalidate(); updateUI();
-});
-buyGoodsEl.addEventListener('input', () => {
-  state.trade.buyGoods = +buyGoodsEl.value;
-  $('vBuyGoods').textContent = buyGoodsEl.value;
-  invalidate(); updateUI();
-});
+const sellPowerEl = $('sellPower');
+const sellWaterEl = $('sellWater');
+const sellGoodsEl = $('sellGoods');
+
+buyPowerEl.addEventListener('input', () => { state.trade.buyPower = +buyPowerEl.value; $('vBuyPower').textContent = buyPowerEl.value; invalidate(); updateUI(); });
+buyWaterEl.addEventListener('input', () => { state.trade.buyWater = +buyWaterEl.value; $('vBuyWater').textContent = buyWaterEl.value; invalidate(); updateUI(); });
+buyGoodsEl.addEventListener('input', () => { state.trade.buyGoods = +buyGoodsEl.value; $('vBuyGoods').textContent = buyGoodsEl.value; invalidate(); updateUI(); });
+sellPowerEl.addEventListener('input', () => { state.trade.sellPower = +sellPowerEl.value; $('vSellPower').textContent = sellPowerEl.value; invalidate(); updateUI(); });
+sellWaterEl.addEventListener('input', () => { state.trade.sellWater = +sellWaterEl.value; $('vSellWater').textContent = sellWaterEl.value; invalidate(); updateUI(); });
+sellGoodsEl.addEventListener('input', () => { state.trade.sellGoods = +sellGoodsEl.value; $('vSellGoods').textContent = sellGoodsEl.value; invalidate(); updateUI(); });
 
 $('themeBtn').addEventListener('click', () => {
   themeIdx = (themeIdx + 1) % THEME_KEYS.length;
@@ -3269,7 +3339,7 @@ function save(manual = false){
       version: SAVE_VERSION,
       money: state.money, taxRate: state.taxRate,
       population: state.population, happiness: state.happiness,
-      goods: state.goods, year: state.year, month: state.month,
+      goods: state.goods, year: state.year, month: state.month, season: state.season,
       grid: state.grid, levels: state.levels, variants: state.variants,
       ages: state.ages, wealth: state.wealth,
       busRoutes: state.busRoutes.map(r => ({ stations: r.stations, path: r.path })),
@@ -3298,6 +3368,7 @@ function load(){
     state.goods = d.goods ?? 0;
     state.year = d.year ?? 2025;
     state.month = d.month ?? 1;
+    state.season = d.season ?? 0;
     state.grid = d.grid.map(t => (B[t] && B[t].cost > 0) || TERRAIN[t] ? t : 'empty');
     state.levels = Array.isArray(d.levels) && d.levels.length === N ? d.levels.map(v => clamp(v|0, 0, 2)) : new Array(N).fill(0);
     state.variants = Array.isArray(d.variants) && d.variants.length === N ? d.variants.map(v => clamp(v|0, 0, 2)) : new Array(N).fill(0);
@@ -3307,7 +3378,7 @@ function load(){
     state.showCoverage = !!d.showCoverage;
     state.budgets = Object.assign({ police:100, fire:100, edu:100, health:100 }, d.budgets || {});
     state.policies = Object.assign({ eco:false, transit:false, healthcare:false, subsidy:false }, d.policies || {});
-    state.trade = Object.assign({ buyPower: 0, buyWater: 0, buyGoods: 0 }, d.trade || {});
+    state.trade = Object.assign({ buyPower: 0, buyWater: 0, buyGoods: 0, sellPower: 0, sellWater: 0, sellGoods: 0 }, d.trade || {});
     state.theme = d.theme || 'modern';
     state.log = Array.isArray(d.log) ? d.log.slice(0, 7) : [];
     state.history = Array.isArray(d.history) ? d.history.slice(-60) : [];
@@ -3386,6 +3457,12 @@ function init(){
   $('vBuyWater').textContent = state.trade.buyWater;
   buyGoodsEl.value = state.trade.buyGoods;
   $('vBuyGoods').textContent = state.trade.buyGoods;
+  sellPowerEl.value = state.trade.sellPower || 0;
+  $('vSellPower').textContent = state.trade.sellPower || 0;
+  sellWaterEl.value = state.trade.sellWater || 0;
+  $('vSellWater').textContent = state.trade.sellWater || 0;
+  sellGoodsEl.value = state.trade.sellGoods || 0;
+  $('vSellGoods').textContent = state.trade.sellGoods || 0;
 
   invalidate();
   analyze(); 
