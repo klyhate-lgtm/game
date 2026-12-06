@@ -1,0 +1,2133 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
+<title>詭冥秘史 · 單人冒險</title>
+<style>
+:root{
+  --bg:#0f0c08; --panel:#1e1710; --panel2:#2a2015; --panel3:#3a2c1a;
+  --border:#6b4f1d; --border2:#8a6a24;
+  --gold:#d4af37; --gold-dim:#8a7020;
+  --text:#e8dcc0; --text-dim:#a89b82; --text-faint:#6b6250;
+  --blood:#a02020; --green:#4a7a3a; --blue:#3a5a8a; --purple:#6a3a8a;
+  --shadow:rgba(0,0,0,.6);
+}
+*{box-sizing:border-box; -webkit-tap-highlight-color:transparent;}
+html,body{margin:0;padding:0;height:100%;}
+body{
+  font-family:Georgia,'Songti TC','Noto Serif TC',serif;
+  background:
+    radial-gradient(ellipse at 50% 0%, rgba(80,60,20,.18), transparent 60%),
+    radial-gradient(ellipse at 50% 100%, rgba(60,20,20,.15), transparent 60%),
+    repeating-linear-gradient(0deg, rgba(255,255,255,.012) 0 1px, transparent 1px 3px),
+    linear-gradient(160deg,#0f0c08 0%,#161009 40%,#0c0906 100%);
+  color:var(--text);
+  min-height:100vh; overflow-x:hidden;
+  font-size:15px; line-height:1.55;
+}
+body::after{
+  content:''; position:fixed; inset:0; pointer-events:none; z-index:9999;
+  background:radial-gradient(ellipse at center, transparent 45%, rgba(0,0,0,.55) 100%);
+}
+#app{
+  max-width:1100px; margin:0 auto; padding:0 0 76px 0; position:relative; z-index:1;
+  min-height:100vh; display:flex; flex-direction:column;
+}
+.screen{display:none; flex-direction:column; flex:1;}
+.screen.active{display:flex;}
+
+/* ===== 通用元件 ===== */
+h1,h2,h3{font-weight:normal; color:var(--gold); margin:0 0 8px 0; letter-spacing:1px;}
+h1{font-size:clamp(22px,5vw,34px); text-align:center; text-shadow:0 2px 6px #000, 0 0 20px rgba(212,175,55,.25);}
+h2{font-size:clamp(17px,3.6vw,22px);}
+h3{font-size:15px; color:var(--gold-dim);}
+p{margin:0 0 8px 0;}
+.panel{
+  background:linear-gradient(180deg,var(--panel2),var(--panel));
+  border:1px solid var(--border); border-radius:8px; padding:12px;
+  box-shadow:0 2px 10px rgba(0,0,0,.5), inset 0 1px 0 rgba(255,255,255,.04);
+}
+.panel.inset{background:rgba(0,0,0,.25); box-shadow:inset 0 2px 8px rgba(0,0,0,.6);}
+button{
+  font-family:inherit; font-size:14px; cursor:pointer;
+  background:linear-gradient(180deg,#3a2c1a,#241b10);
+  color:var(--text); border:1px solid var(--border2); border-radius:6px;
+  padding:9px 14px; transition:all .15s; touch-action:manipulation;
+  box-shadow:0 2px 0 rgba(0,0,0,.4), inset 0 1px 0 rgba(255,255,255,.06);
+}
+button:hover:not(:disabled){background:linear-gradient(180deg,#4a3820,#2e2214); border-color:var(--gold); color:#fff;}
+button:active:not(:disabled){transform:translateY(1px); box-shadow:0 0 0 rgba(0,0,0,.4);}
+button:disabled{opacity:.35; cursor:not-allowed; filter:grayscale(.6);}
+button.primary{background:linear-gradient(180deg,#7a5a18,#4a3410); border-color:var(--gold); color:#fff5d8; font-weight:bold;}
+button.primary:hover:not(:disabled){background:linear-gradient(180deg,#9a7420,#5a4014);}
+button.danger{background:linear-gradient(180deg,#5a1a1a,#331010); border-color:#a04040;}
+button.ghost{background:transparent; border-color:var(--border);}
+button.small{font-size:12.5px; padding:6px 10px;}
+
+/* ===== 資源列 ===== */
+#resource-bar{
+  position:sticky; top:0; z-index:50;
+  background:linear-gradient(180deg,#1a130a,#100c07);
+  border-bottom:2px solid var(--border);
+  padding:7px 8px;
+  display:flex; gap:6px; overflow-x:auto; white-space:nowrap;
+  scrollbar-width:none;
+}
+#resource-bar::-webkit-scrollbar{display:none;}
+.res{
+  display:inline-flex; align-items:center; gap:4px; flex:0 0 auto;
+  background:rgba(0,0,0,.35); border:1px solid var(--border);
+  border-radius:20px; padding:3px 10px; font-size:13px;
+}
+.res b{color:var(--gold); font-weight:bold;}
+.res.warn b{color:#ff6b4a;}
+.res .ic{font-size:15px;}
+
+/* ===== 主區域 ===== */
+#main-area{flex:1; padding:12px; overflow-y:auto;}
+.card{
+  background:linear-gradient(180deg,#241b12,#1a130c);
+  border:1px solid var(--border); border-radius:10px; padding:14px;
+  margin-bottom:12px; box-shadow:0 4px 14px rgba(0,0,0,.5);
+  animation:fadeIn .35s ease;
+}
+@keyframes fadeIn{from{opacity:0; transform:translateY(6px);} to{opacity:1; transform:none;}}
+.card .title{font-size:17px; color:var(--gold); margin-bottom:6px;}
+.card .meta{font-size:12px; color:var(--text-dim); margin-bottom:8px;}
+.card .desc{color:var(--text); margin-bottom:10px;}
+.tag{display:inline-block; font-size:11.5px; padding:1px 8px; border-radius:10px; margin-right:5px; border:1px solid;}
+.tag.d{color:#c9a06a; border-color:#6b4f1d; background:rgba(107,79,29,.15);}
+.tag.s{color:#8ab87a; border-color:#4a7a3a; background:rgba(74,122,58,.15);}
+.tag.w{color:#7a9ac8; border-color:#3a5a8a; background:rgba(58,90,138,.15);}
+.tag.t{color:#c88ad8; border-color:#6a3a8a; background:rgba(106,58,138,.15);}
+
+/* ===== 骰子 ===== */
+.dice-row{display:flex; flex-wrap:wrap; gap:6px; margin:8px 0; align-items:center;}
+.die{
+  width:34px; height:34px; border-radius:6px; display:flex; align-items:center; justify-content:center;
+  font-weight:bold; font-size:16px; border:1px solid; flex:0 0 auto;
+}
+.die.black{background:linear-gradient(180deg,#3a3a3a,#1a1a1a); border-color:#666; color:#eee;}
+.die.black.six{background:linear-gradient(180deg,#7a6a10,#4a3a08); border-color:var(--gold); color:#ffe88a; box-shadow:0 0 10px rgba(212,175,55,.5);}
+.die.red{background:linear-gradient(180deg,#5a1a1a,#2a0808); border-color:#a04040; color:#ffb0b0;}
+.die.red.six{background:linear-gradient(180deg,#a02020,#5a0808); border-color:#ff6060; color:#fff; box-shadow:0 0 10px rgba(255,60,60,.5);}
+
+/* ===== 按鈕群 ===== */
+.btn-row{display:flex; gap:8px; flex-wrap:wrap; margin-top:10px;}
+.btn-row.right{justify-content:flex-end;}
+
+/* ===== 底部導航 ===== */
+#bottom-nav{
+  position:fixed; bottom:0; left:0; right:0; z-index:60;
+  background:linear-gradient(180deg,#1a130a,#0c0906);
+  border-top:2px solid var(--border);
+  display:flex; justify-content:space-around; padding:6px 4px;
+  max-width:1100px; margin:0 auto;
+}
+#bottom-nav button{
+  flex:1; background:none; border:none; box-shadow:none;
+  color:var(--text-dim); font-size:11.5px; padding:6px 2px;
+  display:flex; flex-direction:column; align-items:center; gap:2px;
+}
+#bottom-nav button .ic{font-size:18px;}
+#bottom-nav button:hover:not(:disabled){color:var(--gold); background:none;}
+#bottom-nav button.active{color:var(--gold);}
+
+/* ===== 模態 ===== */
+#modal-layer{
+  position:fixed; inset:0; z-index:200; display:none;
+  background:rgba(0,0,0,.78); backdrop-filter:blur(3px);
+  align-items:center; justify-content:center; padding:14px;
+}
+#modal-layer.show{display:flex;}
+.modal{
+  background:linear-gradient(180deg,#241b12,#15100a);
+  border:2px solid var(--border2); border-radius:12px;
+  max-width:680px; width:100%; max-height:88vh; display:flex; flex-direction:column;
+  box-shadow:0 10px 40px rgba(0,0,0,.8), 0 0 60px rgba(212,175,55,.08);
+  animation:modalIn .25s ease;
+}
+@keyframes modalIn{from{opacity:0; transform:scale(.94);} to{opacity:1; transform:scale(1);}}
+.modal-header{padding:14px 16px 8px; border-bottom:1px solid var(--border); flex:0 0 auto;}
+.modal-header h2{margin:0;}
+.modal-body{padding:14px 16px; overflow-y:auto; flex:1; color:var(--text);}
+.modal-footer{padding:10px 16px 14px; border-top:1px solid var(--border); flex:0 0 auto; display:flex; gap:8px; justify-content:flex-end; flex-wrap:wrap;}
+
+/* ===== 說明文件樣式 ===== */
+.guide h3{color:var(--gold); margin:16px 0 6px; font-size:16px; border-left:3px solid var(--gold); padding-left:8px;}
+.guide h3:first-child{margin-top:0;}
+.guide p{color:var(--text); margin:0 0 8px;}
+.guide ul{margin:0 0 8px; padding-left:20px; color:var(--text);}
+.guide li{margin-bottom:4px;}
+.guide .hl{color:var(--gold); font-weight:bold;}
+.guide .box{background:rgba(0,0,0,.3); border:1px solid var(--border); border-radius:6px; padding:8px 10px; margin:8px 0; font-size:13.5px;}
+.guide .box b{color:var(--gold);}
+
+/* ===== Toast ===== */
+#toast-layer{position:fixed; bottom:80px; left:50%; transform:translateX(-50%); z-index:300; display:flex; flex-direction:column; gap:6px; align-items:center; pointer-events:none; width:90%; max-width:400px;}
+.toast{
+  background:linear-gradient(180deg,#3a2c1a,#1a130c); border:1px solid var(--gold-dim);
+  color:var(--text); padding:9px 16px; border-radius:20px; font-size:13.5px;
+  box-shadow:0 4px 20px rgba(0,0,0,.7); animation:toastIn .3s ease; text-align:center;
+}
+@keyframes toastIn{from{opacity:0; transform:translateY(14px);} to{opacity:1; transform:none;}}
+.toast.out{animation:toastOut .3s ease forwards;}
+@keyframes toastOut{to{opacity:0; transform:translateY(-10px);}}
+
+/* ===== 戰鬥墊 ===== */
+.battlemat{display:flex; gap:6px; overflow-x:auto; padding:8px 2px; margin:8px 0; scrollbar-width:thin;}
+.sector{
+  flex:1 0 96px; min-width:96px; min-height:120px; border:1px solid var(--border);
+  border-radius:8px; background:rgba(0,0,0,.25); padding:6px;
+  display:flex; flex-direction:column; align-items:center; gap:4px;
+  position:relative; transition:all .2s;
+}
+.sector.active{border-color:var(--gold); box-shadow:inset 0 0 20px rgba(212,175,55,.15);}
+.sector .lbl{font-size:10.5px; color:var(--text-faint); position:absolute; top:2px; left:6px;}
+.unit{
+  width:100%; text-align:center; font-size:11.5px; padding:4px 2px; border-radius:6px;
+  background:rgba(40,30,18,.8); border:1px solid var(--border);
+}
+.unit.hero{border-color:var(--gold); background:rgba(80,60,20,.7); color:#ffe88a;}
+.unit.boss{border-color:var(--blood); background:rgba(80,20,20,.7); color:#ffb0b0;}
+.unit.minion{border-color:#555; color:#ccc;}
+.unit .em{font-size:18px; display:block; line-height:1.2;}
+.unit .hp{font-size:10.5px; color:var(--text-dim);}
+.unit.dead{opacity:.3; text-decoration:line-through;}
+
+/* ===== 歷史 ===== */
+.hist-item{border-left:3px solid var(--border); padding:6px 10px; margin-bottom:6px; font-size:13px; background:rgba(0,0,0,.2); border-radius:0 6px 6px 0;}
+.hist-item.ok{border-left-color:var(--green);}
+.hist-item.bad{border-left-color:var(--blood);}
+.hist-item.info{border-left-color:var(--blue);}
+.hist-item .t{color:var(--text-dim); font-size:11px;}
+
+/* ===== 表單 ===== */
+select,input[type=text]{
+  font-family:inherit; font-size:14px; background:#1a130c; color:var(--text);
+  border:1px solid var(--border); border-radius:6px; padding:8px 10px; width:100%;
+}
+select:focus,input:focus{outline:none; border-color:var(--gold);}
+.field{margin-bottom:10px;}
+.field label{display:block; font-size:13px; color:var(--gold-dim); margin-bottom:4px;}
+
+/* ===== 選項卡 ===== */
+.tabs{display:flex; gap:4px; margin-bottom:10px; overflow-x:auto; padding-bottom:2px;}
+.tabs button{flex:0 0 auto; font-size:13px; padding:6px 12px; border-radius:6px 6px 0 0; background:rgba(0,0,0,.3); border-bottom:2px solid transparent;}
+.tabs button.active{background:var(--panel2); border-bottom-color:var(--gold); color:var(--gold);}
+
+/* ===== 響應式 ===== */
+@media(max-width:600px){
+  #main-area{padding:8px;}
+  .card{padding:11px;}
+  .die{width:30px; height:30px; font-size:14px;}
+  .sector{flex:0 0 80px; min-width:80px; min-height:100px;}
+  button{font-size:13.5px; padding:8px 12px;}
+}
+@media(max-width:400px){
+  .sector{flex:0 0 70px; min-width:70px;}
+}
+
+/* 打字機 */
+.typewriter{min-height:1.6em;}
+.typing-cursor::after{content:'▍'; animation:blink .8s infinite; color:var(--gold);}
+@keyframes blink{50%{opacity:0;}}
+
+/* 進度條 */
+.bar{height:8px; background:rgba(0,0,0,.5); border-radius:4px; overflow:hidden; border:1px solid var(--border);}
+.bar > i{display:block; height:100%; background:linear-gradient(90deg,#7a5a18,var(--gold)); transition:width .3s;}
+.bar.hp > i{background:linear-gradient(90deg,#6a1010,#c04040);}
+.bar.xp > i{background:linear-gradient(90deg,#2a5a2a,#5aaa5a);}
+
+.hidden{display:none !important;}
+.center{text-align:center;}
+.muted{color:var(--text-dim); font-size:13px;}
+.gold-txt{color:var(--gold);}
+.small{font-size:12.5px;}
+</style>
+</head>
+<body>
+<div id="app">
+
+  <!-- 開場/說明 -->
+  <div id="screen-intro" class="screen active">
+    <div style="padding:20px 16px; max-width:640px; margin:0 auto; width:100%;">
+      <h1>詭冥秘史</h1>
+      <p class="center muted" style="margin-bottom:20px;">GRIMLORE · 單人黑暗奇幻冒險</p>
+      <div class="card">
+        <div class="desc" id="intro-text"></div>
+      </div>
+      <div class="btn-row" style="justify-content:center; margin-top:20px;">
+        <button class="primary" id="btn-start-intro">📖 閱讀遊戲說明</button>
+      </div>
+      <div class="btn-row" style="justify-content:center; margin-top:8px;">
+        <button class="ghost" id="btn-load-intro">💾 讀取存檔</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- 角色創建 -->
+  <div id="screen-create" class="screen">
+    <div style="padding:16px; max-width:640px; margin:0 auto; width:100%;">
+      <h2>⚔️ 創建你的冒險者</h2>
+      <div class="card">
+        <div class="field">
+          <label>角色名稱</label>
+          <input type="text" id="in-name" maxlength="12" placeholder="輸入角色名稱">
+        </div>
+        <div class="field">
+          <label>種族（決定起始特性）</label>
+          <select id="in-race"></select>
+          <div class="muted small" id="race-desc" style="margin-top:4px;"></div>
+        </div>
+        <div class="field">
+          <label>角色定位（僅風味，不影響機制）</label>
+          <select id="in-role">
+            <option>冒險者</option><option>戰士</option><option>法師</option>
+            <option>盜賊</option><option>牧師</option><option>遊俠</option>
+          </select>
+        </div>
+        <div class="field">
+          <label>將一項屬性提升至 2D6</label>
+          <select id="in-attr"></select>
+        </div>
+        <div class="field">
+          <label>將一項技能提升至 2D6</label>
+          <select id="in-skill"></select>
+        </div>
+        <div class="field">
+          <label>起始物品（建議選擇武器）</label>
+          <select id="in-item"></select>
+        </div>
+        <div class="btn-row right">
+          <button class="primary" id="btn-create-go">踏上旅程 ▶</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- 主遊戲 -->
+  <div id="screen-game" class="screen">
+    <div id="resource-bar"></div>
+    <div id="main-area"></div>
+  </div>
+
+  <!-- 底部導覽 -->
+  <nav id="bottom-nav" style="display:none;">
+    <button data-nav="guide"><span class="ic">📖</span>說明</button>
+    <button data-nav="character"><span class="ic">🧙</span>角色</button>
+    <button data-nav="history"><span class="ic">📜</span>歷史</button>
+    <button data-nav="save"><span class="ic">💾</span>存檔</button>
+    <button data-nav="load"><span class="ic">📂</span>讀檔</button>
+    <button data-nav="sound"><span class="ic">🔊</span>音效</button>
+  </nav>
+</div>
+
+<div id="modal-layer"></div>
+<div id="toast-layer"></div>
+
+<script>
+"use strict";
+/* ============================================================
+   詭冥秘史 · 單人網頁版
+   基於 GRIMLORE 桌遊規則書（作者 Heiko Jacobs, 2023-2025）
+   ============================================================ */
+
+/* ============================================================
+   一、遊戲資料
+   ============================================================ */
+
+const ATTRIBUTES = {
+  might:'力量', agility:'敏捷', social:'社交', arcane:'奧術'
+};
+
+const SKILLS = {
+  oneHanded:'單手武器', twoHanded:'雙手武器', defend:'防禦', crafting:'製作',
+  ranged:'遠程', evade:'閃避', mechanics:'機械', stealth:'潛行',
+  magic:'魔法', divine:'神術', lore:'學識', insight:'洞察',
+  leadership:'領導', nature:'自然', persuade:'說服', intimidate:'恐嚇'
+};
+
+// 種族（對應規則書種族特性表）
+const RACES = {
+  human:      {name:'人類',        trait:'天命',     desc:'命運點上限 +1', effect:{destinyMax:1}},
+  elf:        {name:'精靈',        trait:'博學',     desc:'任何學識檢定獲得優勢', effect:{advSkill:'lore'}},
+  dwarf:      {name:'矮人',        trait:'工匠',     desc:'任何製作檢定獲得優勢', effect:{advSkill:'crafting'}},
+  orc:        {name:'獸人',        trait:'不屈',     desc:'最大能量 +1', effect:{energyMax:1}},
+  halfling:   {name:'半身人',      trait:'靈巧',     desc:'任何閃避檢定獲得優勢', effect:{advSkill:'evade'}},
+  darkElf:    {name:'黑暗精靈',    trait:'織影',     desc:'任何魔法檢定獲得優勢', effect:{advSkill:'magic'}},
+  darkling:   {name:'暗裔',        trait:'刃生',     desc:'任何單手武器檢定獲得優勢', effect:{advSkill:'oneHanded'}},
+  ratkin:     {name:'鼠人',        trait:'夜生',     desc:'任何潛行檢定獲得優勢', effect:{advSkill:'stealth'}},
+  wolfkin:    {name:'狼人',        trait:'生存專家', desc:'自然檢定成功則本回合免消耗口糧', effect:{survivalist:true}},
+  halfDemon:  {name:'半惡魔',      trait:'魔性',     desc:'任何恐嚇檢定獲得優勢', effect:{advSkill:'intimidate'}},
+  malvorian:  {name:'瑪爾沃人',    trait:'森之血',   desc:'神術檢定成功恢復 1 能量', effect:{sylvanic:true}},
+  gloomDwarf: {name:'幽暗矮人',    trait:'盾生',     desc:'持盾防禦獲得優勢', effect:{shield:true}}
+};
+
+// 武器（基礎物品表）
+const WEAPONS = [
+  {id:'dagger',    name:'匕首',     skill:'oneHanded', attr:'agility', dmg:'穿刺', cost:4, up:2, ranged:0, large:false, traits:''},
+  {id:'firebolt',  name:'火焰箭',   skill:'magic',     attr:'arcane',  dmg:'火焰', cost:4, up:0, ranged:3, large:false, traits:'遠程(3)'},
+  {id:'frostbolt', name:'寒霜箭',   skill:'magic',     attr:'arcane',  dmg:'寒冷', cost:4, up:0, ranged:3, large:false, traits:'遠程(3)'},
+  {id:'greataxe',  name:'巨斧',     skill:'twoHanded', attr:'might',   dmg:'揮砍', cost:8, up:4, ranged:0, large:true,  traits:'大型、升級(2)'},
+  {id:'greatclub', name:'巨棒',     skill:'twoHanded', attr:'might',   dmg:'碾壓', cost:8, up:4, ranged:0, large:true,  traits:'大型、升級(2)'},
+  {id:'greatsword',name:'巨劍',     skill:'twoHanded', attr:'might',   dmg:'揮砍', cost:8, up:4, ranged:0, large:true,  traits:'大型、升級(2)'},
+  {id:'handaxe',   name:'手斧',     skill:'oneHanded', attr:'might',   dmg:'揮砍', cost:4, up:2, ranged:0, large:false, traits:''},
+  {id:'crossbow',  name:'輕弩',     skill:'ranged',    attr:'agility', dmg:'穿刺', cost:8, up:4, ranged:4, large:true,  traits:'大型、遠程(4)'},
+  {id:'lighthammer',name:'輕型錘',  skill:'oneHanded', attr:'might',   dmg:'碾壓', cost:4, up:2, ranged:0, large:false, traits:''},
+  {id:'lightning', name:'閃電箭',   skill:'magic',     attr:'arcane',  dmg:'電擊', cost:4, up:0, ranged:3, large:false, traits:'遠程(3)'},
+  {id:'longspear', name:'長矛',     skill:'twoHanded', attr:'might',   dmg:'穿刺', cost:8, up:4, ranged:0, large:true,  traits:'大型、升級(2)'},
+  {id:'mace',      name:'釘頭錘',   skill:'oneHanded', attr:'might',   dmg:'碾壓', cost:4, up:2, ranged:0, large:false, traits:''},
+  {id:'quarterstaff',name:'長棍',   skill:'twoHanded', attr:'might',   dmg:'碾壓', cost:4, up:2, ranged:0, large:true,  traits:'大型、升級(2)'},
+  {id:'shortbow',  name:'短弓',     skill:'ranged',    attr:'agility', dmg:'穿刺', cost:4, up:2, ranged:4, large:true,  traits:'大型、射程(4)'},
+  {id:'shortspear',name:'短矛',     skill:'oneHanded', attr:'might',   dmg:'穿刺', cost:4, up:2, ranged:0, large:false, traits:'遠程(3)'},
+  {id:'shortsword',name:'短劍',     skill:'oneHanded', attr:'agility', dmg:'揮砍', cost:4, up:2, ranged:0, large:false, traits:'遠程(3)'},
+  {id:'longsword', name:'長劍',     skill:'oneHanded', attr:'might',   dmg:'揮砍', cost:16, up:8, ranged:0, large:false, traits:'附魔(3)', advanced:true},
+  {id:'battleaxe', name:'戰斧',     skill:'oneHanded', attr:'might',   dmg:'揮砍', cost:16, up:8, ranged:0, large:false, traits:'附魔(3)', advanced:true},
+  {id:'longbow',   name:'長弓',     skill:'ranged',    attr:'agility', dmg:'穿刺', cost:16, up:8, ranged:6, large:true,  traits:'大型、遠程(6)、附魔(2)', advanced:true},
+];
+
+// 護甲/雜項（基礎物品表）
+const GEAR = [
+  {id:'chainmail', name:'鎖子甲',     cost:4,  traits:'揮砍抗性、笨重', type:'armor', resist:'揮砍'},
+  {id:'hidearmor', name:'獸皮甲',     cost:4,  traits:'碾壓抗性', type:'armor', resist:'碾壓'},
+  {id:'leather',   name:'皮甲',       cost:4,  traits:'碾壓抗性', type:'armor', resist:'碾壓'},
+  {id:'padded',    name:'襯墊甲',     cost:4,  traits:'碾壓抗性', type:'armor', resist:'碾壓'},
+  {id:'scale',     name:'鱗甲',       cost:4,  traits:'揮砍抗性、笨重', type:'armor', resist:'揮砍'},
+  {id:'robes',     name:'長袍',       cost:2,  traits:'附魔(3)', type:'armor', resist:null},
+  {id:'smallshield',name:'小盾',      cost:4,  traits:'遠程格擋', type:'shield'},
+  {id:'largeshield',name:'大盾',      cost:8,  traits:'遠程格擋、笨重', type:'shield'},
+  {id:'rations',   name:'口糧',       cost:1,  traits:'棄置：+1 口糧', type:'consumable'},
+  {id:'energyPotion',name:'小型能量藥水', cost:4, traits:'棄置：+2 能量', type:'consumable'},
+  {id:'bedroll',   name:'鋪蓋卷',     cost:1,  traits:'棄置：休息時+1 能量', type:'consumable'},
+  {id:'campfire',  name:'營火',       cost:2,  traits:'棄置：休息時+2 能量', type:'consumable'},
+  {id:'crystal',   name:'水晶',       cost:2,  traits:'棄置：採集+2 精華', type:'consumable'},
+  {id:'gem',       name:'寶石',       cost:2,  traits:'棄置：採集+1 精華', type:'consumable'},
+  {id:'harvest',   name:'採集工具',   cost:2,  traits:'棄置：採集+2 有機材料', type:'consumable'},
+  {id:'tome',      name:'典籍',       cost:2,  traits:'棄置：優勢——學識', type:'consumable'},
+  {id:'thieves',   name:'盜賊工具',   cost:2,  traits:'棄置：優勢——機械', type:'consumable'},
+  {id:'smokebomb', name:'煙霧彈',     cost:2,  traits:'棄置：優勢——潛行', type:'consumable'},
+];
+
+// 敵人池（依怪物生成器精神設計）
+const ENEMY_POOL = [
+  {key:'goblin',  boss:'哥布林軍閥',   minion:'哥布林爪牙', dmgType:'揮砍', bossHp:6, minionHp:1, bossDmg:2, minionDmg:1, gold:3, xp:3, traits:['靈活(1)']},
+  {key:'skeleton',boss:'骸骨騎士',     minion:'骷髏兵',     dmgType:'揮砍', bossHp:8, minionHp:2, bossDmg:2, minionDmg:1, gold:4, xp:4, traits:['抗性(穿刺)']},
+  {key:'wolf',    boss:'血牙狼王',     minion:'野狼',       dmgType:'穿刺', bossHp:5, minionHp:1, bossDmg:2, minionDmg:1, gold:2, xp:3, traits:['靈活(2)']},
+  {key:'bandit',  boss:'強盜首領',     minion:'強盜',       dmgType:'揮砍', bossHp:7, minionHp:1, bossDmg:2, minionDmg:1, gold:5, xp:3, traits:['反擊(1)']},
+  {key:'cultist', boss:'邪教祭司',     minion:'邪教徒',     dmgType:'暗影', bossHp:6, minionHp:1, bossDmg:2, minionDmg:1, gold:4, xp:4, traits:['魔法防禦(2)']},
+  {key:'spider',  boss:'巨型蜘蛛女王', minion:'洞穴蜘蛛',   dmgType:'毒素', bossHp:6, minionHp:1, bossDmg:1, minionDmg:1, gold:2, xp:3, traits:['毒素(2)']},
+  {key:'undead',  boss:'幽魂領主',     minion:'怨靈',       dmgType:'暗影', bossHp:9, minionHp:2, bossDmg:2, minionDmg:1, gold:5, xp:5, traits:['恐懼(2)']},
+  {key:'troll',   boss:'洞穴巨魔',     minion:'巨魔幼體',   dmgType:'碾壓', bossHp:12, minionHp:3, bossDmg:3, minionDmg:1, gold:6, xp:6, traits:['再生(2)']},
+  {key:'elemental',boss:'火焰元素',    minion:'火苗',       dmgType:'火焰', bossHp:8, minionHp:1, bossDmg:2, minionDmg:1, gold:4, xp:5, traits:['抗性(火焰)']},
+  {key:'dragon',  boss:'幼龍',         minion:'龍裔侍從',   dmgType:'火焰', bossHp:14, minionHp:2, bossDmg:3, minionDmg:1, gold:10, xp:8, traits:['重甲(2)','遠程(3)']},
+];
+
+/* ------------------------------------------------------------
+   事件表（80 個預設事件）
+   欄位：n=名稱, a=屬性, s=技能, r=成功獎勵, p=失敗懲罰,
+        d=描述, sf=成功文字, ff=失敗文字
+   ------------------------------------------------------------ */
+const EVENTS = {
+/* ===== 地城 D01–D16 ===== */
+D01:{n:'被遺忘工匠的祭壇',a:'arcane',s:'lore',r:{essence:1,xp:1},
+  d:'塵封的祭壇上刻滿古老工匠的祈願符文，空氣中瀰漫著執念。',
+  sf:'你解讀了符文，工匠之魂安息，留下凝結的精華。',ff:'符文灼傷你的神智，你頭痛欲裂。'},
+D02:{n:'被施咒的林地',a:'arcane',s:'magic',r:{essence:2,xp:1},
+  d:'扭曲的樹木彼此低語，藤蔓緩緩蠕動。',
+  sf:'你驅散了詛咒，林地恢復寂靜。',ff:'詛咒滲入骨髓，你感到虛弱。'},
+D03:{n:'凶兆符文之室',a:'arcane',s:'lore',r:{essence:1,gold:3,xp:1},
+  d:'地面刻滿不祥符文，中央石台閃爍微光。',
+  sf:'你辨識出安全路徑，取走石台上的財寶。',ff:'符文爆閃，你被震退。'},
+D04:{n:'不安幽靈之室',a:'arcane',s:'divine',r:{essence:1,xp:2},
+  d:'哀嚎的幽靈徘徊不去，訴說著未竟之事。',
+  sf:'你安撫了幽靈，它化為光點消散。',ff:'幽靈的悲鳴刺穿你的靈魂。'},
+D05:{n:'附魔屏障',a:'arcane',s:'magic',r:{xp:2,clue:1},
+  d:'一道半透明的奧術屏障擋住去路。',
+  sf:'你找到了屏障的弱點並將其瓦解。',ff:'屏障反彈，你被彈開。'},
+D06:{n:'火焰元素鍛爐',a:'might',s:'crafting',r:{ore:2,xp:1},
+  d:'灼熱的鍛爐仍在運轉，火焰元素在其中翻騰。',
+  sf:'你取出未完成的礦石，元素暫時平息。',ff:'烈焰灼傷你的手臂。'},
+D07:{n:'受詛知識花園',a:'arcane',s:'lore',r:{essence:2,xp:1},
+  d:'枯萎的花園中央，一本書懸浮在半空。',
+  sf:'你讀懂書頁上的知識，精華凝聚成形。',ff:'書頁上的詛咒反噬你的心智。'},
+D08:{n:'神聖鍛爐',a:'arcane',s:'divine',r:{essence:1,xp:2},
+  d:'聖潔的光芒自鍛爐中溢出，驅散黑暗。',
+  sf:'你向鍛爐祈禱，獲得祝福。',ff:'你的不敬觸怒了聖光。'},
+D09:{n:'被遺忘知識的圖書館',a:'arcane',s:'lore',r:{clue:2,xp:2},
+  d:'無盡的書架延伸至黑暗深處。',
+  sf:'你在書海中找到關鍵線索。',ff:'灰塵嗆入氣管，你什麼也沒找到。'},
+D10:{n:'魔法謎題',a:'arcane',s:'magic',r:{xp:2,essence:1},
+  d:'懸浮的符文組成一道謎題。',
+  sf:'你解開了謎題，奧術能量湧入體內。',ff:'謎題重置，你感到挫敗。'},
+D11:{n:'元素匯聚樞紐',a:'arcane',s:'magic',r:{essence:3,xp:2},
+  d:'四大元素在此交會，形成耀眼的漩渦。',
+  sf:'你引導元素能量，凝聚成精華。',ff:'元素失控，你被灼傷。'},
+D12:{n:'受詛學者的遺物',a:'arcane',s:'lore',r:{clue:2,xp:2},
+  d:'一件被詛咒的遺物靜靜躺在石棺上。',
+  sf:'你破解了遺物的詛咒，取得其中的線索。',ff:'詛咒的陰影纏上了你。'},
+D13:{n:'失落學者的秘密',a:'arcane',s:'insight',r:{clue:3,xp:2},
+  d:'牆上的壁畫暗示著一個被隱藏的秘密。',
+  sf:'你看穿了壁畫的暗示，找到了秘密。',ff:'你被壁畫中的幻象迷惑。'},
+D14:{n:'隕落神祇的神殿',a:'arcane',s:'divine',r:{essence:2,xp:3},
+  d:'破敗的神殿中，神像的雙目仍微微發亮。',
+  sf:'你向隕落的神祇致意，獲得遺澤。',ff:'褻瀆的舉動引來神罰。'},
+D15:{n:'恐懼寶庫',a:'agility',s:'stealth',r:{gold:5,xp:2},
+  d:'寶庫的入口被陷阱層層保護。',
+  sf:'你悄無聲息地繞過陷阱，取走財寶。',ff:'陷阱觸發，你被劃傷。'},
+D16:{n:'低語雕像',a:'arcane',s:'insight',r:{clue:2,xp:1},
+  d:'一尊石像在你靠近時低聲呢喃。',
+  sf:'你聽懂了低語，獲得線索。',ff:'低語化作尖叫，撕裂你的思緒。'},
+
+/* ===== 聚落 S01–S32 ===== */
+S01:{n:'荊棘之心的痛苦詛咒',a:'social',s:'persuade',r:{gold:4,clue:1,xp:2},
+  d:'村民們被荊棘詛咒，求你相助。',
+  sf:'你說服村民合力破除詛咒。',ff:'村民不信任你，將你趕走。'},
+S02:{n:'強盜對靜謐林的鉗制',a:'social',s:'intimidate',r:{gold:5,xp:2},
+  d:'強盜盤踞林邊，勒索過路商旅。',
+  sf:'你震懾住強盜，他們交出財物。',ff:'強盜反擊，你負傷逃離。'},
+S03:{n:'幽影的獸化詛咒',a:'social',s:'persuade',r:{clue:2,xp:2},
+  d:'村民一一化為野獸，人心惶惶。',
+  sf:'你安撫了村民，找出詛咒源頭。',ff:'恐慌蔓延，你被誤認為下咒者。'},
+S04:{n:'花冠的綻放詛咒',a:'social',s:'nature',r:{organics:2,gold:2,xp:1},
+  d:'花冠村的花卉異常瘋長，吞噬房屋。',
+  sf:'你以自然知識抑制了生長。',ff:'花粉使你昏迷。'},
+S05:{n:'熱沼的猩紅瘟疫',a:'social',s:'divine',r:{clue:2,xp:3},
+  d:'瘟疫肆虐，病患皮膚泛著猩紅。',
+  sf:'你施以援手，減緩了疫情。',ff:'你也被感染，虛弱不堪。'},
+S06:{n:'被詛咒的小村',a:'social',s:'insight',r:{clue:1,gold:3,xp:2},
+  d:'小村籠罩在不祥的氛圍中。',
+  sf:'你察覺到村民隱瞞的真相。',ff:'你被村民當成麻煩製造者。'},
+S07:{n:'綠洲堡的荒蕪',a:'social',s:'nature',r:{organics:3,xp:2},
+  d:'綠洲逐漸乾涸，居民陷入絕望。',
+  sf:'你找到了新的水源。',ff:'烈日使你脫水。'},
+S08:{n:'綠洲石的附魔地窖',a:'arcane',s:'lore',r:{essence:2,clue:1,xp:2},
+  d:'地窖中封印著古代附魔。',
+  sf:'你解讀了封印，取得精華。',ff:'封印反噬，你被彈飛。'},
+S09:{n:'夜輝的永恆夢境',a:'social',s:'insight',r:{clue:2,xp:2},
+  d:'居民沉溺於永不醒來的夢境。',
+  sf:'你喚醒了部分居民。',ff:'你也陷入了昏睡。'},
+S10:{n:'霜谷的永恆寒冬',a:'might',s:'nature',r:{organics:2,xp:2},
+  d:'永恆的寒冬籠罩著山谷。',
+  sf:'你找到了保暖的方法。',ff:'嚴寒侵蝕你的體力。'},
+S11:{n:'霜港的無盡寒冬',a:'social',s:'leadership',r:{gold:4,clue:1,xp:2},
+  d:'港口被冰封，居民困頓。',
+  sf:'你組織居民破冰。',ff:'你的指揮失當，眾人失望。'},
+S12:{n:'碎盾的爆裂恐懼',a:'agility',s:'evade',r:{xp:2,gold:3},
+  d:'爆炸陷阱四處潛伏。',
+  sf:'你靈巧地躲過所有爆炸。',ff:'爆炸波及了你。'},
+S13:{n:'海之眼',a:'social',s:'persuade',r:{clue:2,gold:2,xp:2},
+  d:'漁民們敬畏地談論著海中的巨眼。',
+  sf:'你從漁民口中套出關鍵情報。',ff:'漁民認為你招致厄運。'},
+S14:{n:'霧港的世仇',a:'social',s:'leadership',r:{clue:2,xp:3},
+  d:'兩大家族血仇難解。',
+  sf:'你成功調停雙方。',ff:'你被雙方同時敵視。'},
+S15:{n:'幽耙的迷霧',a:'agility',s:'stealth',r:{clue:2,xp:2},
+  d:'濃霧中隱藏著危險。',
+  sf:'你悄然穿過迷霧。',ff:'你迷失方向，耗費心力。'},
+S16:{n:'蔭溪的遺忘羈絆',a:'social',s:'insight',r:{clue:2,xp:2},
+  d:'居民遺忘了重要的往事。',
+  sf:'你幫他們找回記憶。',ff:'記憶的混亂使你頭痛。'},
+S17:{n:'霧港的幽靈困境',a:'arcane',s:'divine',r:{essence:1,clue:1,xp:2},
+  d:'幽靈困擾著港口。',
+  sf:'你安撫了幽靈。',ff:'幽靈的怨氣傷了你。'},
+S18:{n:'幽谷的糾纏詛咒',a:'arcane',s:'magic',r:{essence:2,xp:2},
+  d:'詛咒如藤蔓般糾纏著居民。',
+  sf:'你斬斷了詛咒。',ff:'詛咒轉移到了你身上。'},
+S19:{n:'餘燼瀑的鬧鬼',a:'arcane',s:'divine',r:{clue:2,xp:2},
+  d:'瀑布旁的廢屋鬧鬼。',
+  sf:'你淨化了廢屋。',ff:'鬼魂的尖叫震懾了你。'},
+S20:{n:'石港的冰巨魔',a:'might',s:'oneHanded',r:{gold:5,xp:3},
+  d:'冰巨魔襲擊港口。',
+  sf:'你擊退了冰巨魔。',ff:'巨魔的巨力使你重傷。'},
+S21:{n:'墓沼的活影',a:'arcane',s:'magic',r:{essence:2,xp:2},
+  d:'沼澤中的影子會自行移動。',
+  sf:'你驅散了活影。',ff:'影子纏繞你的腳踝。'},
+S22:{n:'沙馳的掠襲者',a:'might',s:'twoHanded',r:{gold:4,xp:2},
+  d:'沙漠掠襲者劫掠商隊。',
+  sf:'你擊退了掠襲者。',ff:'你被掠襲者擊傷。'},
+S23:{n:'沼影的掠襲者圍攻',a:'might',s:'defend',r:{gold:5,xp:3},
+  d:'沼影鎮被圍攻。',
+  sf:'你協助守住了小鎮。',ff:'你被圍攻的敵人擊倒。'},
+S24:{n:'暗井的凶案',a:'social',s:'insight',r:{clue:3,xp:2},
+  d:'井邊發生了離奇凶案。',
+  sf:'你找出了真兇。',ff:'你被當成嫌疑犯。'},
+S25:{n:'帷幕谷的夢魘',a:'social',s:'divine',r:{clue:2,xp:2},
+  d:'居民夜夜被夢魘糾纏。',
+  sf:'你驅散了夢魘。',ff:'夢魘侵入你的睡眠。'},
+S26:{n:'霜紗的永寒',a:'might',s:'nature',r:{organics:2,xp:2},
+  d:'寒氣不散。',
+  sf:'你找到了熱源。',ff:'你凍傷了。'},
+S27:{n:'學識林的預言',a:'arcane',s:'lore',r:{clue:3,xp:2},
+  d:'林中石碑刻著預言。',
+  sf:'你解讀了預言。',ff:'預言的文字使你眩暈。'},
+S28:{n:'塵港的無盡風暴',a:'agility',s:'evade',r:{gold:3,xp:2},
+  d:'沙塵暴侵襲港口。',
+  sf:'你躲過了風暴。',ff:'風暴使你遍體鱗傷。'},
+S29:{n:'銀影的封禁圖書館',a:'arcane',s:'lore',r:{clue:2,essence:1,xp:2},
+  d:'圖書館被封印。',
+  sf:'你解除了封印。',ff:'封印反噬。'},
+S30:{n:'石堡上空的飛龍之影',a:'might',s:'ranged',r:{gold:6,xp:3},
+  d:'飛龍盤旋在石堡上空。',
+  sf:'你擊退了飛龍。',ff:'飛龍的吐息灼傷了你。'},
+S31:{n:'影溪的暴政',a:'social',s:'intimidate',r:{clue:2,gold:3,xp:2},
+  d:'暴君統治著影溪。',
+  sf:'你震懾了暴君的爪牙。',ff:'你被暴君的手下追捕。'},
+S32:{n:'低語深淵',a:'arcane',s:'insight',r:{clue:3,xp:3},
+  d:'深淵中傳來低語。',
+  sf:'你聽懂了深淵的語言。',ff:'低語使你瘋狂。'},
+
+/* ===== 荒野 W01–W32 ===== */
+W01:{n:'低語拱門',a:'arcane',s:'insight',r:{clue:2,xp:1},
+  d:'拱門上的符文在低語。',
+  sf:'你聽懂了拱門的訊息。',ff:'低語使你迷失。'},
+W02:{n:'引路之光集會',a:'social',s:'leadership',r:{gold:3,xp:2},
+  d:'一群旅人正在集會。',
+  sf:'你贏得了他們的信任。',ff:'他們對你保持警惕。'},
+W03:{n:'消逝迴聲之橋',a:'arcane',s:'magic',r:{essence:1,xp:1},
+  d:'橋上迴盪著消逝的聲音。',
+  sf:'你解讀了迴聲。',ff:'迴聲使你失神。'},
+W04:{n:'冰封之心洞窟',a:'might',s:'nature',r:{essence:2,xp:2},
+  d:'洞窟中冰封著一顆心。',
+  sf:'你取出了冰封之心。',ff:'嚴寒凍僵了你的手。'},
+W05:{n:'聖物之室',a:'arcane',s:'divine',r:{essence:2,xp:2},
+  d:'聖物在石台上閃耀。',
+  sf:'你虔誠地取走聖物。',ff:'聖物的守護者攻擊你。'},
+W06:{n:'奧術之環',a:'arcane',s:'magic',r:{essence:2,xp:2},
+  d:'一圈符文在地面旋轉。',
+  sf:'你駕馭了奧術之環。',ff:'奧術能量燒灼你。'},
+W07:{n:'赤紅巨蛇巢穴',a:'agility',s:'evade',r:{gold:4,xp:2},
+  d:'巨蛇的巢穴中堆滿財寶。',
+  sf:'你靈巧地取走了財寶。',ff:'巨蛇的毒牙劃破你的皮膚。'},
+W08:{n:'永恆之陽沙漠廢墟',a:'might',s:'nature',r:{organics:2,xp:2},
+  d:'烈日下的廢墟中隱藏著補給。',
+  sf:'你找到了水源與補給。',ff:'烈日使你中暑。'},
+W09:{n:'霜縛者熔爐',a:'might',s:'crafting',r:{ore:3,xp:2},
+  d:'熔爐中凝結著霜鐵。',
+  sf:'你敲下了霜鐵。',ff:'冰火交加，你受了傷。'},
+W10:{n:'沼澤遺棄神廟',a:'arcane',s:'divine',r:{essence:1,clue:1,xp:2},
+  d:'神廟被沼澤吞沒。',
+  sf:'你在神廟中找到遺物。',ff:'沼氣使你昏迷。'},
+W11:{n:'午夜傳家寶畫廊',a:'agility',s:'stealth',r:{gold:5,xp:2},
+  d:'畫廊中展示著珍貴的傳家寶。',
+  sf:'你悄無聲息地取得了寶物。',ff:'警報響起，你倉皇逃離。'},
+W12:{n:'心木賢者林間空地',a:'social',s:'nature',r:{organics:2,clue:1,xp:2},
+  d:'賢者在林間空地等待。',
+  sf:'賢者傳授你自然知識。',ff:'賢者不悅地離去。'},
+W13:{n:'低語靈魂石窟',a:'arcane',s:'divine',r:{clue:2,xp:2},
+  d:'石窟中靈魂低語。',
+  sf:'你安撫了靈魂。',ff:'靈魂的怨念傷了你。'},
+W14:{n:'隱秘儀式小屋',a:'arcane',s:'lore',r:{clue:2,essence:1,xp:2},
+  d:'小屋中殘留著儀式痕跡。',
+  sf:'你解讀了儀式。',ff:'儀式殘留的能量反噬。'},
+W15:{n:'被遺忘神諭者的巢穴',a:'arcane',s:'insight',r:{clue:3,xp:3},
+  d:'神諭者的巢穴中迴盪著預言。',
+  sf:'你獲得了神諭。',ff:'預言使你混亂。'},
+W16:{n:'奧術守護者的藏書室',a:'arcane',s:'lore',r:{clue:2,essence:1,xp:2},
+  d:'守護者守護著藏書室。',
+  sf:'你通過了守護者的考驗。',ff:'守護者將你驅逐。'},
+W17:{n:'失落水手的燈塔',a:'social',s:'insight',r:{clue:2,gold:2,xp:2},
+  d:'燈塔中住著失憶的水手。',
+  sf:'你幫水手找回了記憶。',ff:'水手對你充滿敵意。'},
+W18:{n:'白銀宮廷化裝舞會',a:'social',s:'persuade',r:{gold:4,clue:1,xp:2},
+  d:'精靈貴族舉辦舞會。',
+  sf:'你在舞會中結識了貴族。',ff:'你在舞會中出醜。'},
+W19:{n:'暗影秘辛陵墓',a:'arcane',s:'lore',r:{clue:3,xp:2},
+  d:'陵墓中藏著秘密。',
+  sf:'你發掘出了秘密。',ff:'陵墓的機關傷了你。'},
+W20:{n:'四風修道院',a:'social',s:'divine',r:{clue:1,xp:2},
+  d:'僧侶們在修道院中修行。',
+  sf:'僧侶們為你祈福。',ff:'僧侶們認為你不潔。'},
+W21:{n:'迴響靈魂交匯處',a:'arcane',s:'insight',r:{clue:2,xp:2},
+  d:'靈魂在此交匯。',
+  sf:'你與靈魂交流。',ff:'靈魂的混亂影響了你。'},
+W22:{n:'低語之沙綠洲',a:'social',s:'nature',r:{organics:3,xp:1},
+  d:'綠洲中的沙子會低語。',
+  sf:'你安全地取水。',ff:'沙中的幻象使你迷失。'},
+W23:{n:'泥沼中的神諭者巢穴',a:'arcane',s:'divine',r:{clue:2,xp:2},
+  d:'神諭者潛伏在泥沼中。',
+  sf:'神諭者給了你指引。',ff:'泥沼使你陷落。'},
+W24:{n:'預言之水潭',a:'arcane',s:'insight',r:{clue:3,xp:2},
+  d:'水潭映出未來。',
+  sf:'你讀懂了水潭的預言。',ff:'預言使你心神不寧。'},
+W25:{n:'被遺忘聖所傳送門',a:'arcane',s:'magic',r:{essence:2,xp:3},
+  d:'傳送門已沉寂。',
+  sf:'你激活了傳送門。',ff:'傳送門的能量反噬。'},
+W26:{n:'低語真相聖所',a:'arcane',s:'lore',r:{clue:3,xp:2},
+  d:'聖所守護著真相。',
+  sf:'你獲得了真相。',ff:'真相使你痛苦。'},
+W27:{n:'詭秘之樹神龕',a:'social',s:'nature',r:{organics:2,xp:2},
+  d:'神龕前供奉著祭品。',
+  sf:'你虔誠獻祭，獲得祝福。',ff:'褻瀆的舉動觸怒樹靈。'},
+W28:{n:'蛇眼神殿',a:'agility',s:'evade',r:{gold:4,xp:2},
+  d:'蛇眼在黑暗中注視著你。',
+  sf:'你避開了蛇群的攻擊。',ff:'蛇咬傷了你。'},
+W29:{n:'奧術高塔',a:'arcane',s:'lore',r:{essence:3,xp:3},
+  d:'高塔中藏著奧術知識。',
+  sf:'你解讀了塔中的奧術。',ff:'奧術能量將你擊退。'},
+W30:{n:'塑暴者高塔',a:'arcane',s:'magic',r:{essence:2,xp:2},
+  d:'高塔頂端雷雲密佈。',
+  sf:'你引導了雷電。',ff:'雷電擊中了你。'},
+W31:{n:'鐵王寶庫',a:'agility',s:'mechanics',r:{gold:6,xp:3},
+  d:'寶庫的鎖極其複雜。',
+  sf:'你打開了寶庫。',ff:'鎖的機關傷了你的手。'},
+W32:{n:'被棄靈魂的戰號',a:'might',s:'leadership',r:{gold:4,xp:2},
+  d:'戰號聲迴盪在荒野。',
+  sf:'你駕馭了戰號的力量。',ff:'戰號聲使你耳鳴不止。'}
+};
+
+/* ============================================================
+   二、遊戲狀態
+   ============================================================ */
+
+let S = null;
+let soundOn = true;
+let audioCtx = null;
+
+function defaultState(){
+  return {
+    version:1,
+    phase:'INTRO',        // INTRO | CREATE | IDLE | EVENT | COMBAT | SETTLEMENT | SCAVENGE | REST | SESSION_END | GAMEOVER
+    subphase:null,
+    party:{
+      name:'無名冒險團',
+      rations:10, gold:0, essence:0, ore:0, organics:0,
+      xp:0, globalClues:0, localClues:0,
+      characters:[],
+      activeIdx:0
+    },
+    round:1,
+    sessionLength:'short',   // short | long
+    sessionGoal:{dungeon:1, settlement:2, wilderness:2},
+    eventsDone:{dungeon:{ok:0,fail:0}, settlement:{ok:0,fail:0}, wilderness:{ok:0,fail:0}},
+    sessionEventsTotal:0,
+    // 事件進行中
+    currentEvent:null,
+    checkResult:null,
+    lastRoll:null,
+    combat:null,
+    quest:null,
+    // UI
+    history:[],
+    achievements:{},
+    log:[],
+    createdAt:Date.now()
+  };
+}
+
+/* ============================================================
+   三、工具函式
+   ============================================================ */
+
+function d6(){ return 1 + Math.floor(Math.random()*6); }
+function d100(){ return 1 + Math.floor(Math.random()*100); }
+function pick(arr){ return arr[Math.floor(Math.random()*arr.length)]; }
+function clamp(v,a,b){ return Math.max(a,Math.min(b,v)); }
+function esc(s){ return String(s).replace(/[&<>"']/g, c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c])); }
+
+function getChar(){ 
+  if(!S || !S.party.characters.length) return null;
+  return S.party.characters[S.party.activeIdx] || S.party.characters[0];
+}
+
+function toast(msg, ms=2200){
+  const layer = document.getElementById('toast-layer');
+  const t = document.createElement('div');
+  t.className = 'toast';
+  t.textContent = msg;
+  layer.appendChild(t);
+  setTimeout(()=>{ t.classList.add('out'); setTimeout(()=>t.remove(), 320); }, ms);
+}
+
+/* --- 音效（Web Audio 合成） --- */
+function initAudio(){
+  if(!audioCtx){
+    try{ audioCtx = new (window.AudioContext||window.webkitAudioContext)(); }catch(e){ audioCtx=null; }
+  }
+}
+function beep(freq=440, dur=0.06, type='sine', vol=0.06){
+  if(!soundOn) return;
+  initAudio();
+  if(!audioCtx) return;
+  try{
+    const o = audioCtx.createOscillator(), g = audioCtx.createGain();
+    o.type = type; o.frequency.value = freq;
+    g.gain.setValueAtTime(vol, audioCtx.currentTime);
+    g.gain.exponentialRampToValueAtTime(0.001, audioCtx.currentTime + dur);
+    o.connect(g); g.connect(audioCtx.destination);
+    o.start(); o.stop(audioCtx.currentTime + dur);
+  }catch(e){}
+}
+function sfxClick(){ beep(520,0.045,'square',0.05); }
+function sfxGood(){ beep(660,0.08,'sine',0.07); setTimeout(()=>beep(880,0.1,'sine',0.06),70); }
+function sfxBad(){ beep(220,0.12,'sawtooth',0.06); setTimeout(()=>beep(160,0.16,'sawtooth',0.05),100); }
+function sfxDice(){ beep(300+Math.random()*200,0.03,'square',0.03); }
+function sfxHurt(){ beep(140,0.14,'sawtooth',0.07); }
+
+/* ============================================================
+   四、角色與檢定
+   ============================================================ */
+
+function makeCharacter(opts){
+  const race = RACES[opts.race] || RACES.human;
+  const attrs = {might:1, agility:1, social:1, arcane:1};
+  const skills = {};
+  Object.keys(SKILLS).forEach(k=>skills[k]=1);
+  attrs[opts.attr] = 2;
+  skills[opts.skill] = 2;
+  let energyMax = 10;
+  let destinyMax = 2;
+  if(race.effect.energyMax) energyMax += race.effect.energyMax;
+  if(race.effect.destinyMax) destinyMax += race.effect.destinyMax;
+  return {
+    name: opts.name || '無名者',
+    race: opts.race,
+    raceName: race.name,
+    raceTrait: race.trait,
+    raceEffect: race.effect,
+    role: opts.role || '冒險者',
+    attributes: attrs,
+    skills,
+    energy: energyMax,
+    energyMax,
+    destiny: destinyMax,
+    destinyMax,
+    inventory: opts.item ? [opts.item] : [],
+    equipped: opts.item ? opts.item : null,
+    traits: [],
+    active: true,
+    defeated:false
+  };
+}
+
+// 取得目前角色攻擊時使用的武器
+function getWeapon(ch){
+  if(ch.equipped && ch.equipped.weapon) return ch.equipped;
+  for(const it of ch.inventory){ if(it.weapon) return it; }
+  return null;
+}
+
+// 技能檢定
+function performCheck(attrKey, skillKey, opts={}){
+  const ch = getChar();
+  if(!ch) return null;
+  const base = (ch.attributes[attrKey]||1) + (ch.skills[skillKey]||1);
+  let adv = opts.adv || 0;
+  let dis = opts.dis || 0;
+
+  // 種族優勢
+  if(ch.raceEffect && ch.raceEffect.advSkill === skillKey) adv += 1;
+
+  // 裝備優勢（簡化：武器技能對應）
+  const blackCount = clamp(base + adv, 1, 5);
+  const redCount = clamp(dis, 0, 4);
+
+  const black = [], red = [];
+  for(let i=0;i<blackCount;i++) black.push(d6());
+  for(let i=0;i<redCount;i++) red.push(d6());
+
+  const bSix = black.filter(x=>x===6).length;
+  const rSix = red.filter(x=>x===6).length;
+  const successes = bSix - rSix;
+
+  // 森之血
+  if(ch.raceEffect && ch.raceEffect.sylvanic && skillKey==='divine' && successes>=1){
+    ch.energy = Math.min(ch.energyMax, ch.energy+1);
+  }
+
+  return {black, red, successes, success: successes>=1, bSix, rSix, attrKey, skillKey};
+}
+
+/* 大成功：事件檢定成功數 >= 2 */
+function isGreatSuccess(res){ return res && res.successes >= 2; }
+
+/* ============================================================
+   五、渲染
+   ============================================================ */
+
+const $ = id => document.getElementById(id);
+
+function render(){
+  if(!S){ return; }
+  // 切換畫面
+  document.querySelectorAll('.screen').forEach(el=>el.classList.remove('active'));
+  if(S.phase==='INTRO'){ $('screen-intro').classList.add('active'); }
+  else if(S.phase==='CREATE'){ $('screen-create').classList.add('active'); }
+  else { $('screen-game').classList.add('active'); }
+
+  const showNav = ['IDLE','EVENT','COMBAT','SETTLEMENT','SCAVENGE','REST','SESSION_END','GAMEOVER'].includes(S.phase);
+  $('bottom-nav').style.display = showNav ? 'flex' : 'none';
+
+  if(showNav){
+    renderResourceBar();
+    renderMainArea();
+  }
+}
+
+function renderResourceBar(){
+  const p = S.party;
+  const ch = getChar();
+  const items = [
+    {ic:'🍖', label:'口糧', val:p.rations, warn:p.rations<=2},
+    {ic:'🟡', label:'金幣', val:p.gold},
+    {ic:'💎', label:'精華', val:p.essence},
+    {ic:'⛏️', label:'礦石', val:p.ore},
+    {ic:'🌿', label:'有機', val:p.organics},
+    {ic:'⭐', label:'經驗', val:p.xp},
+    {ic:'🔮', label:'全局線索', val:p.globalClues},
+    {ic:'📜', label:'本地線索', val:p.localClues},
+  ];
+  if(ch){
+    items.push({ic:'⚡', label:'能量', val:`${ch.energy}/${ch.energyMax}`, warn:ch.energy<=3});
+    items.push({ic:'✨', label:'命運', val:`${ch.destiny}/${ch.destinyMax}`});
+  }
+  items.push({ic:'🔁', label:'輪', val:S.round});
+  $('resource-bar').innerHTML = items.map(i=>
+    `<span class="res ${i.warn?'warn':''}"><span class="ic">${i.ic}</span>${i.label} <b>${i.val}</b></span>`
+  ).join('');
+}
+
+function renderMainArea(){
+  const area = $('main-area');
+  switch(S.phase){
+    case 'IDLE':       area.innerHTML = viewIdle(); break;
+    case 'EVENT':      area.innerHTML = viewEvent(); break;
+    case 'COMBAT':     area.innerHTML = viewCombat(); break;
+    case 'SETTLEMENT': area.innerHTML = viewSettlement(); break;
+    case 'SCAVENGE':   area.innerHTML = viewScavenge(); break;
+    case 'REST':       area.innerHTML = viewRest(); break;
+    case 'SESSION_END':area.innerHTML = viewSessionEnd(); break;
+    case 'GAMEOVER':   area.innerHTML = viewGameOver(); break;
+    default: area.innerHTML = '<div class="card">載入中…</div>';
+  }
+  bindMainEvents();
+}
+
+/* ---------- 主畫面：等待行動 ---------- */
+function viewIdle(){
+  const p = S.party;
+  const ch = getChar();
+  const goal = S.sessionGoal;
+  const done = S.eventsDone;
+  const totalGoal = goal.dungeon+goal.settlement+goal.wilderness;
+  const totalDone = done.dungeon.ok+done.dungeon.fail+done.settlement.ok+done.settlement.fail+done.wilderness.ok+done.wilderness.fail;
+  const questHtml = S.quest ? `
+    <div class="card">
+      <div class="title">📜 進行中的任務：${esc(S.quest.theme)}</div>
+      <div class="meta">目標地點：${esc(S.quest.location)}（剩餘 ${S.quest.distance} 次旅行）</div>
+      <div class="desc">${esc(S.quest.objective)}</div>
+    </div>` : '';
+  return `
+    <div class="card">
+      <div class="title">🗺️ 回合 ${S.round} · 等待行動</div>
+      <div class="meta">點擊下方按鈕選擇本回合行動。每個行動（除聚落外）消耗 1 份口糧。</div>
+      <div class="muted small">場次進度：${totalDone} / ${totalGoal}　（地城 ${done.dungeon.ok+done.dungeon.fail}/${goal.dungeon}、聚落 ${done.settlement.ok+done.settlement.fail}/${goal.settlement}、荒野 ${done.wilderness.ok+done.wilderness.fail}/${goal.wilderness}）</div>
+    </div>
+    ${questHtml}
+    <div class="card">
+      <div class="title">⚔️ 行動</div>
+      <div class="btn-row">
+        <button class="primary" data-act="travel">🧭 旅行（預生成事件）</button>
+        <button data-act="scavenge">⛏️ 採集</button>
+        <button data-act="settlement">🏘️ 訪問聚落</button>
+        <button data-act="rest">🛌 休息</button>
+      </div>
+      <div class="btn-row" style="margin-top:8px;">
+        <button class="ghost small" data-act="endturn">⏭️ 結束回合（不消耗行動）</button>
+      </div>
+    </div>
+  `;
+}
+
+/* ---------- 事件畫面 ---------- */
+function viewEvent(){
+  const ev = S.currentEvent;
+  if(!ev) return '<div class="card">事件載入中…</div>';
+  const typeTag = ev.type==='dungeon'?'d':ev.type==='settlement'?'s':'w';
+  const typeName = ev.type==='dungeon'?'地城':ev.type==='settlement'?'聚落':'荒野';
+  const sub = S.subphase;
+
+  let html = `
+    <div class="card">
+      <div class="meta"><span class="tag ${typeTag}">${typeName}</span> 事件 ${ev.code}</div>
+      <div class="title">${esc(ev.name)}</div>
+      <div class="desc">${esc(ev.desc)}</div>
+      <div class="muted small">技能檢定：${ATTRIBUTES[ev.attr]} + ${SKILLS[ev.skill]}</div>
+    </div>`;
+
+  if(sub==='intro'){
+    html += `<div class="card">
+      <div class="btn-row">
+        <button class="primary" data-act="event-check">🎲 進行技能檢定</button>
+      </div>
+    </div>`;
+  } else if(sub==='rolled'){
+    const r = S.checkResult;
+    html += `<div class="card">
+      <h3>檢定結果</h3>
+      <div class="dice-row">
+        ${r.black.map(v=>`<div class="die black ${v===6?'six':''}">${v}</div>`).join('')}
+        ${r.red.map(v=>`<div class="die red ${v===6?'six':''}">${v}</div>`).join('')}
+      </div>
+      <div class="muted small">黑色 6：${r.bSix}　紅色 6：${r.rSix}　成功數：${r.successes}</div>
+      <div style="margin-top:8px;font-size:15px;color:${r.success?'#8adf6a':'#ff8a6a'};">
+        ${r.success ? (isGreatSuccess(r)?'✅ 大成功！':'✅ 檢定成功') : '❌ 檢定失敗'}
+      </div>
+      ${r.success && isGreatSuccess(r) ? '<div class="muted small">大成功：隊伍獲得 1 點經驗。</div>':''}
+      <div class="btn-row">
+        ${(getChar().destiny>0)?`<button data-act="event-reroll">✨ 花費 1 命運點重擲</button>`:''}
+        <button class="primary" data-act="event-apply">${r.success?'領取獎勵 ▶':'承受後果 ▶'}</button>
+      </div>
+    </div>`;
+  } else if(sub==='result'){
+    html += `<div class="card">
+      <div class="desc">${esc(S.currentEventResultText||'')}</div>
+      <div class="btn-row">
+        <button class="primary" data-act="event-finish">繼續 ▶</button>
+      </div>
+    </div>`;
+  }
+  return html;
+}
+
+/* ---------- 戰鬥畫面 ---------- */
+function viewCombat(){
+  const c = S.combat;
+  if(!c) return '<div class="card">戰鬥載入中…</div>';
+  const ch = getChar();
+  const boss = c.enemies.find(e=>e.type==='boss' && e.energy>0);
+  const aliveEnemies = c.enemies.filter(e=>e.energy>0);
+
+  let mat = '<div class="battlemat">';
+  for(let s=1;s<=5;s++){
+    const inSector = aliveEnemies.filter(e=>e.sector===s);
+    const isHero = c.charSector===s;
+    mat += `<div class="sector ${isHero?'active':''}">
+      <span class="lbl">扇區 ${s}</span>
+      ${isHero?`<div class="unit hero"><span class="em">🧙</span>${esc(ch.name)}<div class="hp">⚡${ch.energy}/${ch.energyMax}</div></div>`:''}
+      ${inSector.map(e=>`
+        <div class="unit ${e.type==='boss'?'boss':'minion'} ${e.energy<=0?'dead':''}">
+          <span class="em">${e.type==='boss'?'👹':'👺'}</span>${esc(e.name)}
+          <div class="hp">❤️${e.energy}/${e.maxEnergy}</div>
+        </div>`).join('')}
+    </div>`;
+  }
+  mat += '</div>';
+
+  const isPlayerPhase = c.phase==='player';
+  const canAct = isPlayerPhase && !c.acted;
+  const canMove = isPlayerPhase && !c.moved;
+
+  // 可攻擊目標
+  const targets = aliveEnemies.filter(e=>{
+    const weapon = getWeapon(ch);
+    if(!weapon) return e.sector===c.charSector;
+    const dist = Math.abs(e.sector - c.charSector);
+    if(weapon.ranged && weapon.ranged>0) return dist <= weapon.ranged;
+    return dist === 0;
+  });
+
+  let html = `
+    <div class="card">
+      <div class="title">⚔️ 戰鬥遭遇 · 第 ${c.round} 輪</div>
+      <div class="meta">${isPlayerPhase?'你的行動階段':'敵人行動階段'}${boss?' · 首領：'+esc(boss.name):''}</div>
+      ${mat}
+      <div class="muted small">${c.log.slice(-4).map(l=>esc(l)).join('<br>')}</div>
+    </div>`;
+
+  if(isPlayerPhase){
+    html += `<div class="card">
+      <h3>你的行動</h3>
+      <div class="btn-row">
+        <button ${canMove?'':'disabled'} data-act="combat-move-down">⬅️ 向扇區 1 移動</button>
+        <button ${canMove?'':'disabled'} data-act="combat-move-up">向扇區 5 移動 ➡️</button>
+      </div>
+      <div class="btn-row">
+        <button class="primary" ${canAct && targets.length>0?'':'disabled'} data-act="combat-attack">⚔️ 攻擊</button>
+        <button ${canAct?'':'disabled'} data-act="combat-guard">🛡️ 戒備</button>
+        <button ${canMove?'':'disabled'} data-act="combat-flee">🏃 逃離</button>
+      </div>
+      <div class="muted small" style="margin-top:6px;">
+        ${canAct && targets.length===0 ? '⚠️ 目前沒有可攻擊的目標，請先移動。' : ''}
+      </div>
+    </div>`;
+  } else {
+    html += `<div class="card"><div class="desc">敵人正在行動…</div></div>`;
+  }
+  return html;
+}
+
+/* ---------- 聚落畫面 ---------- */
+function viewSettlement(){
+  const ch = getChar();
+  return `
+    <div class="card">
+      <div class="title">🏘️ 聚落</div>
+      <div class="desc">你來到了友好的聚落。可以在此進行多項行動（不消耗口糧）。</div>
+      <div class="btn-row">
+        <button data-act="set-rest">🍺 完全休息（1 金幣，回滿能量）</button>
+        <button data-act="set-quest">📜 獲取任務（1 金幣）</button>
+        <button data-act="set-buy">🛒 交易</button>
+        <button data-act="set-recruit">🧑‍🤝‍🧑 招募隊員</button>
+      </div>
+      <div class="btn-row" style="margin-top:8px;">
+        <button class="ghost" data-act="set-leave">🚪 離開聚落</button>
+      </div>
+    </div>
+  `;
+}
+
+/* ---------- 採集畫面 ---------- */
+function viewScavenge(){
+  return `
+    <div class="card">
+      <div class="title">⛏️ 採集</div>
+      <div class="desc">你可以進行 3 次採集檢定，取得當前地點的資源。若用整整一回合採集，這 3 次檢定皆獲得優勢。</div>
+      <div class="muted small">採集檢定依地點而定：地城＝奧術+學識／聚落＝力量+製作／荒野＝社交+自然</div>
+      <div class="btn-row">
+        <button class="primary" data-act="scavenge-roll">🎲 進行 3 次採集檢定</button>
+        <button class="ghost" data-act="scavenge-done">返回</button>
+      </div>
+    </div>
+    <div id="scavenge-result"></div>
+  `;
+}
+
+/* ---------- 休息畫面 ---------- */
+function viewRest(){
+  return `
+    <div class="card">
+      <div class="title">🛌 休息</div>
+      <div class="desc">隊伍在原地休息。本回合消耗 1 份口糧，每個角色恢復 3 點能量。</div>
+      <div class="btn-row">
+        <button class="primary" data-act="rest-confirm">確認休息</button>
+      </div>
+    </div>
+  `;
+}
+
+/* ---------- 場次結束 ---------- */
+function viewSessionEnd(){
+  return `
+    <div class="card">
+      <div class="title">🏁 場次結束</div>
+      <div class="desc">${esc(S.sessionEndText||'')}</div>
+      <div class="btn-row">
+        <button class="primary" data-act="session-home">返回母島</button>
+      </div>
+    </div>
+  `;
+}
+
+function viewGameOver(){
+  return `
+    <div class="card">
+      <div class="title">💀 冒險結束</div>
+      <div class="desc">你的角色倒下了……但故事還會繼續。</div>
+      <div class="btn-row">
+        <button class="primary" data-act="gameover-restart">重新開始</button>
+      </div>
+    </div>
+  `;
+}
+
+/* ============================================================
+   六、主事件綁定
+   ============================================================ */
+
+function bindMainEvents(){
+  document.querySelectorAll('#main-area button[data-act]').forEach(btn=>{
+    btn.addEventListener('click', ()=>{
+      sfxClick();
+      handleAction(btn.dataset.act);
+    });
+  });
+}
+
+function handleAction(act){
+  switch(act){
+    /* --- 待機 --- */
+    case 'travel': doTravel(); break;
+    case 'scavenge': enterScavenge(); break;
+    case 'settlement': enterSettlement(); break;
+    case 'rest': S.phase='REST'; render(); break;
+    case 'endturn': nextTurn(false); break;
+
+    /* --- 事件 --- */
+    case 'event-check': doEventCheck(); break;
+    case 'event-reroll': doEventReroll(); break;
+    case 'event-apply': applyEventResult(); break;
+    case 'event-finish': finishEvent(); break;
+
+    /* --- 戰鬥 --- */
+    case 'combat-move-up': combatMove(1); break;
+    case 'combat-move-down': combatMove(-1); break;
+    case 'combat-attack': combatAttack(); break;
+    case 'combat-guard': combatGuard(); break;
+    case 'combat-flee': combatFlee(); break;
+
+    /* --- 聚落 --- */
+    case 'set-rest': settlementFullRest(); break;
+    case 'set-quest': settlementQuest(); break;
+    case 'set-buy': settlementBuy(); break;
+    case 'set-recruit': settlementRecruit(); break;
+    case 'set-leave': nextTurn(false); break;
+
+    /* --- 採集 --- */
+    case 'scavenge-roll': doScavenge(); break;
+    case 'scavenge-done': nextTurn(false); break;
+
+    /* --- 休息 --- */
+    case 'rest-confirm': doRest(); break;
+
+    /* --- 場次結束 --- */
+    case 'session-home': sessionReturnHome(); break;
+    case 'gameover-restart': location.reload(); break;
+  }
+}
+
+/* ============================================================
+   七、回合與行動
+   ============================================================ */
+
+function consumeRation(){
+  const ch = getChar();
+  // 狼人生存專家：自然檢定成功則免消耗
+  let saved = false;
+  if(ch && ch.raceEffect && ch.raceEffect.survivalist){
+    const r = performCheck('social','nature',{});
+    if(r.success){ saved = true; pushHistory('生存專家：免除口糧消耗','info'); }
+  }
+  if(!saved){
+    if(S.party.rations > 0){
+      S.party.rations -= 1;
+    } else {
+      // 口糧耗盡：每名角色 -1 能量
+      S.party.characters.forEach(c=>{ c.energy = Math.max(0, c.energy-1); });
+      pushHistory('口糧耗盡！全隊失去 1 能量','bad');
+      toast('⚠️ 口糧耗盡！全隊失去 1 能量');
+    }
+  }
+}
+
+function nextTurn(consumed){
+  // 檢查場次是否完成
+  if(isSessionComplete()){
+    endSession();
+    return;
+  }
+  S.round += 1;
+  consumeRation();
+  // 檢查角色是否倒下
+  const ch = getChar();
+  if(ch && ch.energy <= 0){
+    S.phase='GAMEOVER'; render(); return;
+  }
+  S.phase='IDLE';
+  S.subphase=null;
+  render();
+}
+
+function isSessionComplete(){
+  const g = S.sessionGoal, d = S.eventsDone;
+  return (d.dungeon.ok+d.dungeon.fail) >= g.dungeon
+      && (d.settlement.ok+d.settlement.fail) >= g.settlement
+      && (d.wilderness.ok+d.wilderness.fail) >= g.wilderness;
+}
+
+/* ---------- 旅行 ---------- */
+function doTravel(){
+  consumeRation();
+  // 若有任務，檢查是否到達目標地點
+  if(S.quest && S.quest.distance > 0){
+    S.quest.distance -= 1;
+    if(S.quest.distance === 0){
+      // 到達任務目標
+      pushHistory('抵達任務目標地點：'+S.quest.location,'info');
+      startQuestResolution();
+      return;
+    }
+  }
+  // 擲 D100 查事件表
+  const roll = d100();
+  const ev = lookupEvent(roll);
+  if(!ev){ nextTurn(true); return; }
+  startEvent(ev);
+}
+
+function lookupEvent(roll){
+  // 依 RB12 的分佈
+  let code;
+  if(roll<=16) code='D'+String(roll).padStart(2,'0');
+  else if(roll<=56){
+    // S01-S32 分佈在 17-56
+    const idx = Math.min(32, roll-16);
+    code='S'+String(idx).padStart(2,'0');
+  } else if(roll<=98){
+    const idx = Math.min(32, roll-56);
+    code='W'+String(idx).padStart(2,'0');
+  } else {
+    return null; // 重擲
+  }
+  const raw = EVENTS[code];
+  if(!raw) return null;
+  return {
+    code,
+    name: raw.n,
+    desc: raw.d,
+    attr: raw.a,
+    skill: raw.s,
+    type: code[0]==='D'?'dungeon':code[0]==='S'?'settlement':'wilderness',
+    reward: raw.r,
+    penalty: raw.p
+  };
+}
+
+/* ---------- 事件流程 ---------- */
+function startEvent(ev){
+  S.currentEvent = ev;
+  S.checkResult = null;
+  S.currentEventResultText = '';
+  S.subphase = 'intro';
+  S.phase = 'EVENT';
+  pushHistory(`遭遇事件：${ev.name}`,'info');
+  render();
+}
+
+function doEventCheck(){
+  const ev = S.currentEvent;
+  const res = performCheck(ev.attr, ev.skill, {});
+  if(!res){ return; }
+  S.checkResult = res;
+  S.subphase = 'rolled';
+  if(res.success) sfxGood(); else sfxBad();
+  render();
+}
+
+function doEventReroll(){
+  const ch = getChar();
+  if(ch.destiny <= 0){ toast('命運點不足'); return; }
+  ch.destiny -= 1;
+  const ev = S.currentEvent;
+  const res = performCheck(ev.attr, ev.skill, {});
+  S.checkResult = res;
+  sfxDice();
+  toast('✨ 花費 1 命運點重擲');
+  render();
+}
+
+function applyEventResult(){
+  const res = S.checkResult;
+  const ev = S.currentEvent;
+  const ch = getChar();
+  let text = '';
+
+  if(res.success){
+    text = ev.successText || ('你成功克服了挑戰。' );
+    // 套用獎勵
+    const r = ev.reward || {};
+    if(r.gold){ S.party.gold += r.gold; }
+    if(r.essence){ S.party.essence += r.essence; }
+    if(r.ore){ S.party.ore += r.ore; }
+    if(r.organics){ S.party.organics += r.organics; }
+    if(r.xp){ S.party.xp += r.xp; }
+    if(r.clue){ S.party.globalClues += r.clue; }
+    // 大成功
+    if(isGreatSuccess(res)){
+      S.party.xp += 1;
+      text += '（大成功：額外獲得 1 經驗）';
+    }
+    // 記錄
+    S.eventsDone[ev.type].ok += 1;
+    pushHistory(`✅ ${ev.name}：成功`,'ok');
+    sfxGood();
+  } else {
+    // 失敗
+    text = ev.failText || '你失敗了，並承受了後果。';
+    // 簡化的失敗懲罰：失去能量
+    const loss = 1 + Math.floor(Math.random()*2);
+    ch.energy = Math.max(0, ch.energy - loss);
+    text += `（失去 ${loss} 點能量）`;
+    S.eventsDone[ev.type].fail += 1;
+    pushHistory(`❌ ${ev.name}：失敗`,'bad');
+    sfxBad();
+  }
+
+  S.currentEventResultText = text;
+  S.subphase = 'result';
+  render();
+}
+
+function finishEvent(){
+  // 檢查是否進入戰鬥（部分事件失敗時觸發，此處簡化：由失敗且擲骰判斷）
+  const ch = getChar();
+  if(ch.energy <= 0){
+    S.phase='GAMEOVER';
+    render();
+    return;
+  }
+  S.currentEvent = null;
+  S.checkResult = null;
+  nextTurn(false);
+}
+
+/* ---------- 採集 ---------- */
+function enterScavenge(){
+  S.phase='SCAVENGE';
+  S.subphase='ready';
+  render();
+}
+
+function doScavenge(){
+  const ch = getChar();
+  consumeRation();
+  // 採集地點依當前事件（簡化：使用隨機地點類型）
+  // 由於沒有精確的地點追蹤，此處以最近事件類型為準，否則隨機
+  const locType = S.lastLocationType || pick(['dungeon','settlement','wilderness']);
+  let attr, skill, resKey, resName;
+  if(locType==='dungeon'){ attr='arcane'; skill='lore'; resKey='essence'; resName='精華'; }
+  else if(locType==='settlement'){ attr='might'; skill='crafting'; resKey='ore'; resName='礦石'; }
+  else { attr='social'; skill='nature'; resKey='organics'; resName='有機材料'; }
+
+  let total = 0;
+  let html = `<div class="card"><h3>採集結果（${resName}）</h3>`;
+  for(let i=0;i<3;i++){
+    const r = performCheck(attr, skill, {adv:1});
+    const gain = Math.max(0, r.successes);
+    total += gain;
+    html += `<div class="dice-row">
+      <span class="muted small">第 ${i+1} 次：</span>
+      ${r.black.map(v=>`<div class="die black ${v===6?'six':''}">${v}</div>`).join('')}
+      ${r.red.map(v=>`<div class="die red ${v===6?'six':''}">${v}</div>`).join('')}
+      <span class="muted small">→ ${gain} ${resName}</span>
+    </div>`;
+  }
+  S.party[resKey] += total;
+  html += `<div class="desc" style="margin-top:8px;">共獲得 <b class="gold-txt">${total}</b> 份${resName}。</div>
+    <div class="btn-row"><button class="primary" data-act="scavenge-done">完成採集 ▶</button></div></div>`;
+  $('main-area').innerHTML = html;
+  bindMainEvents();
+  pushHistory(`採集：獲得 ${total} 份${resName}`,'info');
+  sfxDice();
+}
+
+/* ---------- 休息 ---------- */
+function doRest(){
+  const ch = getChar();
+  consumeRation();
+  S.party.characters.forEach(c=>{
+    c.energy = Math.min(c.energyMax, c.energy + 3);
+  });
+  pushHistory('隊伍休息，恢復 3 點能量','info');
+  toast('🛌 休息完成，恢復 3 點能量');
+  nextTurn(true);
+}
+
+/* ============================================================
+   八、聚落行動
+   ============================================================ */
+
+function enterSettlement(){
+  S.lastLocationType = 'settlement';
+  S.phase='SETTLEMENT';
+  render();
+}
+
+function settlementFullRest(){
+  if(S.party.gold < 1){ toast('🟡 金幣不足（需要 1 金幣）'); return; }
+  const ch = getChar();
+  if(ch.energy >= ch.energyMax){ toast('能量已滿'); return; }
+  S.party.gold -= 1;
+  ch.energy = ch.energyMax;
+  pushHistory('在酒館完全休息，能量回滿','info');
+  toast('🍺 能量回滿！');
+  render();
+}
+
+function settlementQuest(){
+  if(S.party.gold < 1){ toast('🟡 金幣不足（需要 1 金幣）'); return; }
+  if(S.quest){ toast('已有一個進行中的任務'); return; }
+  S.party.gold -= 1;
+  // 生成任務
+  const themes = ['暗影公會','被詛咒的器物','失蹤的商隊','古老的預言','亡者的呼喚','森林的低語','失落的寶藏','叛亂的陰謀'];
+  const locations = ['廢棄的城市廢墟','盜賊公會','古老的神殿','荒野深處的洞窟','被遺忘的圖書館','沼澤中的遺跡'];
+  const objectives = ['找到幽靈學者遺失的吊墜盒','驅散守護幽靈','奪回被盜的聖物','解開古老的封印','護送倖存者返鄉'];
+  const dirs = ['東','南','西','北'];
+  const theme = pick(themes);
+  const location = pick(locations);
+  const objective = pick(objectives);
+  const dir = pick(dirs);
+  const dist = 2 + Math.floor(Math.random()*3);
+  S.quest = {theme, location, objective, dir, distance:dist};
+  pushHistory(`接下任務：${theme}（目標：${location}，${dir}方 ${dist} 格）`,'info');
+  toast('📜 接下新任務');
+  render();
+}
+
+function settlementBuy(){
+  openShop();
+}
+
+function settlementRecruit(){
+  const cost = 3;
+  if(S.party.gold < cost){ toast(`🟡 金幣不足（需要 ${cost} 金幣）`); return; }
+  if(S.party.characters.length >= 4){ toast('隊伍已滿（最多 4 名角色）'); return; }
+  S.party.gold -= cost;
+  // 隨機生成隊友
+  const raceKeys = Object.keys(RACES);
+  const rk = pick(raceKeys);
+  const attrKeys = Object.keys(ATTRIBUTES);
+  const skillKeys = Object.keys(SKILLS);
+  const c = makeCharacter({
+    name: pick(['阿爾扎','莉拉','凱登','芙蕾雅','馬蒂亞斯','埃拉拉','奧里昂','米拉','菲利克斯','扎拉']),
+    race: rk,
+    role: pick(['戰士','法師','盜賊','牧師','遊俠']),
+    attr: pick(attrKeys),
+    skill: pick(skillKeys),
+    item: WEAPONS[Math.floor(Math.random()*8)]
+  });
+  S.party.characters.push(c);
+  pushHistory(`招募新隊員：${c.name}（${c.raceName} ${c.role}）`,'info');
+  toast(`🧑‍🤝‍🧑 ${c.name} 加入隊伍！`);
+  render();
+}
+
+/* ============================================================
+   九、戰鬥系統
+   ============================================================ */
+
+function startCombat(enemyTemplate){
+  const ch = getChar();
+  const tpl = enemyTemplate || pick(ENEMY_POOL);
+  const partySize = Math.min(4, S.party.characters.length);
+  const enemies = [];
+  // 首領
+  enemies.push({
+    id:'boss', name:tpl.boss, type:'boss', sector:5,
+    energy:tpl.bossHp, maxEnergy:tpl.bossHp,
+    damage:tpl.bossDmg, dmgType:tpl.dmgType, traits:tpl.traits.slice(),
+    gold:tpl.gold, xp:tpl.xp
+  });
+  // 爪牙
+  const minionCount = Math.max(1, partySize);
+  for(let i=0;i<minionCount;i++){
+    let sector;
+    if(i < partySize) sector = 2;
+    else if(i < partySize*2) sector = 3;
+    else sector = 4;
+    enemies.push({
+      id:'m'+i, name:tpl.minion, type:'minion', sector,
+      energy:tpl.minionHp, maxEnergy:tpl.minionHp,
+      damage:tpl.minionDmg, dmgType:tpl.dmgType, traits:[],
+      gold:0, xp:0
+    });
+  }
+  S.combat = {
+    enemies, charSector:1, round:1, phase:'player',
+    moved:false, acted:false,
+    log:['戰鬥開始！'],
+    template:tpl
+  };
+  S.phase = 'COMBAT';
+  pushHistory(`⚔️ 戰鬥遭遇：${tpl.boss}`,'bad');
+  render();
+}
+
+function combatMove(dir){
+  const c = S.combat;
+  if(c.moved) return;
+  c.charSector = clamp(c.charSector + dir, 1, 5);
+  c.moved = true;
+  c.log.push(`你移動到扇區 ${c.charSector}。`);
+  sfxClick();
+  render();
+}
+
+function combatAttack(){
+  const c = S.combat;
+  if(c.acted) return;
+  const ch = getChar();
+  const weapon = getWeapon(ch);
+  if(!weapon){ toast('你沒有可用的武器'); return; }
+
+  // 可攻擊目標
+  const aliveEnemies = c.enemies.filter(e=>e.energy>0);
+  const targets = aliveEnemies.filter(e=>{
+    const dist = Math.abs(e.sector - c.charSector);
+    if(weapon.ranged && weapon.ranged>0) return dist <= weapon.ranged;
+    return dist === 0;
+  });
+  if(targets.length === 0){ toast('沒有可攻擊的目標，請先移動'); return; }
+
+  // 簡化：自動選擇最近的目標（優先爪牙，其次首領）
+  let target = targets.find(e=>e.type==='minion') || targets[0];
+
+  // 攻擊檢定
+  const attrKey = weapon.attr || 'might';
+  const skillKey = weapon.skill || 'oneHanded';
+  const res = performCheck(attrKey, skillKey, {});
+  sfxDice();
+
+  let dmg = 0;
+  if(res.success){
+    dmg = 1 + Math.max(0, res.bSix - 1);
+    // 大型武器 +1 傷害
+    if(weapon.large) dmg += 1;
+    // 弱點
+    if(target.traits && target.traits.some(t=>t.includes('抗性'))) dmg = Math.max(1, dmg-1);
+  }
+  const dmgType = weapon.dmg;
+
+  c.log.push(`你攻擊 ${target.name}：成功數 ${res.successes}，造成 ${dmg} 點傷害。`);
+  if(dmg>0){
+    target.energy -= dmg;
+    sfxGood();
+    if(target.energy<=0){
+      target.energy = 0;
+      c.log.push(`${target.name} 被擊倒！`);
+    }
+  } else {
+    c.log.push('攻擊未命中。');
+    sfxBad();
+  }
+
+  c.acted = true;
+  if(c.moved && c.acted){
+    // 敵人回合
+    setTimeout(enemyTurn, 400);
+  } else {
+    render();
+  }
+}
+
+function combatGuard(){
+  const c = S.combat;
+  if(c.acted) return;
+  c.guard = true;
+  c.acted = true;
+  c.log.push('你進入戒備姿態（防禦檢定獲得優勢）。');
+  if(c.moved && c.acted){
+    setTimeout(enemyTurn, 400);
+  } else {
+    render();
+  }
+}
+
+function combatFlee(){
+  const c = S.combat;
+  if(c.moved) return;
+  if(c.charSector > 1){
+    toast('需要先移動到扇區 1 才能逃離');
+    return;
+  }
+  const ch = getChar();
+  const res = performCheck('agility','evade',{});
+  sfxDice();
+  if(res.success){
+    c.log.push('你成功逃離了戰鬥。');
+    pushHistory('🏃 逃離戰鬥','info');
+    // 事件視為失敗
+    if(S.currentEvent){ S.eventsDone[S.currentEvent.type].fail += 1; }
+    S.combat = null;
+    S.phase='IDLE';
+    nextTurn(false);
+  } else {
+    ch.energy = Math.max(0, ch.energy - 1);
+    c.log.push('逃離失敗，你受到 1 點傷害。');
+    c.moved = true;
+    render();
+  }
+}
+
+function enemyTurn(){
+  const c = S.combat;
+  const ch = getChar();
+  if(!c) return;
+  c.phase = 'enemy';
+  c.log.push(`—— 敵人回合（第 ${c.round} 輪）——`);
+
+  const aliveEnemies = c.enemies.filter(e=>e.energy>0);
+  let totalDamage = 0;
+  const chSector = c.charSector;
+
+  for(const e of aliveEnemies){
+    // 移動
+    const dist = Math.abs(e.sector - chSector);
+    if(dist > 0){
+      if(e.sector > chSector) e.sector -= 1;
+      else e.sector += 1;
+      c.log.push(`${e.name} 移動到扇區 ${e.sector}。`);
+    } else {
+      // 攻擊
+      // 玩家防禦
+      const weapon = getWeapon(ch);
+      const hasShield = ch.inventory.some(it=>it.type==='shield') || (ch.equipped && ch.equipped.type==='shield');
+      let defSkill = 'evade';
+      let defAttr = 'agility';
+      // 若有防禦技能且持盾，可用防禦
+      if(hasShield && ch.skills.defend > ch.skills.evade){
+        defSkill = 'defend';
+        defAttr = 'might';
+      }
+      const res = performCheck(defAttr, defSkill, {adv: c.guard?1:0});
+      const blocked = Math.max(0, res.bSix);
+      const dmg = Math.max(0, e.damage - blocked);
+      totalDamage += dmg;
+      c.log.push(`${e.name} 攻擊你：造成 ${dmg} 點傷害。`);
+    }
+  }
+
+  if(totalDamage>0){
+    ch.energy = Math.max(0, ch.energy - totalDamage);
+    sfxHurt();
+  }
+
+  // 檢查結果
+  if(ch.energy <= 0){
+    S.combat = null;
+    S.phase='GAMEOVER';
+    pushHistory('💀 角色倒下……','bad');
+    render();
+    return;
+  }
+
+  const stillAlive = c.enemies.filter(e=>e.energy>0);
+  if(stillAlive.length === 0){
+    // 勝利
+    const tpl = c.template;
+    S.party.gold += tpl.gold;
+    S.party.xp += tpl.xp;
+    pushHistory(`⚔️ 擊敗 ${tpl.boss}！獲得 ${tpl.gold} 金幣、${tpl.xp} 經驗`,'ok');
+    toast(`🏆 戰鬥勝利！+${tpl.gold} 金幣、+${tpl.xp} 經驗`);
+    S.combat = null;
+    // 事件計為成功
+    if(S.currentEvent){ S.eventsDone[S.currentEvent.type].ok += 1; }
+    nextTurn(false);
+    return;
+  }
+
+  // 下一輪
+  c.round += 1;
+  c.phase = 'player';
+  c.moved = false;
+  c.acted = false;
+  c.guard = false;
+  render();
+}
+
+/* ============================================================
+   十、任務結算
+   ============================================================ */
+
+function startQuestResolution(){
+  const ch = getChar();
+  const q = S.quest;
+  // 簡化：使用奧術+學識作為任務檢定
+  const res = performCheck('arcane','lore',{});
+  S.checkResult = res;
+  S.subphase = 'rolled';
+  S.currentEvent = {
+    code:'QUEST', name:'任務目標：'+q.objective,
+    desc:'你抵達了目標地點，準備完成任務。',
+    attr:'arcane', skill:'lore', type:'wilderness',
+    reward:{}, penalty:{}
+  };
+  S.phase='EVENT';
+  pushHistory('進行任務目標檢定','info');
+  sfxDice();
+  render();
+}
+
+/* ============================================================
+   十一、場次結束
+   ============================================================ */
+
+function endSession(){
+  const d = S.eventsDone;
+  const successCount = d.dungeon.ok + d.settlement.ok + d.wilderness.ok;
+  const failCount = d.dungeon.fail + d.settlement.fail + d.wilderness.fail;
+  // 擲骰
+  const black = [], red = [];
+  for(let i=0;i<Math.min(successCount,5);i++) black.push(d6());
+  for(let i=0;i<Math.min(failCount,4);i++) red.push(d6());
+  const bSix = black.filter(x=>x===6).length;
+  const rSix = red.filter(x=>x===6).length;
+  const xp = Math.max(0, bSix - rSix);
+  S.party.xp += xp;
+
+  S.sessionEndText = `成功事件：${successCount}，失敗事件：${failCount}。\n場次結算擲骰：黑色 6＝${bSix}，紅色 6＝${rSix}，額外獲得 ${xp} 經驗。`;
+  S.sessionResult = {black, red, xp};
+  S.phase='SESSION_END';
+  pushHistory(`🏁 場次結束，額外獲得 ${xp} 經驗`,'info');
+  render();
+}
+
+function sessionReturnHome(){
+  // 回到母島：重置回合數、補充口糧
+  S.round = 1;
+  S.party.rations = Math.max(S.party.rations, 5);
+  // 重置事件計數
+  S.eventsDone = {dungeon:{ok:0,fail:0}, settlement:{ok:0,fail:0}, wilderness:{ok:0,fail:0}};
+  S.currentEvent = null;
+  S.checkResult = null;
+  S.phase = 'IDLE';
+  // 記錄成就
+  if(!S.achievements.firstSession){
+    S.achievements.firstSession = true;
+    toast('🏆 成就解鎖：初次冒險');
+  }
+  render();
+}
+
+/* ============================================================
+   十二、歷史 / 成就 / 存檔
+   ============================================================ */
+
+function pushHistory(text, kind='info'){
+  if(!S) return;
+  S.history.unshift({t:Date.now(), text, kind});
+  if(S.history.length>100) S.history.length = 100;
+}
+
+function saveGame(){
+  if(!S) return;
+  try{
+    localStorage.setItem('grimlore_save_v1', JSON.stringify(S));
+    toast('💾 已儲存進度');
+  }catch(e){ toast('儲存失敗：'+e.message); }
+}
+
+function loadGame(){
+  try{
+    const raw = localStorage.getItem('grimlore_save_v1');
+    if(!raw){ toast('沒有找到存檔'); return false; }
+    S = JSON.parse(raw);
+    toast('📂 已讀取存檔');
+    render();
+    return true;
+  }catch(e){ toast('讀取失敗：'+e.message); return false; }
+}
+
+/* ============================================================
+   十三、商店
+   ============================================================ */
+
+function openShop(){
+  const ch = getChar();
+  const items = WEAPONS.filter(w=>!w.advanced).concat(GEAR);
+  let html = `<div class="guide">
+    <p>目前金幣：<b class="gold-txt">${S.party.gold}</b>　（物品可半價出售）</p>
+    <h3>🛒 購買</h3>
+    <div style="max-height:50vh; overflow-y:auto;">`;
+  items.forEach((it, idx)=>{
+    const name = it.name;
+    const cost = it.cost;
+    html += `<div style="display:flex; justify-content:space-between; align-items:center; padding:6px 0; border-bottom:1px solid rgba(107,79,29,.3);">
+      <div>
+        <b>${esc(name)}</b>
+        <div class="muted small">${it.weapon ? `${SKILLS[it.skill]||''}｜${it.dmg}傷害${it.ranged?'｜遠程('+it.ranged+')':''}` : (it.traits||'')}</div>
+      </div>
+      <button class="small" data-buy="${idx}" ${S.party.gold<cost?'disabled':''}>🟡${cost}</button>
+    </div>`;
+  });
+  html += `</div></div>`;
+  openModal('🛒 交易', html, [{label:'關閉', cls:'ghost', action:closeModal}]);
+  // 綁定購買
+  document.querySelectorAll('#modal-body button[data-buy]').forEach(btn=>{
+    btn.addEventListener('click', ()=>{
+      const idx = parseInt(btn.dataset.buy);
+      const it = items[idx];
+      if(S.party.gold < it.cost){ toast('金幣不足'); return; }
+      S.party.gold -= it.cost;
+      const item = {name:it.name, cost:it.cost, traits:it.traits||'', type:it.type||'gear'};
+      if(it.weapon){ item.weapon = true; item.skill = it.skill; item.attr = it.attr; item.dmg = it.dmg; item.ranged = it.ranged; item.large = it.large; }
+      if(it.resist) item.resist = it.resist;
+      S.party.characters[0].inventory.push(item);
+      if(!S.party.characters[0].equipped && item.weapon){
+        S.party.characters[0].equipped = item;
+      }
+      toast(`購買了 ${it.name}`);
+      sfxClick();
+      closeModal();
+      openShop(); // 刷新
+      render();
+    });
+  });
+}
+
+/* ============================================================
+   十四、彈窗
+   ============================================================ */
+
+function openModal(title, bodyHtml, buttons=[]){
+  const layer = $('modal-layer');
+  layer.innerHTML = `
+    <div class="modal">
+      <div class="modal-header"><h2>${esc(title)}</h2></div>
+      <div class="modal-body" id="modal-body">${bodyHtml}</div>
+      <div class="modal-footer" id="modal-footer"></div>
+    </div>`;
+  const footer = $('modal-footer');
+  buttons.forEach(b=>{
+    const btn = document.createElement('button');
+    btn.textContent = b.label;
+    if(b.cls) btn.className = b.cls;
+    btn.addEventListener('click', ()=>{ sfxClick(); b.action(); });
+    footer.appendChild(btn);
+  });
+  layer.classList.add('show');
+}
+function closeModal(){
+  $('modal-layer').classList.remove('show');
+  $('modal-layer').innerHTML = '';
+}
+
+/* ============================================================
+   十五、說明文件 / 歷史 / 角色面板
+   ============================================================ */
+
+function openGuide(){
+  const html = `
+  <div class="guide">
+    <h3>🎯 遊戲目標</h3>
+    <p>你是一位孤身踏入破碎世界的冒險者。目標是完成一整個<span class="hl">遊戲場次</span>——依照你選擇的場次長度，完成指定數量的地城、聚落與荒野事件。完成所有事件後，場次結束，結算額外經驗，然後回到母島準備下一次冒險。</p>
+
+    <h3>👀 看懂畫面</h3>
+    <p>請看畫面最上方的<span class="hl">資源列</span>：</p>
+    <ul>
+      <li>🍖 <b>口糧</b>：每次旅行、採集、休息都會消耗 1 份。耗盡時全隊失去能量。</li>
+      <li>🟡 <b>金幣</b>：在聚落交易、休息、接任務、招募隊員。</li>
+      <li>💎 <b>精華</b>／⛏️ <b>礦石</b>／🌿 <b>有機</b>：製作與升級資源。</li>
+      <li>⭐ <b>經驗</b>：全隊共用，可在角色面板中提升屬性與技能。</li>
+      <li>🔮 <b>全局線索</b>：3 個可換 1 本地線索、1 命運點，或重擲事件。</li>
+      <li>📜 <b>本地線索</b>：完成任務所需。</li>
+      <li>⚡ <b>能量</b>：角色的生命值，歸零即倒下。</li>
+      <li>✨ <b>命運點</b>：可重擲一次檢定。</li>
+      <li>🔁 <b>輪</b>：目前的回合數。</li>
+    </ul>
+    <p>畫面中央是<span class="hl">主區域</span>，會顯示目前事件、戰鬥墊、聚落選項等。畫面最下方是<span class="hl">底部導覽列</span>：說明、角色、歷史、存檔、讀檔、音效。</p>
+
+    <h3>🎮 操作步驟</h3>
+    <ol>
+      <li><b>創建角色</b>：選擇種族、提升一項屬性與技能、挑選起始物品。</li>
+      <li><b>選擇行動</b>：主畫面會顯示四個行動按鈕——🧭 旅行、⛏️ 採集、🏘️ 聚落、🛌 休息。</li>
+      <li><b>旅行</b>：擲 D100 決定遭遇的事件（地城／聚落／荒野）。</li>
+      <li><b>技能檢定</b>：系統會自動擲黑色與紅色骰子，數 6 的差值即為成功數。</li>
+      <li><b>結算</b>：成功則獲得獎勵，失敗則承受後果（失去能量）。</li>
+      <li><b>重複</b>直到完成場次目標，進入結算。</li>
+    </ol>
+
+    <h3>⚙️ 特殊機制</h3>
+    <div class="box">
+      <b>骰池規則</b>：屬性 + 技能 = 黑色骰子數量。優勢讓黑骰 +1（上限 5），劣勢讓紅骰 +1（上限 4）。<br>
+      <b>成功數</b>：黑色 6 的數量 − 紅色 6 的數量。≥1 即成功。<br>
+      <b>大成功</b>：事件檢定成功數 ≥2 時，額外獲得 1 經驗。
+    </div>
+    <div class="box">
+      <b>命運點</b>：擲骰後可花費 1 點重擲，每次檢定只能花一次。
+    </div>
+    <div class="box">
+      <b>種族特性</b>：每個種族都有被動效果，例如精靈的學識檢定永遠有優勢、矮人的製作檢定永遠有優勢。
+    </div>
+    <div class="box">
+      <b>戰鬥</b>：戰鬥墊分為 5 個扇區。角色在扇區 1，首領在扇區 5。近戰需同扇區，遠程需在武器射程內。攻擊成功數即為傷害；防禦檢定每個 6 可抵消 1 點傷害。
+    </div>
+    <div class="box">
+      <b>場次目標</b>：短場次＝地城 1、聚落 2、荒野 2（單人時）。完成後結算額外經驗並返回母島。
+    </div>
+
+    <h3>💡 新手提示</h3>
+    <ul>
+      <li>優先保持口糧充足，耗盡會讓全隊持續掉能量。</li>
+      <li>失敗是成長的一部分——失敗事件也會給你經驗。</li>
+      <li>隨時可以打開「角色」面板查看詳細數值。</li>
+      <li>覺得難度太高時，可以先在聚落休息、接任務累積資源。</li>
+    </ul>
+  </div>`;
+  openModal('📖 遊戲說明', html, [{label:'我準備好了，開始遊戲', cls:'primary', action:()=>{ closeModal(); startFromIntro(); }}]);
+}
+
+function openHistory(){
+  if(!S){ toast('尚無歷史紀錄'); return; }
+  let html = '<div class="guide"><h3>📜 冒險歷史</h3>';
+  if(S.history.length===0){ html += '<p class="muted">還沒有任何紀錄。</p>'; }
+  else {
+    html += S.history.map(h=>{
+      const d = new Date(h.t);
+      const time = `${String(d.getHours()).padStart(2,'0')}:${String(d.getMinutes()).padStart(2,'0')}`;
+      return `<div class="hist-item ${h.kind==='ok'?'ok':h.kind==='bad'?'bad':''}">
+        <div>${esc(h.text)}</div>
+        <div class="t">${time}</div>
+      </div>`;
+    }).join('');
+  }
+  html += '</div>';
+  openModal('📜 冒險歷史', html, [{label:'關閉', cls:'ghost', action:closeModal}]);
+}
+
+function openCharacter(){
+  if(!S || !S.party.characters.length){ toast('尚未建立角色'); return; }
+  const ch = getChar();
+  const attrHtml = Object.keys(ATTRIBUTES).map(k=>`
+    <div style="display:flex; justify-content:space-between; padding:4px 0; border-bottom:1px solid rgba(107,79,29,.2);">
+      <span>${ATTRIBUTES[k]}</span>
+      <span class="gold-txt">${ch.attributes[k]}D6</span>
+    </div>`).join('');
+  const skillHtml = Object.keys(SKILLS).map(k=>`
+    <div style="display:flex; justify-content:space-between; padding:3px 0; font-size:13px; border-bottom:1px solid rgba(107,79,29,.15);">
+      <span>${SKILLS[k]}</span>
+      <span class="gold-txt">${ch.skills[k]}D6</span>
+    </div>`).join('');
+  const invHtml = ch.inventory.length ? ch.inventory.map(it=>`<li>${esc(it.name)}${it.equipped?'（已裝備）':''}</li>`).join('') : '<li class="muted">空</li>';
+  const html = `<div class="guide">
+    <h3>${esc(ch.name)}</h3>
+    <p class="muted">${ch.raceName} · ${ch.role} · 種族特性：<span class="gold-txt">${esc(ch.raceTrait)}</span>（${esc(RACES[ch.race].desc)}）</p>
+    <div class="box">
+      <b>⚡ 能量：</b>${ch.energy}/${ch.energyMax}　
+      <b>✨ 命運點：</b>${ch.destiny}/${ch.destinyMax}　
+      <b>⭐ 經驗池：</b>${S.party.xp}
+    </div>
+    <h3>屬性</h3>${attrHtml}
+    <h3>技能</h3>${skillHtml}
+    <h3>物品</h3><ul>${invHtml}</ul>
+    <h3>升級（花費經驗）</h3>
+    <div class="muted small">目前經驗池：${S.party.xp} 點。提升屬性 1→2 需 8 經驗，技能 1→2 需 5 經驗。</div>
+    <div class="btn-row" style="margin-top:8px;">
+      <button data-up="attr" data-k="might" ${S.party.xp<8||ch.attributes.might>=3?'disabled':''}>力量 +1D6（8XP）</button>
+      <button data-up="attr" data-k="agility" ${S.party.xp<8||ch.attributes.agility>=3?'disabled':''}>敏捷 +1D6（8XP）</button>
+      <button data-up="attr" data-k="social" ${S.party.xp<8||ch.attributes.social>=3?'disabled':''}>社交 +1D6（8XP）</button>
+      <button data-up="attr" data-k="arcane" ${S.party.xp<8||ch.attributes.arcane>=3?'disabled':''}>奧術 +1D6（8XP）</button>
+    </div>
+  </div>`;
+  openModal('🧙 角色面板', html, [{label:'關閉', cls:'ghost', action:closeModal}]);
+  document.querySelectorAll('#modal-body button[data-up]').forEach(b=>{
+    b.addEventListener('click', ()=>{
+      const k = b.dataset.k;
+      if(S.party.xp < 8) return;
+      S.party.xp -= 8;
+      ch.attributes[k] = Math.min(3, ch.attributes[k] + 1);
+      toast(`${ATTRIBUTES[k]} 提升至 ${ch.attributes[k]}D6`);
+      sfxGood();
+      closeModal();
+      openCharacter();
+      render();
+    });
+  });
+}
+
+/* ============================================================
+   十六、初始化
+   ============================================================ */
+
+function startFromIntro(){
+  S = defaultState();
+  S.phase = 'CREATE';
+  render();
+  initCreateForm();
+}
+
+function initCreateForm(){
+  // 種族
+  const raceSel = $('in-race');
+  raceSel.innerHTML = Object.keys(RACES).map(k=>`<option value="${k}">${RACES[k].name}（${RACES[k].trait}）</option>`).join('');
+  const updateRaceDesc = ()=>{
+    const r = RACES[raceSel.value];
+    $('race-desc').textContent = r.desc;
+  };
+  raceSel.addEventListener('change', updateRaceDesc);
+  updateRaceDesc();
+
+  // 屬性
+  $('in-attr').innerHTML = Object.keys(ATTRIBUTES).map(k=>`<option value="${k}">${ATTRIBUTES[k]}</option>`).join('');
+  // 技能
+  $('in-skill').innerHTML = Object.keys(SKILLS).map(k=>`<option value="${k}">${SKILLS[k]}</option>`).join('');
+  // 物品
+  $('in-item').innerHTML = WEAPONS.filter(w=>!w.advanced).map((w,i)=>`<option value="${i}">${w.name}（${w.dmg}・${w.cost}金）</option>`).join('');
+
+  $('btn-create-go').onclick = ()=>{
+    const name = $('in-name').value.trim() || '無名者';
+    const race = raceSel.value;
+    const role = $('in-role').value;
+    const attr = $('in-attr').value;
+    const skill = $('in-skill').value;
+    const itemIdx = parseInt($('in-item').value);
+    const w = WEAPONS.filter(w=>!w.advanced)[itemIdx];
+    const item = {name:w.name, cost:w.cost, traits:w.traits, weapon:true, skill:w.skill, attr:w.attr, dmg:w.dmg, ranged:w.ranged, large:w.large};
+    S = defaultState();
+    S.party.characters.push(makeCharacter({name, race, role, attr, skill, item}));
+    S.party.characters[0].equipped = item;
+    S.sessionGoal = {dungeon:1, settlement:2, wilderness:2};
+    S.phase = 'IDLE';
+    pushHistory(`冒險開始：${name}（${RACES[race].name} ${role}）`,'info');
+    render();
+    toast('🎲 冒險開始！');
+  };
+}
+
+// 底部導覽
+document.querySelectorAll('#bottom-nav button').forEach(btn=>{
+  btn.addEventListener('click', ()=>{
+    sfxClick();
+    const nav = btn.dataset.nav;
+    if(nav==='guide') openGuide();
+    else if(nav==='character') openCharacter();
+    else if(nav==='history') openHistory();
+    else if(nav==='save') saveGame();
+    else if(nav==='load') { if(loadGame()) toast('已載入'); }
+    else if(nav==='sound'){
+      soundOn = !soundOn;
+      btn.querySelector('.ic').textContent = soundOn ? '🔊' : '🔇';
+      toast(soundOn?'🔊 音效開啟':'🔇 音效關閉');
+    }
+  });
+});
+
+// 開場按鈕
+$('btn-start-intro').addEventListener('click', ()=>{
+  sfxClick();
+  openGuide();
+});
+$('btn-load-intro').addEventListener('click', ()=>{
+  sfxClick();
+  if(loadGame()){
+    if(S.phase==='INTRO' || S.phase==='CREATE'){ S.phase='IDLE'; }
+    render();
+  }
+});
+
+// 開場文字打字機
+(function(){
+  const txt = '在逝去的年代，世界被一場深不可測的災變撕裂，只留下破碎的島嶼漂浮於無情的大海之上。如今，沉睡萬古的傳送門已然甦醒——它們召喚著勇敢者穿越現實的帷幕，去揭開被遺忘的秘密，面對潛伏的恐怖。\n\n你，準備好揭開《詭冥秘史》的秘密了嗎？';
+  const el = $('intro-text');
+  let i=0;
+  el.textContent='';
+  el.classList.add('typing-cursor');
+  function type(){
+    if(i<txt.length){
+      el.textContent += txt[i++];
+      setTimeout(type, 22);
+    } else {
+      el.classList.remove('typing-cursor');
+    }
+  }
+  type();
+  el.addEventListener('click', ()=>{ i=txt.length; el.textContent=txt; el.classList.remove('typing-cursor'); });
+})();
+
+// 初始化狀態
+S = defaultState();
+S.phase = 'INTRO';
+render();
+
+// 自動存檔（每 30 秒）
+setInterval(()=>{
+  if(S && S.phase!=='INTRO' && S.phase!=='CREATE'){
+    try{ localStorage.setItem('grimlore_autosave', JSON.stringify(S)); }catch(e){}
+  }
+}, 30000);
+
+console.log('%c詭冥秘史 · 單人網頁版已載入','color:#d4af37;font-size:16px;');
+</script>
+</body>
+</html>
