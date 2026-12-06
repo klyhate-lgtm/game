@@ -90,7 +90,8 @@
   .mountain-line { fill: none; stroke: #1a1a1a; stroke-width: 0.8; opacity: 0.8; }
   .province-line { fill: none; stroke: #8a6d2f; stroke-width: 0.8; stroke-dasharray: 3, 4; opacity: 0.4; }
   .province-text { font-family: "STKaiti", "KaiTi", serif; fill: #d4a94e; opacity: 0.25; font-size: 5px; letter-spacing: 3px; text-anchor: middle; }
-  .road { stroke: #7a6a5a; stroke-width: 2; opacity: 0.5; stroke-dasharray: 3, 3; vector-effect: non-scaling-stroke; }
+  .road { stroke: #7a6a5a; stroke-width: 2; opacity: 0.5; stroke-dasharray: 3, 3; vector-effect: non-scaling-stroke; animation: dash 20s linear infinite; }
+  @keyframes dash { to { stroke-dashoffset: -100; } }
 
   #map { position: absolute; inset: 0; z-index: 3; }
 
@@ -605,7 +606,6 @@ const randInt = (a, b) => Math.floor(rand(a, b + 1));
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 const pick = arr => arr[randInt(0, arr.length - 1)];
 
-// 浮動提示
 function toast(text) {
   const el = document.createElement('div');
   el.className = 'toast'; el.textContent = text;
@@ -851,7 +851,7 @@ const TACTICS = {
 };
 
 const PLAYER_ID = 'cao';
-const SAVE_KEY = 'sanguo_save_v14'; // 版本號更新，舊存檔會失效，避免衝突
+const SAVE_KEY = 'sanguo_save_v15'; // 版本號更新，舊存檔會失效，避免衝突
 
 /* =========================================================
    狀態與輔助
@@ -950,6 +950,12 @@ function getBestPolitician(cityId) {
   return offs.reduce((a, b) => ((a.pol || 0) > (b.pol || 0) ? a : b));
 }
 
+function getBestStrategist(cityId) {
+  const offs = officersInCity(cityId);
+  if (!offs.length) return null;
+  return offs.reduce((a, b) => ((a.int || 0) > (b.int || 0) ? a : b));
+}
+
 function bestLead(cityId) {
   const offs = officersInCity(cityId);
   return offs.length ? Math.max(...offs.map(o => o.lead || 0)) : 40;
@@ -963,10 +969,19 @@ function officerCost(o) { return ((o.lead || 0) + (o.war || 0) + (o.int || 0) + 
 function officerPower(o) { return ((o.lead || 0) + (o.war || 0) + (o.int || 0) + (o.pol || 0)) / 4; }
 function getSkill(o) { return o && o.skill ? (SKILLS[o.skill] || null) : null; }
 function getTreasure(o) { return o && o.treasure ? (TREASURES[o.treasure] || null) : null; }
+
 function getDomesticBonus(cityId) {
-  const best = getBestPolitician(cityId) || bestOfficer(cityId);
-  const s = getSkill(best);
-  return 1 + (s && s.domestic ? s.domestic : 0);
+  const bestPol = getBestPolitician(cityId);
+  const polSkill = getSkill(bestPol);
+  const polBonus = (polSkill && polSkill.domestic) ? polSkill.domestic : 0;
+
+  const bestInt = getBestStrategist(cityId);
+  let intBonus = 0;
+  if (bestInt) {
+    intBonus = Math.min(0.1, Math.floor(bestInt.int / 10) * 0.01);
+  }
+
+  return 1 + polBonus + intBonus;
 }
 
 function getSeason() {
@@ -1013,7 +1028,7 @@ function gainExp(officer, amount) {
    ========================================================= */
 function createNewGame(difficulty) {
   S = {
-    version: 14, turn: 1, playerId: PLAYER_ID,
+    version: 15, turn: 1, playerId: PLAYER_ID,
     difficulty: difficulty || selectedDifficulty || 'normal',
     factions: {}, cities: {}, officers: {}, relations: {},
     selected: 'xuchang', tab: 'domestic', logs: [], over: false,
@@ -1054,7 +1069,7 @@ function createNewGame(difficulty) {
   });
 
   addLog('【' + S.factions[PLAYER_ID].name + '】勢力，董卓亂政，天下群雄並起。', 'sys');
-  addLog('點擊頂欄「太學」可研究科技，武將可執行運兵、搜索等指令！', 'sys');
+  addLog('高智力武將現在可提供內政加成，並解鎖更多戰鬥計謀！', 'sys');
 }
 
 /* =========================================================
@@ -1188,6 +1203,10 @@ function renderDomestic(city, box) {
   const bestPol = getBestPolitician(city.id);
   const polName = bestPol ? bestPol.name : '無';
   const polVal = bestPol ? bestPol.pol : 0;
+  const bestInt = getBestStrategist(city.id);
+  const intName = bestInt ? bestInt.name : '無';
+  const intVal = bestInt ? bestInt.int : 0;
+  
   const bonus = getDomesticBonus(city.id);
   const bonusPct = Math.round((bonus - 1) * 100);
 
@@ -1214,6 +1233,7 @@ function renderDomestic(city, box) {
     <div style="font-size:12px;color:var(--muted);margin-bottom:9px;background:rgba(255,255,255,0.03);padding:6px;border-radius:4px;">
       行動次數：<b style="color:${city.actions > 0 ? 'var(--gold)' : 'var(--bad)'}">${city.actions||0}</b> / <b style="color:var(--text)">${maxActions}</b>
       <span style="font-size:11px;margin-left:8px;color:#ffd97a;">(政務官: ${polName} 政治${polVal})</span><br>
+      <span style="font-size:11px;color:#8fc8ff;">(軍師: ${intName} 智力${intVal})</span><br>
       <span style="font-size:11px;color:var(--good);">內政加成：+${bonusPct}%</span>
     </div>
     ${capitalHtml}
@@ -1243,6 +1263,9 @@ function renderMilitary(city, box) {
 
   const maxSend = Math.floor(city.troops / 500) * 500;
   const def = Math.min(maxSend, Math.max(1000, Math.floor(city.troops * 0.6)));
+  
+  const bestInt = getBestStrategist(city.id);
+  const bestIntVal = bestInt ? bestInt.int : 0;
 
   let enemyHtml = '';
   if (targets.length) {
@@ -1271,8 +1294,10 @@ function renderMilitary(city, box) {
           <div class="scheme-row">
             <select class="scheme-select" data-scheme="${t.id}">
               <option value="">無計謀</option>
-              <option value="fire" ${f.gold < 500 ? 'disabled' : ''}>火計 (500金)</option>
-              <option value="ambush" ${f.food < 300 ? 'disabled' : ''}>伏兵 (300糧)</option>
+              <option value="fire" ${f.gold < 500 ? 'disabled' : ''}>火計 (500金) ${bestIntVal < 50 ? '(需智50)' : ''}</option>
+              <option value="ambush" ${f.food < 300 ? 'disabled' : ''}>伏兵 (300糧) ${bestIntVal < 50 ? '(需智50)' : ''}</option>
+              <option value="feibao" ${f.gold < 500 ? 'disabled' : ''}>偽報 (500金) ${bestIntVal < 80 ? '(需智80)' : ''}</option>
+              <option value="luoshi" ${f.food < 300 ? 'disabled' : ''}>落石 (300糧) ${bestIntVal < 70 ? '(需智70)' : ''}</option>
             </select>
           </div>
           <button class="atk-btn" data-act="attack" data-target="${t.id}" ${city.troops < 1000 ? 'disabled' : ''}>出　征</button>
@@ -1345,7 +1370,6 @@ function renderOfficers(city, box) {
     const moveBtns = dests.map(d => `<button class="move-btn" data-act="move" data-oid="${o.id}" data-dest="${d.id}">→ ${d.name}</button>`).join('');
     const canReward = o.loyalty < 100 && f.gold >= 100;
     
-    // 戰術顯示
     let tacticHtml = '';
     if (o.faction === PLAYER_ID && ['guanyu', 'zhugeliang', 'lvbu', 'zhouyu', 'zhaoyun', 'xuchu', 'machao'].includes(o.id)) {
       const t = TACTICS[o.id];
@@ -1484,10 +1508,13 @@ function handleAction(act, btn) {
     const troops = parseInt(slider.value, 10);
     if (city.actions <= 0 || troops > city.troops) return;
     
-    if (schemeType === 'fire') {
+    const bestInt = getBestStrategist(city.id)?.int || 0;
+    if (schemeType === 'fire' || schemeType === 'feibao') {
+      if (bestInt < (schemeType === 'feibao' ? 80 : 50)) { toast('智力不足，無法使用此計謀'); return; }
       if (f.gold < 500) return;
       f.gold -= 500;
-    } else if (schemeType === 'ambush') {
+    } else if (schemeType === 'ambush' || schemeType === 'luoshi') {
+      if (bestInt < (schemeType === 'luoshi' ? 70 : 50)) { toast('智力不足，無法使用此計謀'); return; }
       if (f.food < 300) return;
       f.food -= 300;
     }
@@ -1512,7 +1539,7 @@ function handleAction(act, btn) {
     if (city.troops <= troops) { addLog('本城兵力不足以調動。', 'bad'); return; }
     if (dest.troops + troops > troopCap(dest)) { addLog('目標城池兵力上限不足。', 'bad'); return; }
     
-    const cost = Math.floor(troops / 10); // 1000兵 = 100粮
+    const cost = Math.floor(troops / 10);
     if (f.food < cost) { addLog('糧草不足，無法運兵。', 'bad'); return; }
     
     city.actions -= 1;
@@ -1668,7 +1695,7 @@ function handleTechClick(techId) {
 /* =========================================================
    戰鬥（計謀與單挑）
    ========================================================= */
-function doBattle(fromId, toId, sendTroops, isPlayerAttack, schemeType = null) {
+function doBattle(fromId, toId, sendTroops, isPlayerAttack, schemeType = null, isPursuit = false) {
   const from = S.cities[fromId];
   const to = S.cities[toId];
   const attFaction = getFaction(from.owner);
@@ -1762,11 +1789,13 @@ function doBattle(fromId, toId, sendTroops, isPlayerAttack, schemeType = null) {
 
   if (schemeForce) schemeType = schemeForce;
 
+  const bestInt = getBestStrategist(fromId)?.int || 0;
+
   // 計謀結算
   if (schemeType === 'fire') {
     if (immuneFire) {
       storyLog.push(`【火計】敵軍將領識破火計，火計失效！`);
-    } else if (attOff && (attOff.int > randInt(30, 90) || schemeForce)) {
+    } else if (bestInt > randInt(30, 100) || schemeForce) {
       const loss = Math.round(toTroopsTemp * 0.1 * schemeDmgMul);
       toTroopsTemp -= loss;
       defMul *= 0.8;
@@ -1775,11 +1804,26 @@ function doBattle(fromId, toId, sendTroops, isPlayerAttack, schemeType = null) {
       storyLog.push(`【火計】被敵軍識破，未能奏效。`);
     }
   } else if (schemeType === 'ambush') {
-    if (attOff && attOff.int > randInt(30, 90)) {
+    if (bestInt > randInt(30, 100)) {
       attMul *= 1.25;
       storyLog.push(`【伏兵】成功！我軍伏擊敵軍，攻擊力大增。`);
     } else {
       storyLog.push(`【伏兵】被敵軍察覺，未能奏效。`);
+    }
+  } else if (schemeType === 'feibao') {
+    if (bestInt > randInt(50, 120)) {
+      defMul *= 0.6;
+      storyLog.push(`【偽報】成功！敵軍陷入混亂，防禦力大降。`);
+    } else {
+      storyLog.push(`【偽報】被敵軍識破，未能奏效。`);
+    }
+  } else if (schemeType === 'luoshi') {
+    if (bestInt > randInt(40, 110)) {
+      const loss = Math.round(toTroopsTemp * 0.08);
+      toTroopsTemp -= loss;
+      storyLog.push(`【落石】成功！巨石砸下，敵軍損失 ${loss.toLocaleString()}。`);
+    } else {
+      storyLog.push(`【落石】未能命中敵軍。`);
     }
   }
 
@@ -1864,12 +1908,29 @@ function doBattle(fromId, toId, sendTroops, isPlayerAttack, schemeType = null) {
     addLog(`⚔ ${attFaction.name}軍【${attName}】攻 ${defFaction.name}【${to.name}】失利。`, 'bad');
   }
 
-  if (isPlayerAttack) {
+  if (isPlayerAttack && !isPursuit) {
     showBattleReport({
       from, to, attFaction, defFaction, attName, defName,
       sendTroops, attPower, defPower, attLoss, defLoss, win, captured, survivors, storyLog
     });
   }
+
+  // 乘勝追擊（連擊）
+  if (win && isPlayerAttack && !isPursuit && attLoss < sendTroops * 0.2 && survivors > 2000) {
+    if (Math.random() < 0.5) {
+      const nextTargets = (to.adj || []).map(id => S.cities[id]).filter(t => t && t.owner !== PLAYER_ID && t.id !== toId);
+      if (nextTargets.length) {
+        const nextTo = pick(nextTargets);
+        const nextSend = Math.floor(survivors * 0.6); // 用60%残兵继续打
+        addLog(`🔥【乘勝追擊】我軍勢如破竹，向【${nextTo.name}】發動追擊！`, 'war');
+        toast('觸發乘勝追擊！');
+        setTimeout(() => {
+          doBattle(toId, nextTo.id, nextSend, true, null, true);
+        }, 1000); // 延迟执行，避免UI卡顿
+      }
+    }
+  }
+
   checkGameOver();
   return { win, captured };
 }
@@ -1934,6 +1995,7 @@ function renderDiplo() {
     const status = getRelationStatus(rel);
     const canGift = f.gold >= 200;
     const canBribe = f.gold >= 500;
+    const canRumor = f.gold >= 600;
     return `
       <div class="diplo-row">
         <div class="diplo-faction">
@@ -1947,14 +2009,15 @@ function renderDiplo() {
         </div>
         <div class="diplo-actions">
           <button data-diplo="gift" data-fid="${fid}" ${canGift ? '' : 'disabled'}>親善 200</button>
-          <button data-diplo="bribe" data-fid="${fid}" ${canBribe ? '' : 'disabled'}>送禮 500</button>
+          <button data-diplo="rumor" data-fid="${fid}" ${canRumor ? '' : 'disabled'}>流言 600</button>
         </div>
       </div>`;
   }).join('') + `
     <div style="margin-top:10px;font-size:11px;color:var(--muted);line-height:1.9;">
       關係 ≥ 70：<b style="color:var(--good)">同盟</b>，AI 不會主動攻擊你。<br>
       關係 40-69：友好，AI 攻擊機率降低。<br>
-      關係 &lt; 40：敵對，AI 可能隨時來犯。
+      關係 &lt; 40：敵對，AI 可能隨時來犯。<br>
+      <b>流言</b>：花費 600 金，大幅降低該勢力武將忠誠度，便於策反。
     </div>`;
 }
 
@@ -1971,11 +2034,19 @@ function handleDiploAction(action, fid) {
     f.gold -= 200;
     S.relations[fid] = clamp((S.relations[fid] || 50) + 15, 0, 100);
     addLog(`親善 ${target.name}，關係提升至 ${S.relations[fid]}。`, 'good');
-  } else if (action === 'bribe') {
-    if (f.gold < 500) { toast('金錢不足'); return; }
-    f.gold -= 500;
-    S.relations[fid] = clamp((S.relations[fid] || 50) + 30, 0, 100);
-    addLog(`重禮相贈 ${target.name}，關係提升至 ${S.relations[fid]}。`, 'good');
+  } else if (action === 'rumor') {
+    if (f.gold < 600) { toast('金錢不足'); return; }
+    f.gold -= 600;
+    const offs = Object.values(S.officers).filter(o => o.faction === fid);
+    if (!offs.length) { toast('敵方沒有武將，流言無效'); return; }
+    let cnt = 0;
+    offs.forEach(o => {
+      if (Math.random() < 0.6) {
+        o.loyalty = clamp(o.loyalty - randInt(10, 20), 0, 100);
+        cnt++;
+      }
+    });
+    addLog(`散佈流言成功！${target.name} 麾下 ${cnt} 名武將忠誠動搖。`, 'good');
   }
   SFX.diplo(); renderDiplo(); renderStats();
 }
@@ -2024,7 +2095,7 @@ function aiAct(f) {
     if ((c.actions||0) > 0 && (c.troops||0) < cap * 0.8 && f.gold >= 200) doRecruit(c, f);
   }
   aiMoveOfficers(f);
-  aiTransport(f); // 新增 AI 運兵
+  aiTransport(f);
   aiAttack(f);
 }
 
@@ -2107,11 +2178,14 @@ function aiAttack(f) {
   if (Math.random() > chance) return;
 
   let scheme = null;
-  if (f.gold >= 500 && Math.random() < 0.3) scheme = 'fire';
+  const bestInt = getBestStrategist(best.from.id)?.int || 0;
+  if (bestInt > 80 && f.gold >= 500 && Math.random() < 0.3) scheme = 'feibao';
+  else if (bestInt > 70 && f.food >= 300 && Math.random() < 0.3) scheme = 'luoshi';
+  else if (f.gold >= 500 && Math.random() < 0.3) scheme = 'fire';
   else if (f.food >= 300 && Math.random() < 0.3) scheme = 'ambush';
 
-  if (scheme === 'fire') f.gold -= 500;
-  if (scheme === 'ambush') f.food -= 300;
+  if (scheme === 'fire' || scheme === 'feibao') f.gold -= 500;
+  if (scheme === 'ambush' || scheme === 'luoshi') f.food -= 300;
 
   best.from.actions -= 1;
   doBattle(best.from.id, best.to.id, Math.floor(best.from.troops * 0.72), false, scheme);
@@ -2321,7 +2395,7 @@ function loadGame() {
     const data = localStorage.getItem(SAVE_KEY);
     if (!data) return false;
     const parsed = JSON.parse(data);
-    if (parsed.version !== 14) return false;
+    if (parsed.version !== 15) return false;
     S = parsed;
     return true;
   } catch (e) { return false; }
@@ -2330,7 +2404,7 @@ function hasSave() {
   try {
     const data = localStorage.getItem(SAVE_KEY);
     if (!data) return false;
-    return JSON.parse(data).version === 14;
+    return JSON.parse(data).version === 15;
   } catch (e) { return false; }
 }
 
