@@ -1340,13 +1340,13 @@ function createNewGame(fid, difficulty) {
   const diff = getDifficultyModifier();
   FACTION_DEFS.forEach(f => {
     if (f.id === 'liubei' && fid !== 'liubei') return;
-    S.factions[f.id] = {
+        S.factions[f.id] = {
       id: f.id, name: f.name, color: f.color, troopType: f.troopType,
       gold: f.id === fid ? diff.initGold : f.gold,
       food: f.id === fid ? diff.initFood : f.food,
       isPlayer: f.id === fid,
       capital: null, techs: [], eliminated: false,
-      scrolls: [],
+      scrolls: [], captives: [],
     };
   });
   CITY_DEFS.forEach(def => {
@@ -1490,7 +1490,7 @@ function renderMap() {
       icon.style.borderColor = borderCol;
     }
 	// 在野武將绿点
-    const wildCount = Object.values(S.officers).filter(o => o.faction === null && o.city === c.id).length;
+    const wildCount = Object.values(S.officers).filter(o => !o.dead && o.faction === null && o.city === c.id).length;
     let dot = node.querySelector('.wild-dot');
     if (wildCount > 0 && !dot) {
       dot = document.createElement('div');
@@ -1565,7 +1565,7 @@ function renderDomestic(city, box) {
   } else if (f.capital === city.id) {
     capitalHtml = `<div style="text-align:center;color:var(--gold);font-size:12px;font-weight:bold;padding:8px;border:1px dashed var(--gold-dim);border-radius:4px;margin-bottom:8px;">👑 這裡是您的首都 👑</div>`;
   }
-    const scrolls = f.scrolls || [];
+      const scrolls = f.scrolls || [];
   const scrollHtml = scrolls.length ? `
     <div style="margin-top:14px;padding:8px 0;border-top:1px solid var(--border);">
       <div style="font-size:12px;color:var(--gold);font-weight:bold;margin-bottom:6px;">🎴 錦囊（${scrolls.length}/5）</div>
@@ -1578,6 +1578,28 @@ function renderDomestic(city, box) {
           </button>`;
         }).join('')}
       </div>
+    </div>
+  ` : '';
+  const captives = (f.captives || []).map(cid => S.officers[cid]).filter(o => o && !o.dead);
+  const captiveHtml = captives.length ? `
+    <div style="margin-top:14px;padding:8px 0;border-top:1px solid var(--border);">
+      <div style="font-size:12px;color:var(--war);font-weight:bold;margin-bottom:6px;">⛓ 俘虜（${captives.length}）</div>
+      ${captives.map(o => {
+        const cost = officerCost(o) * 3;
+        const canAfford = f.gold >= cost;
+        return `
+          <div style="background:#161c25;border:1px solid #4a3a2a;border-radius:5px;padding:8px 10px;margin-bottom:6px;">
+            <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:5px;">
+              <span style="font-weight:700;font-size:13px;color:#ffb08a;">${o.name}</span>
+              <span style="font-size:11px;color:var(--muted);">統${o.lead} 武${o.war} 智${o.int} 政${o.pol}</span>
+            </div>
+            <div style="display:flex;gap:4px;flex-wrap:wrap;">
+              <button class="action-btn" style="padding:4px 8px;font-size:11px;flex:1;min-width:0;" data-act="captive-recruit" data-oid="${o.id}" ${canAfford ? '' : 'disabled'}>招降 金${cost}</button>
+              <button class="action-btn" style="padding:4px 8px;font-size:11px;flex:1;min-width:0;" data-act="captive-release" data-oid="${o.id}">釋放</button>
+              <button class="action-btn" style="padding:4px 8px;font-size:11px;flex:1;min-width:0;" data-act="captive-execute" data-oid="${o.id}">處決</button>
+            </div>
+          </div>`;
+      }).join('')}
     </div>
   ` : '';
   box.innerHTML = `
@@ -1601,7 +1623,8 @@ function renderDomestic(city, box) {
       ${btn('tuntian', '屯田', '消耗 500 兵換 800 糧', '兵力 500', noAct || city.troops < 500)}
       ${btn('draw-scroll', '求錦囊', '花 300 金抽一張（最多 5 張）', '金 300', f.gold < 300 || scrolls.length >= 5)}
     </div>
-    ${scrollHtml}`;
+    ${scrollHtml}
+    ${captiveHtml}`;
 }
 function renderMilitary(city, box) {
   const f = getFaction(S.playerId);
@@ -1729,7 +1752,7 @@ function renderOfficers(city, box) {
   }
 
   const localWilds = Object.values(S.officers)
-    .filter(o => o.faction === null && o.city === city.id);
+    .filter(o => !o.dead && o.faction === null && o.city === city.id);
   if (localWilds.length) {
     html += `
       <div style="margin-top:14px;padding:8px;background:rgba(35,64,42,0.3);border:1px solid #2f5a3d;border-radius:5px;">
@@ -1745,6 +1768,7 @@ function renderRecruit(city, box) {
   const advName = adv ? adv.name : '無';
 
   const candidates = Object.values(S.officers).filter(o => {
+    if (o.dead) return false;
     if (o.faction === S.playerId) return false;
     if (o.faction === null || o.loyalty < 45) {
       return isSameOrAdjacent(city.id, o.city) >= 0;
@@ -1852,13 +1876,24 @@ function runQuickDomestic() {
 function handleCityCapture(cityId, newOwner) {
   const captured = S.cities[cityId];
   const joinList = [];
+  const capturedList = [];
   Object.values(S.officers).forEach(o => {
     if (o.city === cityId && o.faction && o.faction !== newOwner) {
       if (o.loyalty < 50) {
         o.faction = newOwner;
         o.loyalty = 70;
         joinList.push(o);
+      } else if (newOwner === S.playerId && Math.random() < 0.35) {
+        // 玩家俘获
+        o.faction = null;
+        o.city = null;
+        o.loyalty = 30;
+        o.capturedBy = newOwner;
+        if (!S.factions[newOwner].captives) S.factions[newOwner].captives = [];
+        S.factions[newOwner].captives.push(o.id);
+        capturedList.push(o);
       } else {
+        // 逃走变在野
         o.faction = null;
         o.loyalty = 0;
         const adj = captured.adj || [];
@@ -1868,6 +1903,9 @@ function handleCityCapture(cityId, newOwner) {
   });
   if (joinList.length) {
     addLog(`🎖 城破後，${joinList.map(o => o.name).join('、')} 被俘投降！`, 'good');
+  }
+  if (capturedList.length) {
+    addLog(`⛓ 城破後，生擒敵將：${capturedList.map(o => o.name).join('、')}！`, 'war');
   }
 }
 function checkFactionElimination() {
@@ -2487,6 +2525,69 @@ function handleAction(act, btn) {
     addLog(`🎴 抽到錦囊【${sc.name}】：${sc.desc}`, 'good');
     toast(`獲得錦囊：${sc.name}`);
     SFX.action();
+    renderAll();
+    return;
+  }
+  if (act === 'captive-recruit') {
+    const o = S.officers[btn.dataset.oid];
+    if (!o || o.capturedBy !== S.playerId) return;
+    const cost = officerCost(o) * 3;
+    if (f.gold < cost) { toast('金錢不足'); return; }
+    f.gold -= cost;
+    const adv = getAdvisor(S.playerId);
+    const chance = clamp(Math.round(60 - o.loyalty * 0.5 + (adv ? adv.int : 50) * 0.2), 20, 95);
+    if (randInt(1, 100) <= chance) {
+      o.faction = S.playerId;
+      o.city = city.id;
+      o.loyalty = 60;
+      o.capturedBy = null;
+      f.captives = (f.captives || []).filter(id => id !== o.id);
+      addLog(`⛓ 【${o.name}】願降，加入麾下！`, 'good');
+      toast(`${o.name} 加入麾下！`);
+      SFX.recruit();
+    } else {
+      o.faction = null;
+      o.loyalty = 0;
+      o.capturedBy = null;
+      const adj = city.adj || [];
+      o.city = adj.length ? pick(adj) : 'xuchang';
+      f.captives = (f.captives || []).filter(id => id !== o.id);
+      addLog(`⛓ 【${o.name}】拒絕招降，已釋放為在野。`, 'bad');
+      toast(`招降失敗，${o.name} 已釋放`);
+      SFX.lose();
+    }
+    renderAll();
+    return;
+  }
+  if (act === 'captive-release') {
+    const o = S.officers[btn.dataset.oid];
+    if (!o || o.capturedBy !== S.playerId) return;
+    o.faction = null;
+    o.loyalty = 0;
+    o.capturedBy = null;
+    const adj = city.adj || [];
+    o.city = adj.length ? pick(adj) : 'xuchang';
+    f.captives = (f.captives || []).filter(id => id !== o.id);
+    addLog(`⛓ 釋放俘虜【${o.name}】。`, '');
+    toast(`已釋放 ${o.name}`);
+    SFX.action();
+    renderAll();
+    return;
+  }
+  if (act === 'captive-execute') {
+    const o = S.officers[btn.dataset.oid];
+    if (!o || o.capturedBy !== S.playerId) return;
+    f.captives = (f.captives || []).filter(id => id !== o.id);
+    o.faction = null;
+    o.city = null;
+    o.capturedBy = null;
+    o.dead = true;
+    Object.keys(S.relations).forEach(fid => {
+      if (fid !== S.playerId) S.relations[fid] = clamp((S.relations[fid] || 0) - 5, 0, 100);
+    });
+    addLog(`⛓ 處決俘虜【${o.name}】，天下震動，各勢力好感下降。`, 'war');
+    toast(`已處決 ${o.name}`);
+    SFX.battle();
     renderAll();
     return;
   }
