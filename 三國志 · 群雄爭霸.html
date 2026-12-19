@@ -1024,6 +1024,30 @@ const WEATHERS = {
   fog:   { name: '霧', icon: '🌫', desc: '攻城方攻擊 -10%', attMul: 0.9 },
   wind:  { name: '風', icon: '🌪', desc: '火計傷害 +30%', fireDamage: 1.3 },
 };
+const TERRAIN = {
+  'wuwei':'plain', 'jincheng':'mountain', 'anding':'hill', 'tianshui':'hill',
+  'hanzhong':'mountain', 'zitong':'mountain', 'chengdu':'plain',
+  'jiangzhou':'water', 'yongan':'mountain', 'jianning':'mountain',
+  'changan':'plain', 'luoyang':'plain',
+  'wan':'plain', 'xuchang':'plain', 'chenliu':'plain', 'runan':'plain', 'luohe':'plain',
+  'jinyang':'hill',
+  'ye':'plain', 'nanpi':'plain',
+  'beiping':'hill',
+  'xiaopei':'plain', 'xiapi':'plain', 'beihai':'plain',
+  'xiangyang':'water', 'jiangling':'water',
+  'wuling':'mountain', 'lingling':'hill', 'guiyang':'hill', 'changsha':'plain',
+  'lujiang':'water', 'chaisang':'water', 'jianye':'water', 'wu':'water', 'kuaiji':'water',
+};
+const TERRAIN_TYPES = {
+  plain:    { name:'平原', icon:'🌾', desc:'攻方 +10%', attMul: 1.1 },
+  hill:     { name:'丘陵', icon:'⛰', desc:'守方 +10%', defMul: 1.1 },
+  mountain: { name:'山地', icon:'🏔', desc:'守方 +25%，攻方 -10%', attMul: 0.9, defMul: 1.25 },
+  water:    { name:'水域', icon:'🌊', desc:'守方 +15%', defMul: 1.15 },
+};
+function getTerrainDef(cityId) {
+  const t = TERRAIN[cityId];
+  return t ? TERRAIN_TYPES[t] : null;
+}
 function getWeather() {
   return WEATHERS[(S && S.weather) || 'clear'];
 }
@@ -1212,6 +1236,11 @@ function getBattleChance(fromId, toId, sendTroops) {
   let defWallVal = (to.wall || 0) * 0.1;
   if (attTroop.ignoreWall) defWallVal *= (1 - attTroop.ignoreWall);
   if (hasTech(from.owner, 'huoyao')) defWallVal *= (1 - getTechBonus(from.owner, 'siege'));
+  const defTerr = getTerrainDef(toId);
+  if (defTerr) {
+    if (defTerr.attMul) attMul *= defTerr.attMul;
+    if (defTerr.defMul) defMul *= defTerr.defMul;
+  }
   const attFcb = getFameCityBonus(fromId);
   if (attFcb && attFcb.atk) attMul *= (1 + attFcb.atk);
   const defFcb = getFameCityBonus(toId);
@@ -1483,11 +1512,13 @@ function renderPanel() {
   const isMine = city.owner === S.playerId;
     const pb = getProvinceBonus(city.owner, city.province);
   const provTag = pb ? `<span class="province-tag" title="${pb.desc}">${city.province} 加成</span>` : `<span class="province-tag" style="opacity:.5">${city.province}</span>`;
+  const terr = getTerrainDef(city.id);
+  const terrTag = terr ? `<span class="province-tag" style="background:rgba(127,200,127,0.15);border-color:#7fd67f;color:#d0f0d0;" title="${terr.desc}">${terr.icon} ${terr.name}</span>` : '';
   const fcb = getFameCityBonus(city.id);
   const fcbTag = fcb ? `<span class="province-tag" style="background:rgba(255,220,120,0.25);border-color:#ffe9a8;color:#fffbe8;" title="${fcb.desc}">🏛 ${fcb.name}</span>` : '';
   const inc = calculateIncome(city);
-  $('#cityHead').innerHTML = `
-    <h2>${city.name} ${provTag} ${fcbTag} <small style="color:${owner.color}">${owner.name}軍 (${owner.troopType})</small></h2>
+    $('#cityHead').innerHTML = `
+    <h2>${city.name} ${provTag} ${terrTag} ${fcbTag} <small style="color:${owner.color}">${owner.name}軍 (${owner.troopType})</small></h2>
     <div class="city-attrs">
       <div class="attr"><span>兵力</span><b>${(city.troops||0).toLocaleString()}</b></div>
       <div class="attr"><span>上限</span><b>${troopCap(city).toLocaleString()}</b></div>
@@ -1882,6 +1913,11 @@ function doBattle(attId, defId, attTroops, isPlayerAttack, scheme) {
   let ignoreWall = 0;
   if (attTroop.ignoreWall) ignoreWall += attTroop.ignoreWall;
   if (hasTech(from.owner, 'huoyao')) ignoreWall += getTechBonus(from.owner, 'siege');
+  const defTerr = getTerrainDef(defId);
+  if (defTerr) {
+    if (defTerr.attMul) attMul *= defTerr.attMul;
+    if (defTerr.defMul) defMul *= defTerr.defMul;
+  }  
   const attFcb = getFameCityBonus(attId);
   if (attFcb && attFcb.atk) attMul *= (1 + attFcb.atk);
   const defFcb = getFameCityBonus(defId);
@@ -1898,6 +1934,7 @@ function doBattle(attId, defId, attTroops, isPlayerAttack, scheme) {
   if (w.siegePenalty) defBase *= (1 + w.siegePenalty);
   if (w.attMul || w.defMul || w.siegePenalty) story.push(`${w.icon} 天候影響：${w.desc}`);
   let story = [];
+  if (defTerr) story.push(`${defTerr.icon} 地形：${defTerr.name}（${defTerr.desc}）`);
   if (counterMul.att > 1) {
     const catName = { cavalry: '騎兵', archer: '弓兵', infantry: '步兵' };
     story.push(`🐎 兵種相克！${catName[attTroop.category]}克${catName[defTroop.category]}，${fAtt.name}軍攻勢凌厲！`);
