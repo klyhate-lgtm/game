@@ -938,6 +938,9 @@ function getRivalry(attOffId, defOffId) {
   }
   return null;
 }
+function getScrollDef(id) {
+  return SCROLL_TYPES.find(s => s.id === id) || null;
+}
 const OFFICER_DEFS = [
   { id:'caocao', name:'曹操', lead:96, war:72, int:91, pol:94, faction:'cao', city:'xuchang', skill:'神算', treasure:'倚天劍' },
   { id:'xiahoudun', name:'夏侯惇', lead:90, war:88, int:60, pol:70, faction:'cao', city:'xuchang', skill:'勇將' },
@@ -1005,6 +1008,15 @@ const TACTICS = {
   'xuchu':{ name:'裸衣血戰', trigger:'attack', desc:'單挑勝率大增，攻擊力 +20%。' },
   'machao':{ name:'西涼鐵騎', trigger:'attack', desc:'無視城牆，攻擊力 +15%。' },
 };
+const SCROLL_TYPES = [
+  { id: 'troops',   name: '增兵符', desc: '兵力 +500',   cost: 200 },
+  { id: 'gold',     name: '金援符', desc: '金 +500',     cost: 200 },
+  { id: 'food',     name: '粮草符', desc: '粮 +800',     cost: 200 },
+  { id: 'morale',   name: '安民符', desc: '民心 +20',    cost: 200 },
+  { id: 'train',    name: '强兵符', desc: '训练 +15',    cost: 200 },
+  { id: 'farm',     name: '兴农符', desc: '农田 +1',     cost: 300 },
+  { id: 'commerce', name: '通商符', desc: '商业 +1',     cost: 300 },
+];
 const WEATHERS = {
   clear: { name: '晴', icon: '☀', desc: '風和日麗，無特殊影響' },
   rain:  { name: '雨', icon: '🌧', desc: '火計成功率 -30%', fireSuccess: 0.7 },
@@ -1305,6 +1317,7 @@ function createNewGame(fid, difficulty) {
       food: f.id === fid ? diff.initFood : f.food,
       isPlayer: f.id === fid,
       capital: null, techs: [], eliminated: false,
+      scrolls: [],
     };
   });
   CITY_DEFS.forEach(def => {
@@ -1521,6 +1534,21 @@ function renderDomestic(city, box) {
   } else if (f.capital === city.id) {
     capitalHtml = `<div style="text-align:center;color:var(--gold);font-size:12px;font-weight:bold;padding:8px;border:1px dashed var(--gold-dim);border-radius:4px;margin-bottom:8px;">👑 這裡是您的首都 👑</div>`;
   }
+    const scrolls = f.scrolls || [];
+  const scrollHtml = scrolls.length ? `
+    <div style="margin-top:14px;padding:8px 0;border-top:1px solid var(--border);">
+      <div style="font-size:12px;color:var(--gold);font-weight:bold;margin-bottom:6px;">🎴 錦囊（${scrolls.length}/5）</div>
+      <div class="actions">
+        ${scrolls.map((sid, i) => {
+          const sc = getScrollDef(sid);
+          if (!sc) return '';
+          return `<button class="action-btn" data-act="use-scroll" data-sidx="${i}" style="border-color:#5a4a2a;background:linear-gradient(180deg,#3a3020,#2a2215);color:#ffd97a;">
+            <div style="flex:1"><span class="aname">${sc.name}</span><span class="adesc">${sc.desc}</span></div>
+          </button>`;
+        }).join('')}
+      </div>
+    </div>
+  ` : '';
   box.innerHTML = `
     <div style="font-size:12px;color:var(--muted);margin-bottom:9px;background:rgba(255,255,255,0.03);padding:6px;border-radius:4px;">
       行動次數：<b style="color:${city.actions > 0 ? 'var(--gold)' : 'var(--bad)'}">${city.actions||0}</b> / <b style="color:var(--text)">${maxActions}</b>
@@ -1540,7 +1568,9 @@ function renderDomestic(city, box) {
       ${btn('quick', '一鍵內政', '自動分配全勢力行動', '無消耗', false, 'quick-btn')}
       ${btn('search', '搜索', '尋找寶物或在野武將', '無消耗', noAct || city.actions < 1)}
       ${btn('tuntian', '屯田', '消耗 500 兵換 800 糧', '兵力 500', noAct || city.troops < 500)}
-    </div>`;
+      ${btn('draw-scroll', '求錦囊', '花 300 金抽一張（最多 5 張）', '金 300', f.gold < 300 || scrolls.length >= 5)}
+    </div>
+    ${scrollHtml}`;
 }
 function renderMilitary(city, box) {
   const f = getFaction(S.playerId);
@@ -2410,6 +2440,54 @@ function handleAction(act, btn) {
   if (city.owner !== S.playerId && act !== 'quick') return;
 
   if (act === 'quick') { runQuickDomestic(); return; }
+    if (act === 'draw-scroll') {
+    if (f.gold < 300) { toast('金錢不足'); return; }
+    if (!f.scrolls) f.scrolls = [];
+    if (f.scrolls.length >= 5) { toast('錦囊已滿'); return; }
+    f.gold -= 300;
+    const sc = pick(SCROLL_TYPES);
+    f.scrolls.push(sc.id);
+    addLog(`🎴 抽到錦囊【${sc.name}】：${sc.desc}`, 'good');
+    toast(`獲得錦囊：${sc.name}`);
+    SFX.action();
+    renderAll();
+    return;
+  }
+  if (act === 'use-scroll') {
+    const sidx = parseInt(btn.dataset.sidx, 10);
+    if (!f.scrolls || !f.scrolls[sidx]) return;
+    const sid = f.scrolls[sidx];
+    const sc = getScrollDef(sid);
+    if (!sc) return;
+    f.scrolls.splice(sidx, 1);
+    if (sid === 'troops') {
+      const add = Math.min(500, troopCap(city) - city.troops);
+      city.troops += Math.max(0, add);
+      addLog(`🎴 使用【${sc.name}】：兵力 +${add}`, 'good');
+    } else if (sid === 'gold') {
+      f.gold += 500;
+      addLog(`🎴 使用【${sc.name}】：金 +500`, 'good');
+    } else if (sid === 'food') {
+      f.food += 800;
+      addLog(`🎴 使用【${sc.name}】：糧 +800`, 'good');
+    } else if (sid === 'morale') {
+      city.morale = clamp(city.morale + 20, 0, 100);
+      addLog(`🎴 使用【${sc.name}】：民心 +20`, 'good');
+    } else if (sid === 'train') {
+      city.train = clamp(city.train + 15, 0, 100);
+      addLog(`🎴 使用【${sc.name}】：訓練 +15`, 'good');
+    } else if (sid === 'farm') {
+      city.farm = Math.min(10, city.farm + 1);
+      addLog(`🎴 使用【${sc.name}】：農田 +1`, 'good');
+    } else if (sid === 'commerce') {
+      city.commerce = Math.min(10, city.commerce + 1);
+      addLog(`🎴 使用【${sc.name}】：商業 +1`, 'good');
+    }
+    toast(`使用錦囊：${sc.name}`);
+    SFX.action();
+    renderAll();
+    return;
+  }
 if (act === 'recruit-officer') {
   const o = S.officers[btn.dataset.oid];
   if (!o) return;
@@ -2536,7 +2614,20 @@ if (act === 'recruit-officer') {
         SFX.recruit(); renderAll(); return;
       }
       addLog(`🔍 尋訪無果。`, '');
-    } else addLog(`🔍 搜索無果。`, '');
+    } else {
+      // 小概率获得锦囊
+      if (Math.random() < 0.2 && (!f.scrolls || f.scrolls.length < 5)) {
+        const sc = pick(SCROLL_TYPES);
+        if (!f.scrolls) f.scrolls = [];
+        f.scrolls.push(sc.id);
+        addLog(`🔍 搜索成功！尋得錦囊【${sc.name}】：${sc.desc}`, 'good');
+        toast(`發現錦囊：${sc.name}`);
+        SFX.recruit();
+        renderAll();
+        return;
+      }
+      addLog(`🔍 搜索無果。`, '');
+    }
     SFX.action(); renderAll(); return;
   }
   if (act === 'tuntian') {
