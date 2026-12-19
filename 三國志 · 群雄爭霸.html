@@ -1286,6 +1286,11 @@ function renderPanel() {
       <div class="attr"><span>產糧/回合</span><b style="color:var(--good)">+${inc.food}糧</b></div>
     </div>
   `;
+  const myCities = ownedCities(S.playerId);
+  if (myCities.length > 1) {
+    const switchHtml = `<div style="margin-top:6px;"><select id="citySwitch" style="width:100%;padding:4px 8px;background:#1e2833;border:1px solid #3d5063;color:var(--text);border-radius:4px;font-family:inherit;font-size:12px;">${myCities.map(c => `<option value="${c.id}" ${c.id === S.selected ? 'selected' : ''}>${c.name}（${c.troops.toLocaleString()} 兵）</option>`).join('')}</select></div>`;
+    $('#cityHead').innerHTML += switchHtml;
+  }
   document.querySelectorAll('.tabs button').forEach(b => b.classList.toggle('active', b.dataset.tab === S.tab));
   const box = $('#tabContent');
   if (!isMine) { box.innerHTML = `<div class="hint">這座城池屬於 <b style="color:${owner.color}">${owner.name}</b>。<br>選擇自己的城池以進行操作。</div>`; return; }
@@ -1769,6 +1774,7 @@ function aiTurn(fid) {
   if (!cities.length) return;
   const diff = getDifficultyModifier();
 
+  // 内政
   cities.forEach(c => {
     while (c.actions > 0) {
       if (c.troops < troopCap(c) * 0.8 && f.gold >= 200) doRecruit(c, f);
@@ -1780,7 +1786,8 @@ function aiTurn(fid) {
     }
   });
 
-    if (Math.random() < 0.3 * diff.aiRecruit) {
+  // 招募在野
+  if (Math.random() < 0.3 * diff.aiRecruit) {
     const wilds = Object.values(S.officers).filter(o =>
       o.faction === null && cities.some(c => isSameOrAdjacent(c.id, o.city) >= 0)
     );
@@ -1797,6 +1804,33 @@ function aiTurn(fid) {
     }
   }
 
+  // 防御性调兵：受威胁的城从后方调兵协防
+  cities.forEach(c => {
+    if (c.actions <= 0) return;
+    const threatened = (c.adj || []).some(id => {
+      const n = S.cities[id];
+      if (!n || n.owner === fid || n.owner === 'wild') return false;
+      return n.troops > c.troops * 1.3;
+    });
+    if (!threatened) return;
+    (c.adj || []).forEach(id => {
+      const n = S.cities[id];
+      if (!n || n.owner !== fid || n.actions <= 0) return;
+      const nThreatened = (n.adj || []).some(nn => {
+        const nnc = S.cities[nn];
+        return nnc && nnc.owner !== fid && nnc.owner !== 'wild' && nnc.troops > n.troops * 1.3;
+      });
+      if (nThreatened) return;
+      const send = Math.floor((n.troops - 500) * 0.6);
+      if (send < 500) return;
+      n.troops -= send;
+      c.troops += send;
+      n.actions -= 1;
+      addLog(`【${f.name}】從【${n.name}】調 ${send.toLocaleString()} 兵至【${c.name}】協防。`, 'sys');
+    });
+  });
+
+  // 攻击
   if (Math.random() < 0.4 * diff.aiAttack) {
     let best = null, bestScore = 0;
     cities.forEach(from => {
@@ -1820,6 +1854,20 @@ function aiTurn(fid) {
       const from = S.cities[best.from];
       from.actions -= 1;
       doBattle(best.from, best.to, best.send, false, '');
+    }
+  }
+
+  // AI 科技研发
+  if (S.turn % 3 === 0 && f.gold >= 2000) {
+    const available = Object.keys(TECHS).filter(tid => !f.techs.includes(tid));
+    if (available.length) {
+      const tid = pick(available);
+      const t = TECHS[tid];
+      if (f.gold >= t.cost) {
+        f.gold -= t.cost;
+        f.techs.push(tid);
+        addLog(`【${f.name}】習得科技【${t.name}】。`, 'sys');
+      }
     }
   }
 }
@@ -1868,6 +1916,42 @@ function doEndTurn() {
     f.food += inc.netFood;
     checkFoodShortage();
     checkLoyaltyDefection();
+	
+	    // 随机事件
+    if (Math.random() < 0.25) {
+      const myCities2 = ownedCities(S.playerId);
+      if (myCities2.length) {
+        const ev = pick(['harvest', 'plague', 'locust', 'bandit', 'refugee', 'trade']);
+        const c = pick(myCities2);
+        if (ev === 'harvest') {
+          const gain = Math.floor(c.farm * 80);
+          f.food += gain;
+          addLog(`🌾 【${c.name}】大豐收，獲得 ${gain} 糧。`, 'good');
+        } else if (ev === 'plague') {
+          const loss = Math.floor(c.troops * 0.05);
+          c.troops -= loss;
+          c.morale = Math.max(0, c.morale - 8);
+          addLog(`🤒 【${c.name}】爆發瘟疫，損失 ${loss.toLocaleString()} 兵，民心下降。`, 'bad');
+        } else if (ev === 'locust') {
+          const loss = Math.floor(c.farm * 50);
+          f.food = Math.max(0, f.food - loss);
+          addLog(`🦗 【${c.name}】遭遇蝗災，損失 ${loss} 糧。`, 'bad');
+        } else if (ev === 'bandit') {
+          const loss = Math.floor(c.commerce * 30);
+          f.gold = Math.max(0, f.gold - loss);
+          c.morale = Math.max(0, c.morale - 5);
+          addLog(`🏴‍☠️ 【${c.name}】山賊作亂，損失 ${loss} 金，民心下降。`, 'bad');
+        } else if (ev === 'refugee') {
+          const gain = Math.floor(c.farm * 50 + c.commerce * 30);
+          c.troops = Math.min(troopCap(c), c.troops + gain);
+          addLog(`👥 【${c.name}】流民投奔，兵力 +${gain.toLocaleString()}。`, 'good');
+        } else if (ev === 'trade') {
+          const gain = Math.floor(c.commerce * 60);
+          f.gold += gain;
+          addLog(`💰 【${c.name}】商路暢通，收入 +${gain} 金。`, 'good');
+        }
+      }
+    }
 
     Object.keys(S.factions).forEach(fid => {
       if (fid === S.playerId || fid === 'wild') return;
@@ -2239,6 +2323,12 @@ function bindEvents() {
   });
   document.querySelectorAll('.tabs button').forEach(b => {
     b.addEventListener('click', () => { S.tab = b.dataset.tab; renderPanel(); });
+  });
+   $('#cityHead').addEventListener('change', e => {
+    if (e.target.id === 'citySwitch') {
+      S.selected = e.target.value;
+      renderAll();
+    }
   });
   $('#endTurn').addEventListener('click', doEndTurn);
   $('#autoBtn').addEventListener('click', () => {
