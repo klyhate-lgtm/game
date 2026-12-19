@@ -717,7 +717,17 @@ const CAPITALS = {
   'chengdu': { name:'成都', bonus:'全勢力訓練度 +15%', type:'train', val:0.15 },
   'jianye':  { name:'建業', bonus:'全勢力武將經驗 +30%', type:'exp', val:0.3 },
 };
-
+const FAME_CITIES = {
+  'luoyang':   { name: '東漢故都', desc: '商業收入 +30%', commerce: 0.3 },
+  'xuchang':   { name: '中原糧倉', desc: '農業收入 +30%', farm: 0.3 },
+  'changan':   { name: '關中要塞', desc: '城防 +30%', wall: 0.3 },
+  'chengdu':   { name: '天府之國', desc: '農業收入 +40%', farm: 0.4 },
+  'jianye':    { name: '石頭城',   desc: '城防 +40%', wall: 0.4 },
+  'ye':        { name: '銅雀台',   desc: '商業收入 +25%', commerce: 0.25 },
+  'xiangyang': { name: '荊襄重鎮', desc: '訓練度上限 +30%', train: 0.3 },
+  'hanzhong':  { name: '入蜀門戶', desc: '城防 +25%', wall: 0.25 },
+  'wuwei':     { name: '西涼馬場', desc: '全軍攻擊 +10%', atk: 0.1 },
+};
 const ADJ = {
   wuwei:['jincheng','anding','tianshui'], jincheng:['wuwei','anding'],
   anding:['wuwei','jincheng','tianshui','changan'], tianshui:['wuwei','anding','changan','hanzhong'],
@@ -754,15 +764,15 @@ const PROVINCES = {
 };
 
 const TROOP_TYPES = {
-  '青州兵':{ desc:'攻+5%, 守+10%', atk:0.05, def:0.10 },
-  '大戟士':{ desc:'攻+10%, 守+5%', atk:0.10, def:0.05 },
-  '白馬義從':{ desc:'攻+20%, 守-5%', atk:0.20, def:-0.05 },
-  '陷陣營':{ desc:'攻+15%, 破防+15%', atk:0.15, ignoreWall:0.15 },
-  '江東子弟':{ desc:'守+20%, 粮产+10%', def:0.20, farm:0.1 },
-  '西涼鐵騎':{ desc:'攻+20%', atk:0.20 },
-  '荊州弓手':{ desc:'守+15%', def:0.15 },
-  '益州兵':{ desc:'守+10%, 粮产+10%', def:0.10, farm:0.1 },
-  '黃巾賊':{ desc:'攻+10%, 守-10%', atk:0.10, def:-0.10 },
+  '青州兵':{ desc:'攻+5%, 守+10%, 步兵', atk:0.05, def:0.10, category:'infantry' },
+  '大戟士':{ desc:'攻+10%, 守+5%, 步兵', atk:0.10, def:0.05, category:'infantry' },
+  '白馬義從':{ desc:'攻+20%, 守-5%, 騎兵', atk:0.20, def:-0.05, category:'cavalry' },
+  '陷陣營':{ desc:'攻+15%, 破防+15%, 步兵', atk:0.15, ignoreWall:0.15, category:'infantry' },
+  '江東子弟':{ desc:'守+20%, 粮产+10%, 弓兵', def:0.20, farm:0.1, category:'archer' },
+  '西涼鐵騎':{ desc:'攻+20%, 騎兵', atk:0.20, category:'cavalry' },
+  '荊州弓手':{ desc:'守+15%, 弓兵', def:0.15, category:'archer' },
+  '益州兵':{ desc:'守+10%, 粮产+10%, 步兵', def:0.10, farm:0.1, category:'infantry' },
+  '黃巾賊':{ desc:'攻+10%, 守-10%, 步兵', atk:0.10, def:-0.10, category:'infantry' },
 };
 
 const TREASURES = {
@@ -835,7 +845,99 @@ const FACTION_DEFS = [
   { id:'liubei', name:'劉備', color:'#50e050', gold:300, food:400, cities:['xiaopei'], troopType:'青州兵' },
   { id:'wild', name:'在野', color:'#666666', gold:0, food:0, cities:['runan','kuaiji','anding','jincheng','luohe','wan','jianning','wuling','lingling','guiyang'], troopType:'黃巾賊' }
 ];
-
+const FACTION_TRAITS = {
+  cao:    { name: '挾天子以令諸侯', desc: '兵力上限 +10%，初始外交關係 +10', troopCap: 0.10, initRelation: 10 },
+  liubei: { name: '仁德之君',       desc: '我方武將忠誠上限 +10，招募成功率 +15%', loyaltyBonus: 10, recruitBonus: 0.15 },
+  sun:    { name: '江東猛虎',       desc: '全軍攻擊力 +10%', atk: 0.10 },
+  yuan:   { name: '四世三公',       desc: '初始金 +300、糧 +500，招攬在野武將成功率 +20%', initGold: 300, initFood: 500, wildRecruitBonus: 0.20 },
+};
+const RIVALRIES = [
+  { a: 'guanyu',    b: 'yanliang',   desc: '白馬斬顏良',  aAtk: 0.25, bAtk: 0 },
+  { a: 'guanyu',    b: 'wenchou',    desc: '延津誅文醜',  aAtk: 0.25, bAtk: 0 },
+  { a: 'guanyu',    b: 'huaxiong',   desc: '溫酒斬華雄',  aAtk: 0.30, bAtk: 0 },
+  { a: 'lvbu',      b: 'guanyu',     desc: '三英戰呂布',  aAtk: 0.15, bAtk: 0.15 },
+  { a: 'lvbu',      b: 'zhangfei',   desc: '三英戰呂布',  aAtk: 0.15, bAtk: 0.15 },
+  { a: 'lvbu',      b: 'liubei',     desc: '三英戰呂布',  aAtk: 0.15, bAtk: 0.15 },
+  { a: 'zhaoyun',   b: 'xiahoudun',  desc: '長坂坡之戰',  aAtk: 0.20, bAtk: 0 },
+  { a: 'machao',    b: 'caocao',     desc: '潼關之戰',    aAtk: 0.20, bAtk: 0 },
+  { a: 'xuchu',     b: 'machao',     desc: '裸衣戰馬超',  aAtk: 0.15, bAtk: 0.15 },
+  { a: 'huangzhong',b: 'xiahouyuan', desc: '定軍山之戰',  aAtk: 0.20, bAtk: 0 },
+  { a: 'ganning',   b: 'huangzu',    desc: '百騎劫魏營',  aAtk: 0.25, bAtk: 0 },
+  { a: 'zhangliao', b: 'sunce',      desc: '合肥威震江東',aAtk: 0.20, bAtk: 0 },
+  { a: 'taishici',  b: 'sunce',      desc: '神亭酣戰',    aAtk: 0.15, bAtk: 0.15 },
+];
+const HISTORICAL_EVENTS = [
+  {
+    turn: 3, id: 'wolong',
+    exec: () => {
+      const zgl = S.officers['zhugeliang'];
+      if (zgl && zgl.faction === null) {
+        zgl.loyalty = 100;
+        zgl.int = Math.min(100, zgl.int + 5);
+        addLog('📜 三顧茅廬：臥龍鳳雛，得一可安天下！【諸葛亮】聲名鵲起。', 'sys');
+      }
+    },
+  },
+  {
+    turn: 5, id: 'guandu',
+    exec: () => {
+      if (S.factions.yuan && S.factions.cao && !S.factions.yuan.eliminated && !S.factions.cao.eliminated) {
+        if (S.relations.yuan !== undefined) S.relations.yuan = Math.max(0, S.relations.yuan - 30);
+        addLog('📜 官渡之戰：曹袁兩家反目，關係惡化！', 'war');
+      }
+    },
+  },
+  {
+    turn: 7, id: 'chibi',
+    exec: () => {
+      const sun = S.factions.sun, lb = S.factions.liubei;
+      if (sun && lb && !sun.eliminated && !lb.eliminated) {
+        if (S.relations.sun !== undefined) S.relations.sun = Math.min(100, S.relations.sun + 30);
+        addLog('📜 孫劉聯盟：共拒北方強敵，江東與劉備關係升溫！', 'sys');
+      } else if (sun && !sun.eliminated) {
+        addLog('📜 江東風起：孫氏穩坐江東，蓄勢待發。', 'sys');
+      }
+    },
+  },
+  {
+    turn: 9, id: 'yiling',
+    exec: () => {
+      const lb = S.factions.liubei, sun = S.factions.sun;
+      if (lb && sun && !lb.eliminated && !sun.eliminated && S.relations.sun >= 60) {
+        if (S.relations.sun !== undefined) S.relations.sun = Math.max(0, S.relations.sun - 25);
+        addLog('📜 夷陵之變：聯盟裂痕隱現，孫劉關係緊張。', 'war');
+      }
+    },
+  },
+  {
+    turn: 12, id: 'jieting',
+    exec: () => {
+      const zgl = S.officers['zhugeliang'];
+      if (zgl && zgl.faction) {
+        const f = S.factions[zgl.faction];
+        if (f) { f.gold += 800; addLog(`📜 六出祁山：【${f.name}】得天府之財，金 +800。`, 'sys'); }
+      }
+    },
+  },
+  {
+    turn: 15, id: 'ending_phase',
+    exec: () => {
+      const alive = Object.keys(S.factions).filter(fid => fid !== 'wild' && !S.factions[fid].eliminated).length;
+      if (alive <= 3) {
+        addLog(`📜 三分歸一：天下僅存 ${alive} 家勢力，決戰將至！`, 'war');
+      } else {
+        addLog('📜 群雄並起：天下大勢，仍未可知。', 'sys');
+      }
+    },
+  },
+];
+function getRivalry(attOffId, defOffId) {
+  for (const r of RIVALRIES) {
+    if (r.a === attOffId && r.b === defOffId) return { desc: r.desc, attBonus: r.aAtk, defBonus: r.bAtk };
+    if (r.a === defOffId && r.b === attOffId) return { desc: r.desc, attBonus: r.bAtk, defBonus: r.aAtk };
+  }
+  return null;
+}
 const OFFICER_DEFS = [
   { id:'caocao', name:'曹操', lead:96, war:72, int:91, pol:94, faction:'cao', city:'xuchang', skill:'神算', treasure:'倚天劍' },
   { id:'xiahoudun', name:'夏侯惇', lead:90, war:88, int:60, pol:70, faction:'cao', city:'xuchang', skill:'勇將' },
@@ -903,7 +1005,27 @@ const TACTICS = {
   'xuchu':{ name:'裸衣血戰', trigger:'attack', desc:'單挑勝率大增，攻擊力 +20%。' },
   'machao':{ name:'西涼鐵騎', trigger:'attack', desc:'無視城牆，攻擊力 +15%。' },
 };
-
+const WEATHERS = {
+  clear: { name: '晴', icon: '☀', desc: '風和日麗，無特殊影響' },
+  rain:  { name: '雨', icon: '🌧', desc: '火計成功率 -30%', fireSuccess: 0.7 },
+  snow:  { name: '雪', icon: '❄', desc: '全軍攻擊 -5%', attMul: 0.95, defMul: 0.95 },
+  fog:   { name: '霧', icon: '🌫', desc: '攻城方攻擊 -10%', attMul: 0.9 },
+  wind:  { name: '風', icon: '🌪', desc: '火計傷害 +30%', fireDamage: 1.3 },
+};
+function getWeather() {
+  return WEATHERS[(S && S.weather) || 'clear'];
+}
+function rollWeather() {
+  const season = getSeason();
+  const r = Math.random();
+  if (season.name === '冬' && r < 0.35) return 'snow';
+  if (season.name === '夏' && r < 0.35) return 'rain';
+  if (r < 0.65) return 'clear';
+  if (r < 0.78) return 'rain';
+  if (r < 0.87) return 'wind';
+  if (r < 0.94) return 'fog';
+  return 'snow';
+}
 const SAVE_VERSION = 20;
 const SAVE_SLOTS = ['sanguo_slot1', 'sanguo_slot2', 'sanguo_slot3'];
 const AUTO_SAVE_KEY = 'sanguo_autosave';
@@ -916,6 +1038,9 @@ let S = null;
 let mapNodesCache = null;
 
 /* ============ 狀態輔助 ============ */
+function getFactionTrait(fid) {
+  return FACTION_TRAITS[fid] || null;
+}
 function getFaction(fid) {
   return (S && S.factions && S.factions[fid]) || S.factions['wild'];
 }
@@ -935,6 +1060,9 @@ function getProvinceBonus(fid, provinceName) {
   const totalProv = Object.values(S.cities).filter(c => c.province === provinceName).length;
   if (provCities.length >= totalProv && totalProv > 0) return PROVINCES[provinceName] || null;
   return null;
+}
+function getFameCityBonus(cityId) {
+  return FAME_CITIES[cityId] || null;
 }
 function getActiveBonuses(fid) {
   const out = [];
@@ -959,6 +1087,8 @@ function troopCap(c) {
   if (pb && pb.troopCap) cap *= (1 + pb.troopCap);
   const cb = getCapitalBonus(c.owner);
   if (cb && cb.type === 'troopCap') cap *= (1 + cb.val);
+  const tr = getFactionTrait(c.owner);
+  if (tr && tr.troopCap) cap *= (1 + tr.troopCap);
   return Math.round(cap);
 }
 function ownedCities(fid) { return Object.values(S.cities).filter(c => c.owner === fid); }
@@ -1010,6 +1140,9 @@ function getRecruitChance(o, fromCityId) {
   const int = adv ? adv.int : 50;
   const isWild = o.faction === null;
   let ch = 40 + int * 0.5 - o.int * 0.3;
+  const tr = getFactionTrait(S.playerId);
+  if (tr && tr.recruitBonus) ch += ch * tr.recruitBonus;
+  if (tr && tr.wildRecruitBonus && o.faction === null) ch += ch * tr.wildRecruitBonus;
   if (!isWild) ch -= o.loyalty * 0.4;
 
   // 距離懲罰
@@ -1039,6 +1172,13 @@ function getCityBonds(cityId) {
   const names = os.map(o => o.id);
   return BONDS.filter(b => b.members.every(m => names.includes(m)));
 }
+function getCounterMultiplier(attCat, defCat) {
+  if (!attCat || !defCat || attCat === defCat) return { att: 1, def: 1 };
+  const counters = { cavalry: 'archer', archer: 'infantry', infantry: 'cavalry' };
+  if (counters[attCat] === defCat) return { att: 1.2, def: 0.9 };
+  if (counters[defCat] === attCat) return { att: 0.9, def: 1.2 };
+  return { att: 1, def: 1 };
+}
 function getBattleChance(fromId, toId, sendTroops) {
   const from = S.cities[fromId], to = S.cities[toId];
   const attLead = bestLead(fromId), defLead = bestLead(toId);
@@ -1050,11 +1190,23 @@ function getBattleChance(fromId, toId, sendTroops) {
   const defPB = getProvinceBonus(to.owner, to.province);
   const attProvAtk = attPB && attPB.atk ? attPB.atk : 0;
   const defProvWall = defPB && defPB.wall ? defPB.wall : 0;
-  let attMul = 1 + (attSkill.atk || 0) + attProvAtk + (attTroop.atk || 0);
+  const attTrait = getFactionTrait(from.owner);
+  const attTraitAtk = attTrait && attTrait.atk ? attTrait.atk : 0;
+  let attMul = 1 + (attSkill.atk || 0) + attProvAtk + (attTroop.atk || 0) + attTraitAtk;
   let defMul = 1 + (defSkill.def || 0) + defProvWall + (defTroop.def || 0);
+  const counterMul = getCounterMultiplier(attTroop.category, defTroop.category);
+  attMul *= counterMul.att;
+  defMul *= counterMul.def;
   let defWallVal = (to.wall || 0) * 0.1;
   if (attTroop.ignoreWall) defWallVal *= (1 - attTroop.ignoreWall);
   if (hasTech(from.owner, 'huoyao')) defWallVal *= (1 - getTechBonus(from.owner, 'siege'));
+  const attFcb = getFameCityBonus(fromId);
+  if (attFcb && attFcb.atk) attMul *= (1 + attFcb.atk);
+  const defFcb = getFameCityBonus(toId);
+  if (defFcb) {
+    if (defFcb.wall) defWallVal *= (1 + defFcb.wall);
+    if (defFcb.atk) defMul *= (1 + defFcb.atk);
+  }
   const attBase = sendTroops * (1 + attLead / 150) * (1 + (from.train || 0) / 300) * attMul;
   let defBase;
   if (to.owner === 'wild') {
@@ -1067,6 +1219,7 @@ function getBattleChance(fromId, toId, sendTroops) {
 function calculateIncome(city) {
   const pB = getProvinceBonus(city.owner, city.province);
   const cB = getCapitalBonus(city.owner);
+  const fcb = getFameCityBonus(city.id);
   const tf = getTechBonus(city.owner, 'farm');
   const tc = getTechBonus(city.owner, 'commerce');
   const mf = 0.5 + (city.morale || 50) / 200;
@@ -1077,6 +1230,8 @@ function calculateIncome(city) {
   if (pB && pB.commerce) goldInc *= (1 + pB.commerce);
   if (cB && cB.type === 'farm') foodInc *= (1 + cB.val);
   if (cB && cB.type === 'commerce') goldInc *= (1 + cB.val);
+  if (fcb && fcb.farm) foodInc *= (1 + fcb.farm);
+  if (fcb && fcb.commerce) goldInc *= (1 + fcb.commerce);
   foodInc *= (1 + tf);
   goldInc *= (1 + tc);
   return { gold: Math.round(goldInc), food: Math.round(foodInc) };
@@ -1113,6 +1268,19 @@ function gainExp(officer, amount) {
       officer.skill = newSkill;
       addLog(`✦ 【${officer.name}】領悟技能【${newSkill}】：${SKILLS[newSkill].desc}`, 'good');
     }
+	// 覺醒：Lv.3 / Lv.5 / Lv.8 主屬性 +3
+    if (officer.level === 3 || officer.level === 5 || officer.level === 8) {
+      const stats = ['lead', 'war', 'int', 'pol'];
+      let bestStat = 'lead';
+      for (const s of stats) {
+        if (officer[s] > officer[bestStat]) bestStat = s;
+      }
+      const bonus = officer.level === 8 ? 4 : 3;
+      officer[bestStat] = Math.min(100, officer[bestStat] + bonus);
+      const statName = { lead: '統', war: '武', int: '智', pol: '政' };
+      addLog(`✦ 【${officer.name}】Lv.${officer.level} 覺醒！${statName[bestStat]} +${bonus}`, 'good');
+      toast(`${officer.name} 覺醒！`);
+    }
   }
 }
 
@@ -1124,6 +1292,8 @@ function createNewGame(fid, difficulty) {
     factions: {}, cities: {}, officers: {}, relations: {},
     selected: 'xuchang', tab: 'domestic', logs: [], over: false,
     autoSaveTurn: 0,
+	achievements: [],
+	weather: 'clear',
   };
   const diff = getDifficultyModifier();
   FACTION_DEFS.forEach(f => {
@@ -1166,6 +1336,18 @@ function createNewGame(fid, difficulty) {
   FACTION_DEFS.forEach(f => {
     if (f.id !== fid && f.id !== 'wild' && S.factions[f.id]) S.relations[f.id] = 50;
   });
+  // 君主特性初始加成
+  const trait = getFactionTrait(fid);
+  if (trait) {
+    if (trait.initGold) S.factions[fid].gold += trait.initGold;
+    if (trait.initFood) S.factions[fid].food += trait.initFood;
+    if (trait.initRelation) {
+      Object.keys(S.relations).forEach(other => {
+        S.relations[other] = clamp(S.relations[other] + trait.initRelation, 0, 100);
+      });
+    }
+    addLog(`✦ 君主特性【${trait.name}】：${trait.desc}`, 'sys');
+  }
   addLog(`【${S.factions[fid].name}】勢力，群雄割據，天下待定。`, 'sys');
   addLog('軍師將為您提供招募與出征的成功率預估。', 'sys');
   const myCities = ownedCities(fid);
@@ -1199,6 +1381,7 @@ function renderStats() {
   $('#stats').innerHTML = `
     <div class="stat">回合 <b>${S.turn}</b></div>
     <div class="stat season"><b>${season.name}</b> 季</div>
+	<div class="stat season" title="${getWeather().desc}"><b>${getWeather().icon} ${getWeather().name}</b></div>
     <div class="stat gold">金 <b>${Math.floor(f.gold).toLocaleString()}</b></div>
     <div class="stat food">糧 <b>${Math.floor(f.food).toLocaleString()}</b></div>
     <div class="stat" title="每回合收入 / 軍糧消耗">收支 <b style="color:${netFoodColor}">+${inc.gold}金 / ${inc.netFood >= 0 ? '+' : ''}${inc.netFood}糧</b></div>
@@ -1262,6 +1445,20 @@ function renderMap() {
       icon.style.background = f.color;
       icon.style.borderColor = borderCol;
     }
+	// 在野武將绿点
+    const wildCount = Object.values(S.officers).filter(o => o.faction === null && o.city === c.id).length;
+    let dot = node.querySelector('.wild-dot');
+    if (wildCount > 0 && !dot) {
+      dot = document.createElement('div');
+      dot.className = 'wild-dot';
+      dot.style.cssText = 'position:absolute;top:-6px;right:-6px;width:9px;height:9px;background:#7fd67f;border:1px solid #fff;border-radius:50%;box-shadow:0 0 6px #7fd67f;pointer-events:none;z-index:5;';
+      dot.title = `本地在野武將 ${wildCount} 名`;
+      node.appendChild(dot);
+    } else if (wildCount === 0 && dot) {
+      dot.remove();
+    } else if (wildCount > 0 && dot) {
+      dot.title = `本地在野武將 ${wildCount} 名`;
+    }
   });
 }
 function renderPanel() {
@@ -1269,11 +1466,13 @@ function renderPanel() {
   if (!city) return;
   const owner = getFaction(city.owner);
   const isMine = city.owner === S.playerId;
-  const pb = getProvinceBonus(city.owner, city.province);
+    const pb = getProvinceBonus(city.owner, city.province);
   const provTag = pb ? `<span class="province-tag" title="${pb.desc}">${city.province} 加成</span>` : `<span class="province-tag" style="opacity:.5">${city.province}</span>`;
+  const fcb = getFameCityBonus(city.id);
+  const fcbTag = fcb ? `<span class="province-tag" style="background:rgba(255,220,120,0.25);border-color:#ffe9a8;color:#fffbe8;" title="${fcb.desc}">🏛 ${fcb.name}</span>` : '';
   const inc = calculateIncome(city);
   $('#cityHead').innerHTML = `
-    <h2>${city.name} ${provTag} <small style="color:${owner.color}">${owner.name}軍 (${owner.troopType})</small></h2>
+    <h2>${city.name} ${provTag} ${fcbTag} <small style="color:${owner.color}">${owner.name}軍 (${owner.troopType})</small></h2>
     <div class="city-attrs">
       <div class="attr"><span>兵力</span><b>${(city.troops||0).toLocaleString()}</b></div>
       <div class="attr"><span>上限</span><b>${troopCap(city).toLocaleString()}</b></div>
@@ -1559,9 +1758,12 @@ function doTrain(city, f) {
   f.food -= 300;
   const bonus = getDomesticBonus(city.id);
   const pol = getBestPolitician(city.id)?.pol ?? 50;
-  const tb = getTechBonus(S.playerId, 'train');
+  const fcb = getFameCityBonus(city.id);
+  const tb = getTechBonus(S.playerId, 'train') + (fcb && fcb.train ? fcb.train : 0);
+  const season = getSeason();
+  const seasonTrainMod = { '春': 1.2, '夏': 1.0, '秋': 1.1, '冬': 1.1 }[season.name] || 1.0;
   const base = Math.min(10, 100 - city.train);
-  const inc = Math.round(base * bonus * (1 + tb) * (1 + pol / 500));
+  const inc = Math.round(base * bonus * (1 + tb) * (1 + pol / 500) * seasonTrainMod);
   city.train = clamp(city.train + inc, 0, 100);
   city.actions -= 1;
 }
@@ -1637,17 +1839,39 @@ function doBattle(attId, defId, attTroops, isPlayerAttack, scheme) {
   const bondsAtt = getCityBonds(attId), bondsDef = getCityBonds(defId);
   const bondAtk = bondsAtt.reduce((s, b) => s + (b.atk || 0), 0);
   const bondDef = bondsDef.reduce((s, b) => s + (b.def || 0), 0);
-  let attMul = 1 + (attSkill.atk || 0) + (attTreasure.atk || 0) + attProvAtk + (attTroop.atk || 0) + bondAtk;
+  const attTrait = getFactionTrait(from.owner);
+  const attTraitAtk = attTrait && attTrait.atk ? attTrait.atk : 0;
+  let attMul = 1 + (attSkill.atk || 0) + (attTreasure.atk || 0) + attProvAtk + (attTroop.atk || 0) + bondAtk + attTraitAtk;
   let defMul = 1 + (defSkill.def || 0) + (defTreasure.def || 0) + defProvWall + (defTroop.def || 0) + bondDef;
+  const counterMul = getCounterMultiplier(attTroop.category, defTroop.category);
+  attMul *= counterMul.att;
+  defMul *= counterMul.def;
   let ignoreWall = 0;
   if (attTroop.ignoreWall) ignoreWall += attTroop.ignoreWall;
   if (hasTech(from.owner, 'huoyao')) ignoreWall += getTechBonus(from.owner, 'siege');
+  const attFcb = getFameCityBonus(attId);
+  if (attFcb && attFcb.atk) attMul *= (1 + attFcb.atk);
+  const defFcb = getFameCityBonus(defId);
   let wallVal = (to.wall || 0) * 0.1 * (1 - ignoreWall);
+  if (defFcb && defFcb.wall) wallVal *= (1 + defFcb.wall);
+  if (defFcb && defFcb.atk) defMul *= (1 + defFcb.atk);
   const attLead = attOff ? attOff.lead : 40;
   const defLead = defOff ? defOff.lead : 40;
   let attBase = attTroops * (1 + attLead / 150) * (1 + (from.train || 0) / 300) * attMul;
   let defBase = Math.max(preData.defTroops, 1) * (1 + defLead / 150) * (1 + (to.train || 0) / 300) * (1 + wallVal) * 1.1 * defMul;
+  const w = getWeather();
+  if (w.attMul) attBase *= w.attMul;
+  if (w.defMul) defBase *= w.defMul;
+  if (w.siegePenalty) defBase *= (1 + w.siegePenalty);
+  if (w.attMul || w.defMul || w.siegePenalty) story.push(`${w.icon} 天候影響：${w.desc}`);
   let story = [];
+  if (counterMul.att > 1) {
+    const catName = { cavalry: '騎兵', archer: '弓兵', infantry: '步兵' };
+    story.push(`🐎 兵種相克！${catName[attTroop.category]}克${catName[defTroop.category]}，${fAtt.name}軍攻勢凌厲！`);
+  } else if (counterMul.def > 1) {
+    const catName = { cavalry: '騎兵', archer: '弓兵', infantry: '步兵' };
+    story.push(`🛡 兵種被克！${catName[defTroop.category]}克${catName[attTroop.category]}，${fAtt.name}軍攻勢受阻！`);
+  }
   let schemeDmg = 0;
   if (scheme === 'fire' || (scheme === '' && attOff && TACTICS[attOff.id] && TACTICS[attOff.id].name === '火燒赤壁')) {
     const succ = scheme === 'fire' ? (Math.random() < 0.7) : true;
@@ -1677,6 +1901,15 @@ function doBattle(attId, defId, attTroops, isPlayerAttack, scheme) {
     const t = TACTICS[defOff.id];
     if (t.name === '八陣圖') { defBase *= 2.0; story.push('🎯 八陣圖，防禦力翻倍！'); }
     else if (t.name === '七進七出') { const dmg = Math.floor(attTroops * 0.1); attBase *= 0.9; story.push(`🐉 ${t.name}！我軍損失 ${dmg.toLocaleString()} 兵力。`); }
+  }
+  // 宿敌判定
+  if (attOff && defOff) {
+    const rv = getRivalry(attOff.id, defOff.id);
+    if (rv) {
+      attBase *= (1 + rv.attBonus);
+      defBase *= (1 + rv.defBonus);
+      story.push(`⚔ 宿敵相逢！${rv.desc}：${attOff.name} vs ${defOff.name}！`);
+    }
   }
   // 单挑判定
   if (attOff && defOff && Math.abs(attOff.war - defOff.war) < 30 && Math.random() < 0.25) {
@@ -1952,7 +2185,14 @@ function doEndTurn() {
         }
       }
     }
-
+    // 每 3 回合局势快照
+    if (S.turn % 3 === 0) {
+      const alive = Object.keys(S.factions)
+        .filter(fid => fid !== 'wild' && !S.factions[fid].eliminated && fid !== S.playerId)
+        .map(fid => `${S.factions[fid].name}(${ownedCities(fid).length}城)`)
+        .join(' ');
+      if (alive) addLog(`📊 局勢：${alive}`, 'sys');
+    }
     Object.keys(S.factions).forEach(fid => {
       if (fid === S.playerId || fid === 'wild') return;
       if (S.factions[fid].eliminated) return;
@@ -1960,7 +2200,8 @@ function doEndTurn() {
     });
 
     ownedCities(S.playerId).forEach(c => { c.actions = getCityActions(c); });
-    S.turn++;
+    S.weather = rollWeather();
+	S.turn++;
     if (S.turn - S.autoSaveTurn >= 10) {
       S.autoSaveTurn = S.turn;
       try { S.version = SAVE_VERSION; localStorage.setItem(AUTO_SAVE_KEY, JSON.stringify(S)); } catch (e) {}
@@ -1978,6 +2219,7 @@ function doEndTurn() {
       $('#overlayDesc').textContent = `恭喜！第 ${S.turn} 回合，${f.name}統一了天下！`;
       $('#endOverlay').classList.remove('hidden');
     }
+	checkAchievements();
     SFX.endTurn();
     renderAll();
   } finally {
@@ -2409,6 +2651,7 @@ function bindEvents() {
       runQuickDomestic();
     }
   });
+  ensurePowerBtn();
 }
 
 /* ============ 啟動 ============ */
@@ -2416,6 +2659,108 @@ window.closeBattle = closeBattle;
 window.closeDiplo = closeDiplo;
 window.closeTech = closeTech;
 
+function ensurePowerBtn() {
+  if ($('#powerBtn')) return;
+  const btn = document.createElement('button');
+  btn.id = 'powerBtn';
+  btn.className = 'btn-save';
+  btn.textContent = '勢 力';
+  btn.title = '查看所有势力概览';
+  const saveBtn = $('#saveBtn');
+  if (saveBtn) saveBtn.parentNode.insertBefore(btn, saveBtn);
+  btn.addEventListener('click', openPowerOverview);
+}
+
+function openPowerOverview() {
+  if (!S || S.over) return;
+  let overlay = $('#powerOverlay');
+  if (!overlay) {
+    overlay = document.createElement('div');
+    overlay.id = 'powerOverlay';
+    overlay.className = 'overlay';
+    overlay.innerHTML = `
+      <div class="diplo-modal" style="width:640px;">
+        <div class="diplo-title">勢 力 概 覽</div>
+        <div class="diplo-body" id="powerBody"></div>
+        <button class="diplo-close" id="powerClose">關 閉</button>
+      </div>`;
+    document.body.appendChild(overlay);
+    overlay.querySelector('#powerClose').addEventListener('click', () => overlay.classList.add('hidden'));
+    overlay.addEventListener('click', e => { if (e.target === overlay) overlay.classList.add('hidden'); });
+  }
+  renderPowerOverview();
+  overlay.classList.remove('hidden');
+  SFX.click();
+}
+
+function renderPowerOverview() {
+  const body = $('#powerBody');
+  if (!body) return;
+  const list = Object.keys(S.factions)
+    .filter(fid => fid !== 'wild' && !S.factions[fid].eliminated)
+    .map(fid => {
+      const f = S.factions[fid];
+      const cs = ownedCities(fid);
+      const totalTroops = cs.reduce((s, c) => s + (c.troops || 0), 0);
+      const rel = S.relations[fid] || 0;
+      const relSt = getRelationStatus(rel);
+      const isMe = fid === S.playerId;
+      return { fid, name: f.name, color: f.color, cities: cs.length, troops: totalTroops, gold: Math.floor(f.gold), food: Math.floor(f.food), rel, relSt, isMe };
+    })
+    .sort((a, b) => b.cities - a.cities);
+
+  body.innerHTML = `
+    <div style="font-size:11px;color:var(--muted);padding:4px 8px 8px;border-bottom:1px solid var(--border);margin-bottom:8px;">
+      按城池數排序 · 共 ${list.length} 個勢力存活
+    </div>
+    ${list.map(f => `
+      <div class="diplo-row" style="${f.isMe ? 'border-color:var(--gold);background:rgba(212,169,78,0.08);' : ''}">
+        <div class="diplo-faction" style="min-width:120px;">
+          <span class="diplo-name" style="color:${f.color};">
+            ${f.isMe ? '👑 ' : ''}${f.name}
+          </span>
+          <span class="diplo-cities">${f.cities} 城 · ${f.troops.toLocaleString()} 兵</span>
+        </div>
+        <div style="flex:1;display:flex;gap:8px;font-size:11px;flex-wrap:wrap;">
+          <span style="color:#f0c75e;">金 ${f.gold.toLocaleString()}</span>
+          <span style="color:var(--good);">糧 ${f.food.toLocaleString()}</span>
+        </div>
+        <div style="min-width:60px;text-align:right;">
+          ${f.isMe ? '<span style="color:var(--gold);font-weight:700;">我方</span>' :
+            `<span style="color:${f.relSt.color};font-weight:700;font-size:11px;">${f.relSt.name}</span>`}
+        </div>
+      </div>`).join('')}
+  `;
+}
+function checkAchievements() {
+  if (!S.achievements) S.achievements = [];
+  const my = ownedCities(S.playerId);
+  const myTroops = my.reduce((s, c) => s + (c.troops || 0), 0);
+  const myOffs = Object.values(S.officers).filter(o => o.faction === S.playerId);
+  const myGold = S.factions[S.playerId].gold;
+  const f = S.factions[S.playerId];
+  const checks = [
+    { id: 'cities5', cond: () => my.length >= 5, name: '據地一州', desc: '擁有 5 座城池' },
+    { id: 'cities10', cond: () => my.length >= 10, name: '一方霸主', desc: '擁有 10 座城池' },
+    { id: 'cities20', cond: () => my.length >= 20, name: '三分天下', desc: '擁有 20 座城池' },
+    { id: 'cities30', cond: () => my.length >= 30, name: '九五之尊', desc: '擁有 30 座城池' },
+    { id: 'troops20k', cond: () => myTroops >= 20000, name: '帶甲十萬', desc: '總兵力 2 萬' },
+    { id: 'troops100k', cond: () => myTroops >= 100000, name: '雄師百萬', desc: '總兵力 10 萬' },
+    { id: 'officers5', cond: () => myOffs.length >= 5, name: '五子良將', desc: '麾下 5 位武將' },
+    { id: 'officers15', cond: () => myOffs.length >= 15, name: '群賢畢至', desc: '麾下 15 位武將' },
+    { id: 'gold5k', cond: () => myGold >= 5000, name: '富甲一方', desc: '金庫 5000' },
+    { id: 'capital', cond: () => !!f.capital, name: '定鼎中原', desc: '建立首都' },
+    { id: 'tech3', cond: () => f.techs.length >= 3, name: '興學重教', desc: '3 項科技' },
+    { id: 'kill1', cond: () => Object.values(S.factions).some(ff => ff.eliminated && ff.id !== 'wild'), name: '初露鋒芒', desc: '消滅一個勢力' },
+  ];
+  checks.forEach(a => {
+    if (!S.achievements.includes(a.id) && a.cond()) {
+      S.achievements.push(a.id);
+      addLog(`🏆 成就達成：【${a.name}】${a.desc}`, 'good');
+      toast(`🏆 成就：${a.name}`);
+    }
+  });
+}
 bindEvents();
 if (hasAnySave()) {
   $('#continueBtn').style.display = 'inline-block';
