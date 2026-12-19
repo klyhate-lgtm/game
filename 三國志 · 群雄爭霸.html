@@ -1246,6 +1246,7 @@ function getIncomeSummary(fid) {
 /* ============ 經驗 ============ */
 function gainExp(officer, amount) {
   if (!officer || officer.level >= 10) return;
+  if (officer.injured && officer.injured > 0) amount = Math.floor(amount / 2);
   officer.exp += amount;
   let leveled = false;
   while (officer.level < 10 && officer.exp >= officer.level * 100) {
@@ -1326,11 +1327,12 @@ function createNewGame(fid, difficulty) {
   OFFICER_DEFS.forEach(def => {
     let fac = def.faction;
     if (fac === 'liubei' && fid !== 'liubei') fac = null;
-    S.officers[def.id] = {
+        S.officers[def.id] = {
       id: def.id, name: def.name, lead: def.lead || 50, war: def.war || 50,
       int: def.int || 50, pol: def.pol || 50, faction: fac, city: def.city,
       skill: def.skill || null, treasure: def.treasure || null,
       loyalty: fac ? randInt(75, 95) : 0, exp: 0, level: 1,
+      injured: 0,
     };
   });
   FACTION_DEFS.forEach(f => {
@@ -1652,6 +1654,7 @@ function renderOfficers(city, box) {
             <span class="officer-name">${o.name}</span>${skillTag}${tacticHtml}${treasureTag}
             <span class="officer-lv">Lv.${o.level || 1}</span>
             <span class="loyalty" style="color:${o.loyalty < 40 ? 'var(--bad)' : 'var(--good)'}">忠 ${o.loyalty}%</span>
+			${o.injured > 0 ? `<span class="loyalty" style="color:var(--bad);margin-left:4px;">💔 傷 ${o.injured}回</span>` : ''}
           </div>
           <div class="officer-stats"><span>統 <i>${o.lead}</i></span><span>武 <i>${o.war}</i></span><span>智 <i>${o.int}</i></span><span>政 <i>${o.pol}</i></span></div>
           <div class="exp-bar"><div class="exp-fill" style="width:${expPct}%"></div></div>
@@ -1956,8 +1959,28 @@ function doBattle(attId, defId, attTroops, isPlayerAttack, scheme) {
     to.troops = survivors;
     addLog(`⚔ 【${from.name}】攻打【${to.name}】失利，我軍損失 ${attLoss.toLocaleString()}。`, 'bad');
   }
-  if (attOff) gainExp(attOff, Math.floor(attLoss / 100) + (win ? 30 : 10));
-  if (defOff) gainExp(defOff, Math.floor(defLoss / 100) + (win ? 10 : 30));
+    // 主将经验 + 副将 30% 经验
+  const attExpBase = Math.floor(attLoss / 100) + (win ? 30 : 10);
+  const defExpBase = Math.floor(defLoss / 100) + (win ? 10 : 30);
+  officersInCity(attId).forEach(o => {
+    const isLeader = (o === attOff);
+    gainExp(o, isLeader ? attExpBase : Math.floor(attExpBase * 0.3));
+  });
+  officersInCity(defId).forEach(o => {
+    const isLeader = (o === defOff);
+    gainExp(o, isLeader ? defExpBase : Math.floor(defExpBase * 0.3));
+  });
+  // 伤病判定
+  if (attOff && Math.random() < 0.15) {
+    const turns = randInt(3, 5);
+    attOff.injured = turns;
+    addLog(`💔 【${attOff.name}】在戰鬥中負傷，需休養 ${turns} 回合。`, 'bad');
+  }
+  if (defOff && Math.random() < 0.25) {
+    const turns = randInt(3, 5);
+    defOff.injured = turns;
+    addLog(`💔 【${defOff.name}】在守城中負傷，需休養 ${turns} 回合。`, 'bad');
+  }
   const result = {
     pre: preData, win, attLoss, defLoss, occupied,
     attSurvive: attTroops - attLoss, defSurvive: survivors,
@@ -2149,6 +2172,10 @@ function doEndTurn() {
     f.food += inc.netFood;
     checkFoodShortage();
     checkLoyaltyDefection();
+	// 伤病递减
+    Object.values(S.officers).forEach(o => {
+      if (o.injured && o.injured > 0) o.injured -= 1;
+    });
 	
 	    // 随机事件
     if (Math.random() < 0.25) {
