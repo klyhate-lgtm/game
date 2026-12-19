@@ -2,7 +2,7 @@
 <html lang="zh-Hant">
 <head>
 <meta charset="UTF-8">
-<title>網頁版爆爆王 - 優化版 v4</title>
+<title>網頁版爆爆王 - 單頁雙人對戰</title>
 <style>
   * { box-sizing: border-box; }
   body {
@@ -21,19 +21,19 @@
   canvas {
     border-radius: 8px; background: #78c850; display: block;
     height: min(84vh, 760px);
-    max-width: calc(96vw - 260px);
+    max-width: calc(96vw - 270px);
     aspect-ratio: 600 / 520;
     width: auto;
   }
   #panel {
-    width: 230px; background: #1e88e5; border-radius: 12px; padding: 12px;
+    width: 240px; background: #1e88e5; border-radius: 12px; padding: 12px;
     display: flex; flex-direction: column; justify-content: space-between;
     border: 3px solid #90caf9; height: min(84vh, 760px); min-height: 520px;
     overflow-y: auto;
   }
   .box { background: rgba(0,0,0,0.25); padding: 8px 10px; border-radius: 8px; margin-bottom: 8px; }
   h2 { margin: 0 0 6px 0; font-size: 15px; color: #ffeb3b; }
-  p { margin: 3px 0; font-size: 12px; }
+  p { margin: 3px 0; font-size: 12px; line-height: 1.35; }
   .player-tag { font-weight: bold; margin: 3px 0; font-size: 12px; line-height: 1.3; }
   .btn-group { display: flex; flex-direction: column; gap: 6px; }
   button {
@@ -66,14 +66,21 @@
       </div>
       <div class="box">
         <h2>操作</h2>
-        <p>WASD / 方向鍵移動</p>
-        <p>Space 放水球，P 暫停</p>
-        <p>搖桿：左搖桿/十字鍵、A/B/X/Y 放水球</p>
-        <p>被炸到困 5 秒，走到同格踩破淘汰</p>
+        <p><b>1P：</b>WASD 移動，Space / J 放水球</p>
+        <p><b>2P：</b>方向鍵移動，Enter / K 放水球</p>
+        <p>搖桿 1 控 1P，搖桿 2 控 2P</p>
+        <p>被炸困 5 秒，碰同格踩破淘汰</p>
         <div id="gamepad-status">搖桿：未偵測</div>
       </div>
     </div>
     <div class="btn-group">
+      <div class="row">
+        <button onclick="setMode('solo')" id="m-solo">單人</button>
+        <button onclick="setMode('duo')" id="m-duo">雙人對戰</button>
+      </div>
+      <div class="row">
+        <button onclick="setMode('duo_npc')" id="m-duo_npc">雙人+2NPC</button>
+      </div>
       <div class="row">
         <button onclick="setDifficulty('easy')" id="d-easy">簡單</button>
         <button onclick="setDifficulty('normal')" id="d-normal">普通</button>
@@ -96,11 +103,12 @@ const BUBBLE_TIME = 2.0;
 const TRAP_TIME = 5.0;
 const FIXED_DT = 1 / 60;
 const DPR = Math.min(window.devicePixelRatio || 1, 2);
-
 const DIRS = [[0,-1],[0,1],[-1,0],[1,0]];
+
+// 1P 藍、2P 紅、NPC 黃/綠
 const COLORS = [
   { name: '1P', body: '#1565c0', helmet: '#4fc3f7', accent: '#fff176', face: '#ffcc80' },
-  { name: 'NPC紅', body: '#c62828', helmet: '#ef5350', accent: '#ffd54f', face: '#ffcc80' },
+  { name: '2P', body: '#c62828', helmet: '#ef5350', accent: '#ffd54f', face: '#ffcc80' },
   { name: 'NPC黃', body: '#f9a825', helmet: '#ffee58', accent: '#ff7043', face: '#ffcc80' },
   { name: 'NPC綠', body: '#2e7d32', helmet: '#66bb6a', accent: '#b2ff59', face: '#ffcc80' }
 ];
@@ -110,18 +118,19 @@ const DIFFICULTIES = {
   hard:   { npcSpeed: 138, think: 0.07, escapeMargin: 0.25, label: '困難' }
 };
 let difficulty = 'normal';
+let gameMode = 'solo'; // solo | duo | duo_npc
 
-// ===== 全域狀態 =====
+// ===== 狀態 =====
 let grid = [], entities = [], bubbles = [], explosions = [], items = [], particles = [];
-let player = null;
+let humans = [];
 let gameState = 'countdown';
 let countdownTimer = 3.0, lastTickSec = 4, startFlashTimer = 0;
 let timeLeft = 120, gameOver = false;
-let playerWon = false;
+let winnerText = '';
 let endVisualTimer = 0;
 let shake = 0, soundOn = true;
 
-// ===== 畫布 =====
+// ===== Canvas =====
 const canvas = document.getElementById('canvas');
 const ctx = canvas.getContext('2d');
 canvas.width = 600 * DPR;
@@ -179,7 +188,7 @@ window.addEventListener('keydown', ensureAudio, { once: true });
 window.addEventListener('mousedown', ensureAudio, { once: true });
 window.addEventListener('touchstart', ensureAudio, { once: true });
 
-// ===== 車車 SVG =====
+// ===== SVG 車車 =====
 function makeCarSVG(body, helmet, accent, face) {
   const svg = `
   <svg xmlns="http://www.w3.org/2000/svg" width="64" height="64" viewBox="0 0 64 64">
@@ -248,7 +257,8 @@ function renderBackground() {
 // ===== 初始化 =====
 function initGame() {
   grid = []; bubbles = []; explosions = []; items = []; entities = []; particles = [];
-  gameOver = false; playerWon = false; endVisualTimer = 0;
+  humans = [];
+  gameOver = false; winnerText = ''; endVisualTimer = 0;
   gameState = 'countdown'; countdownTimer = 3.0;
   lastTickSec = 4; startFlashTimer = 0; timeLeft = 120;
   shake = 0;
@@ -264,10 +274,30 @@ function initGame() {
     }
     grid.push(row);
   }
-  const spawns = [
-    { c: 1, r: 1 }, { c: COLS - 2, r: 1 },
-    { c: 1, r: ROWS - 2 }, { c: COLS - 2, r: ROWS - 2 }
-  ];
+
+  // 決定出生點與玩家數
+  let spawns = [];
+  if (gameMode === 'solo') {
+    spawns = [
+      { c: 1, r: 1, human: true, pid: 0 },
+      { c: COLS - 2, r: 1, human: false, colorIdx: 2 },
+      { c: 1, r: ROWS - 2, human: false, colorIdx: 3 },
+      { c: COLS - 2, r: ROWS - 2, human: false, colorIdx: 2 }
+    ];
+  } else if (gameMode === 'duo') {
+    spawns = [
+      { c: 1, r: 1, human: true, pid: 0 },
+      { c: COLS - 2, r: ROWS - 2, human: true, pid: 1 }
+    ];
+  } else { // duo_npc
+    spawns = [
+      { c: 1, r: 1, human: true, pid: 0 },
+      { c: COLS - 2, r: ROWS - 2, human: true, pid: 1 },
+      { c: COLS - 2, r: 1, human: false, colorIdx: 2 },
+      { c: 1, r: ROWS - 2, human: false, colorIdx: 3 }
+    ];
+  }
+
   const isNearSpawn = (r, c) => spawns.some(s => Math.abs(s.c - c) <= 1 && Math.abs(s.r - r) <= 1);
   for (let r = 1; r < ROWS - 1; r++)
     for (let c = 1; c < COLS - 1; c++)
@@ -275,21 +305,32 @@ function initGame() {
 
   const diff = DIFFICULTIES[difficulty];
   spawns.forEach((sp, idx) => {
-    entities.push({
-      id: idx, isPlayer: idx === 0, name: COLORS[idx].name, color: COLORS[idx],
-      x: (sp.c + 0.5) * TILE, y: (sp.r + 0.5) * TILE,
-      radius: 11, speed: idx === 0 ? 150 : diff.npcSpeed,
+    const colorIdx = sp.human ? sp.pid : sp.colorIdx;
+    const color = COLORS[colorIdx];
+    const ent = {
+      id: idx,
+      isHuman: sp.human,
+      playerId: sp.human ? sp.pid : -1,
+      name: color.name,
+      color,
+      colorIdx,
+      x: (sp.c + 0.5) * TILE,
+      y: (sp.r + 0.5) * TILE,
+      radius: 11,
+      speed: sp.human ? 150 : diff.npcSpeed,
       alive: true, state: 'free', trapTimer: 0,
       bubbleLimit: 1, range: 2, activeBubbles: 0, passBubble: null,
       path: [], thinkTimer: 0, aiState: '巡邏', facing: 1
-    });
+    };
+    entities.push(ent);
+    if (sp.human) humans.push(ent);
   });
-  player = entities[0];
+
   renderBackground();
   updatePlayerList();
 }
 
-// ===== 碰撞與爆炸 =====
+// ===== 碰撞 =====
 function overlapsBubble(x, y, r, b) {
   const bx = b.col * TILE, by = b.row * TILE;
   return x + r > bx && x - r < bx + TILE && y + r > by && y - r < by + TILE;
@@ -307,11 +348,11 @@ function canMove(ent, nx, ny) {
     const c = Math.floor(px / TILE), row = Math.floor(py / TILE);
     if (c < 0 || c >= COLS || row < 0 || row >= ROWS) return false;
     if (grid[row][c] === 1 || grid[row][c] === 2) return false;
-    if (!ent.isPlayer && explosionSet.has(row * COLS + c)) return false;
+    if (!ent.isHuman && explosionSet.has(row * COLS + c)) return false;
   }
   for (const b of bubbles) {
     if (ent.passBubble === b) continue;
-    if (overlapsBubble(ent.x, ent.y, r, b)) continue; // 已踩在水球格上可離開
+    if (overlapsBubble(ent.x, ent.y, r, b)) continue;
     if (overlapsBubble(nx, ny, r, b)) return false;
   }
   return true;
@@ -358,7 +399,7 @@ function pickupItem(ent) {
     if (it.type === 'range' && ent.range < 5) ent.range++;
     if (it.type === 'speed' && ent.speed < 185) ent.speed += 10;
     items.splice(idx, 1);
-    if (ent.isPlayer) sfx.pickup();
+    if (ent.isHuman) sfx.pickup();
   }
 }
 function placeBubble(ent) {
@@ -371,7 +412,7 @@ function placeBubble(ent) {
   bubbles.push(b);
   ent.activeBubbles++;
   ent.passBubble = b;
-  if (ent.isPlayer) sfx.place();
+  if (ent.isHuman) sfx.place();
   return b;
 }
 function spawnParticles(cell, count = 5) {
@@ -471,7 +512,7 @@ function findSafePath(startC, startR, isGoal, danger, blockedSet) {
   return path;
 }
 
-// ===== AI 判斷 =====
+// ===== AI =====
 function getEffectiveExplodeTime(ent, col, row) {
   const simCells = getExplosionCells(col, row, ent.range);
   const simSet = new Set(simCells.map(c => c.row * COLS + c.col));
@@ -516,10 +557,10 @@ function evaluateBombScore(ent, col, row, escapeInfo) {
     if (!e.alive || e === ent || e.state !== 'free') continue;
     const ec = Math.floor(e.x / TILE), er = Math.floor(e.y / TILE);
     if (cellSet.has(er * COLS + ec)) {
-      score += e.isPlayer ? 120 : 60;
+      score += e.isHuman ? 120 : 60;
       if (difficulty === 'hard') {
         const exits = countSafeExits(e, cellSet);
-        if (exits <= 1) score += 60; // 困難：堵路加分
+        if (exits <= 1) score += 60;
       }
     }
   }
@@ -555,13 +596,11 @@ function followGridPath(ent, dt) {
   pickupItem(ent);
 }
 
-// ===== AI 更新：評分制 =====
 function updateAI(npc, dt, danger, blockedSet) {
   if (!npc.alive || gameOver || gameState !== 'playing' || npc.state !== 'free') return;
   const col = Math.floor(npc.x / TILE), row = Math.floor(npc.y / TILE);
   const centered = Math.abs(npc.x - (col + 0.5) * TILE) < 1.2 && Math.abs(npc.y - (row + 0.5) * TILE) < 1.2;
 
-  // 1. 危險中強制逃生
   if (isPosDangerous(npc, danger)) {
     npc.aiState = '逃跑';
     let needEscape = !npc.path || npc.path.length === 0;
@@ -590,32 +629,30 @@ function updateAI(npc, dt, danger, blockedSet) {
     if (!best || score > best.score) best = { score, ...action };
   };
 
-  // 2. 踩被困玩家（最高優先）
-  const trappedPlayer = entities.find(e => e.isPlayer && e.alive && e.state === 'trapped');
-  if (trappedPlayer) {
-    const ec = Math.floor(trappedPlayer.x / TILE), er = Math.floor(trappedPlayer.y / TILE);
+  // 踩被困人類
+  const trappedHuman = entities.find(e => e.isHuman && e.alive && e.state === 'trapped');
+  if (trappedHuman) {
+    const ec = Math.floor(trappedHuman.x / TILE), er = Math.floor(trappedHuman.y / TILE);
     const path = findSafePath(col, row, (c, r) => c === ec && r === er, danger, blockedSet);
     if (path.length > 1) consider(300 - path.length * 2, { type: 'path', path, state: '踩泡！' });
   }
 
-  // 3. 評估放水球
+  // 放水球
   if (npc.activeBubbles < npc.bubbleLimit) {
     const escapeInfo = canPlaceBombSafely(npc, col, row, blockedSet);
     if (escapeInfo) {
       const bombScore = evaluateBombScore(npc, col, row, escapeInfo);
-      if (bombScore >= 15) {
-        consider(bombScore, { type: 'bomb', escapeInfo, state: '攻擊→逃跑' });
-      }
+      if (bombScore >= 15) consider(bombScore, { type: 'bomb', escapeInfo, state: '攻擊→逃跑' });
     }
   }
 
-  // 4. 撿道具
+  // 撿道具
   if (items.length > 0) {
     const path = findSafePath(col, row, (c, r) => items.some(it => it.col === c && it.row === r), danger, blockedSet);
     if (path.length > 1) consider(70 - path.length * 1.5, { type: 'path', path, state: '撿道具' });
   }
 
-  // 5. 追敵人
+  // 追敵人
   const enemies = entities.filter(e => e.alive && e !== npc && e.state === 'free');
   if (enemies.length > 0) {
     let target = null, bestDist = Infinity;
@@ -630,13 +667,13 @@ function updateAI(npc, dt, danger, blockedSet) {
         danger, blockedSet);
       if (path.length > 1) {
         let score = 90 - path.length * 2;
-        if (difficulty === 'hard' && target.isPlayer) score += 20;
+        if (difficulty === 'hard' && target.isHuman) score += 20;
         consider(score, { type: 'path', path, state: '追擊' });
       }
     }
   }
 
-  // 6. 炸箱
+  // 炸箱
   const boxPath = findSafePath(col, row, (c, r) => {
     for (const [dc, dr] of DIRS) {
       const nc = c + dc, nr = r + dr;
@@ -646,7 +683,7 @@ function updateAI(npc, dt, danger, blockedSet) {
   }, danger, blockedSet);
   if (boxPath.length > 1) consider(40 - boxPath.length * 1.5, { type: 'path', path: boxPath, state: '炸箱' });
 
-  // 7. 巡邏
+  // 巡邏
   const free = [];
   for (const [dc, dr] of DIRS) {
     const nc = col + dc, nr = row + dr;
@@ -661,7 +698,6 @@ function updateAI(npc, dt, danger, blockedSet) {
   }
 
   if (!best) return;
-
   if (best.type === 'bomb') {
     const b = placeBubble(npc);
     if (b) {
@@ -684,46 +720,76 @@ function updateAI(npc, dt, danger, blockedSet) {
 // ===== 輸入 =====
 const keys = {};
 window.addEventListener('keydown', e => {
-  if (['ArrowUp','ArrowDown','ArrowLeft','ArrowRight','Space'].includes(e.code)) e.preventDefault();
+  if (['ArrowUp','ArrowDown','ArrowLeft','ArrowRight','Space','Enter'].includes(e.code)) e.preventDefault();
   keys[e.code] = true;
-  if (e.code === 'Space' && player && player.alive && gameState === 'playing') placeBubble(player);
+
+  if (gameState === 'playing') {
+    // 1P 放水球：Space / KeyJ
+    if ((e.code === 'Space' || e.code === 'KeyJ') && humans[0] && humans[0].alive) {
+      placeBubble(humans[0]);
+    }
+    // 2P 放水球：Enter / NumpadEnter / KeyK
+    if ((e.code === 'Enter' || e.code === 'NumpadEnter' || e.code === 'KeyK') &&
+        humans[1] && humans[1].alive) {
+      placeBubble(humans[1]);
+    }
+  }
+
   if (e.code === 'KeyF') toggleFullscreen();
   if (e.code === 'KeyP') togglePause();
 });
 window.addEventListener('keyup', e => { keys[e.code] = false; });
 
 let gamepadPrev = {};
-function pollGamepad() {
+function pollGamepads() {
   const pads = navigator.getGamepads ? navigator.getGamepads() : [];
-  let gp = null;
-  for (const p of pads) if (p && p.connected) { gp = p; break; }
+  const connected = [];
+  for (const p of pads) if (p && p.connected) connected.push(p);
+
   const statusEl = document.getElementById('gamepad-status');
-  if (!gp) { statusEl.innerText = '搖桿：未偵測'; return { dx: 0, dy: 0, startEdge: false }; }
-  statusEl.innerText = `搖桿：已連接 (${gp.id.slice(0, 16)}...)`;
-  const deadzone = 0.35;
-  let dx = 0, dy = 0;
-  const ax = gp.axes[0] || 0, ay = gp.axes[1] || 0;
-  if (Math.abs(ax) > deadzone) dx = Math.sign(ax);
-  if (Math.abs(ay) > deadzone) dy = Math.sign(ay);
-  const btn = i => gp.buttons[i] && gp.buttons[i].pressed;
-  if (btn(12)) { dy = -1; dx = 0; }
-  else if (btn(13)) { dy = 1; dx = 0; }
-  else if (btn(14)) { dx = -1; dy = 0; }
-  else if (btn(15)) { dx = 1; dy = 0; }
+  if (connected.length === 0) {
+    statusEl.innerText = '搖桿：未偵測';
+  } else {
+    statusEl.innerText = `搖桿：已連接 ${connected.length} 支`;
+  }
 
-  const actionPressed = btn(0) || btn(1) || btn(2) || btn(3);
-  if (actionPressed && !gamepadPrev.action && player && player.alive && gameState === 'playing') placeBubble(player);
-  gamepadPrev.action = actionPressed;
+  const readPad = (gp, pid) => {
+    if (!gp) return { dx: 0, dy: 0, startEdge: false };
+    const deadzone = 0.35;
+    let dx = 0, dy = 0;
+    const ax = gp.axes[0] || 0, ay = gp.axes[1] || 0;
+    if (Math.abs(ax) > deadzone) dx = Math.sign(ax);
+    if (Math.abs(ay) > deadzone) dy = Math.sign(ay);
+    const btn = i => gp.buttons[i] && gp.buttons[i].pressed;
+    if (btn(12)) { dy = -1; dx = 0; }
+    else if (btn(13)) { dy = 1; dx = 0; }
+    else if (btn(14)) { dx = -1; dy = 0; }
+    else if (btn(15)) { dx = 1; dy = 0; }
 
-  const startPressed = btn(9);
-  const startEdge = startPressed && !gamepadPrev.start;
-  gamepadPrev.start = startPressed;
+    const actionPressed = btn(0) || btn(1) || btn(2) || btn(3);
+    const prevKey = 'action_' + pid;
+    if (actionPressed && !gamepadPrev[prevKey]) {
+      const h = humans[pid];
+      if (h && h.alive && gameState === 'playing') placeBubble(h);
+    }
+    gamepadPrev[prevKey] = actionPressed;
 
-  return { dx, dy, startEdge };
+    const startPressed = btn(9);
+    const startEdge = startPressed && !gamepadPrev['start'];
+    gamepadPrev['start'] = startPressed;
+
+    return { dx, dy, startEdge };
+  };
+
+  return {
+    p0: readPad(connected[0], 0),
+    p1: readPad(connected[1], 1),
+    anyStartEdge: connected.some(gp => gp.buttons[9] && gp.buttons[9].pressed && !gamepadPrev['startGlobal']) // simplified
+  };
 }
 
-function movePlayer(ent, dx, dy, dt) {
-  if (!ent.alive || gameOver || ent.state !== 'free') return;
+function moveHuman(ent, dx, dy, dt) {
+  if (!ent || !ent.alive || gameOver || ent.state !== 'free') return;
   const len = Math.hypot(dx, dy);
   if (len === 0) return;
   dx /= len; dy /= len;
@@ -745,40 +811,31 @@ function movePlayer(ent, dx, dy, dt) {
   pickupItem(ent);
 }
 
-// ===== 結束視覺延續 =====
+// ===== 更新 =====
 function updateEndedVisuals(dt) {
   if (endVisualTimer > 0) endVisualTimer -= dt;
-
-  for (const b of [...bubbles]) {
-    b.timer -= dt;
-    if (b.timer <= 0) triggerExplosion(b);
-  }
+  for (const b of [...bubbles]) { b.timer -= dt; if (b.timer <= 0) triggerExplosion(b); }
   for (const ex of explosions) ex.timer -= dt;
   explosions = explosions.filter(ex => ex.timer > 0);
-
-  for (const p of particles) {
-    p.x += p.vx * dt; p.y += p.vy * dt; p.vy += 320 * dt; p.life -= dt;
-  }
+  for (const p of particles) { p.x += p.vx * dt; p.y += p.vy * dt; p.vy += 320 * dt; p.life -= dt; }
   particles = particles.filter(p => p.life > 0);
   if (shake > 0) shake = Math.max(0, shake - dt * 1.6);
 }
-
-function finishGame(won, text) {
+function finishGame(text, sfxType = 'lose') {
   gameOver = true;
   gameState = 'ended';
-  playerWon = won;
+  winnerText = text;
   endVisualTimer = 0.8;
   document.getElementById('status').innerText = text;
+  if (sfxType === 'win') sfx.win(); else sfx.lose();
 }
 
-// ===== 更新 =====
 function update(dt) {
-  const pad = pollGamepad();
-
-  if (pad.startEdge) {
+  const pads = pollGamepads();
+  const startPressed = (pads.p0 && pads.p0.startEdge) || (pads.p1 && pads.p1.startEdge);
+  if (startPressed) {
     if (gameState === 'ended') { initGame(); return; }
-    if (gameState === 'paused') { togglePause(); return; }
-    if (gameState === 'playing') { togglePause(); return; }
+    if (gameState === 'paused' || gameState === 'playing') { togglePause(); return; }
   }
 
   if (gameState === 'paused') return;
@@ -799,35 +856,50 @@ function update(dt) {
   timeLeft -= dt;
   if (timeLeft <= 0) {
     timeLeft = 0;
-    finishGame(false, '時間到！結束');
-    sfx.lose();
+    finishGame('時間到！結束', 'lose');
+    return;
   }
   const m = String(Math.floor(timeLeft / 60)).padStart(2,'0');
   const s = String(Math.floor(timeLeft % 60)).padStart(2,'0');
   document.getElementById('timer').innerText = `${m}:${s}`;
 
-  if (player.alive && player.state === 'free' && !gameOver) {
+  // 1P 移動
+  if (humans[0] && humans[0].alive && humans[0].state === 'free') {
     let dx = 0, dy = 0;
-    if (keys['KeyA'] || keys['ArrowLeft']) dx -= 1;
-    if (keys['KeyD'] || keys['ArrowRight']) dx += 1;
-    if (keys['KeyW'] || keys['ArrowUp']) dy -= 1;
-    if (keys['KeyS'] || keys['ArrowDown']) dy += 1;
-    if (dx === 0 && dy === 0 && (pad.dx !== 0 || pad.dy !== 0)) { dx = pad.dx; dy = pad.dy; }
+    if (keys['KeyA']) dx -= 1;
+    if (keys['KeyD']) dx += 1;
+    if (keys['KeyW']) dy -= 1;
+    if (keys['KeyS']) dy += 1;
+    if (dx === 0 && dy === 0 && pads.p0 && (pads.p0.dx !== 0 || pads.p0.dy !== 0)) {
+      dx = pads.p0.dx; dy = pads.p0.dy;
+    }
     if (dx !== 0 && dy !== 0) { if (dx !== 0) dy = 0; }
-    if (dx !== 0 || dy !== 0) movePlayer(player, dx, dy, dt);
+    if (dx !== 0 || dy !== 0) moveHuman(humans[0], dx, dy, dt);
+  }
+
+  // 2P 移動（方向鍵或第二支搖桿）
+  if (humans[1] && humans[1].alive && humans[1].state === 'free') {
+    let dx = 0, dy = 0;
+    if (keys['ArrowLeft']) dx -= 1;
+    if (keys['ArrowRight']) dx += 1;
+    if (keys['ArrowUp']) dy -= 1;
+    if (keys['ArrowDown']) dy += 1;
+    if (dx === 0 && dy === 0 && pads.p1 && (pads.p1.dx !== 0 || pads.p1.dy !== 0)) {
+      dx = pads.p1.dx; dy = pads.p1.dy;
+    }
+    if (dx !== 0 && dy !== 0) { if (dx !== 0) dy = 0; }
+    if (dx !== 0 || dy !== 0) moveHuman(humans[1], dx, dy, dt);
   }
 
   const danger = computeDangerMap();
   const blockedSet = getBlockedExplosionSet();
-  for (const ent of entities) if (!ent.isPlayer) updateAI(ent, dt, danger, blockedSet);
+  for (const ent of entities) if (!ent.isHuman) updateAI(ent, dt, danger, blockedSet);
 
   for (const b of [...bubbles]) { b.timer -= dt; if (b.timer <= 0) triggerExplosion(b); }
   for (const ex of explosions) ex.timer -= dt;
   explosions = explosions.filter(ex => ex.timer > 0);
 
-  for (const p of particles) {
-    p.x += p.vx * dt; p.y += p.vy * dt; p.vy += 320 * dt; p.life -= dt;
-  }
+  for (const p of particles) { p.x += p.vx * dt; p.y += p.vy * dt; p.vy += 320 * dt; p.life -= dt; }
   particles = particles.filter(p => p.life > 0);
   if (shake > 0) shake = Math.max(0, shake - dt * 1.6);
 
@@ -845,33 +917,33 @@ function update(dt) {
     if (hit) {
       if (ent.state === 'free') {
         ent.state = 'trapped'; ent.trapTimer = TRAP_TIME; ent.path = [];
-        if (ent.isPlayer) sfx.trap();
+        if (ent.isHuman) sfx.trap();
       } else if (ent.state === 'trapped') {
         ent.alive = false; ent.state = 'dead';
-        if (ent.isPlayer) sfx.kill();
+        if (ent.isHuman) sfx.kill();
       }
     }
   }
 
-  // 被困計時 + 精準踩泡判定（同格或中心距離 ≤ 22px）
+  // 被困計時 + 踩破判定
   for (const ent of entities) {
     if (!ent.alive || ent.state !== 'trapped') continue;
     ent.trapTimer -= dt;
     if (ent.trapTimer <= 0) {
       ent.alive = false; ent.state = 'dead';
-      if (ent.isPlayer) sfx.kill();
+      if (ent.isHuman) sfx.kill();
       continue;
     }
     const ec = Math.floor(ent.x / TILE), er = Math.floor(ent.y / TILE);
     for (const other of entities) {
       if (other === ent || !other.alive || other.state !== 'free') continue;
-      if (!other.isPlayer && !ent.isPlayer) continue; // NPC 不踩 NPC
+      if (!other.isHuman && !ent.isHuman) continue; // NPC 不踩 NPC；人類可踩任何人
       const oc = Math.floor(other.x / TILE), or = Math.floor(other.y / TILE);
       const dx = other.x - ent.x, dy = other.y - ent.y;
       const close = dx * dx + dy * dy <= 22 * 22;
       if ((ec === oc && er === or) || close) {
         ent.alive = false; ent.state = 'dead';
-        if (ent.isPlayer) sfx.kill();
+        if (ent.isHuman) sfx.kill();
         break;
       }
     }
@@ -881,12 +953,24 @@ function update(dt) {
 
   const aliveList = entities.filter(e => e.alive);
   if (!gameOver) {
-    if (!player.alive) {
-      finishGame(false, '你被淘汰了！挑戰失敗');
-      sfx.lose();
-    } else if (aliveList.length === 1 && player.alive) {
-      finishGame(true, '🎉 其他 NPC 全滅！你贏了！');
-      sfx.win();
+    if (gameMode === 'duo') {
+      // 1v1：誰存活誰贏
+      if (aliveList.length === 1) {
+        const winEnt = aliveList[0];
+        finishGame(`${winEnt.name} 獲勝！`, winEnt.isHuman ? 'win' : 'lose');
+      } else if (aliveList.length === 0) {
+        finishGame('平手！', 'lose');
+      }
+    } else {
+      // solo / duo_npc：人類全滅就輸；只剩一個存活則勝
+      const aliveHumans = humans.filter(h => h.alive);
+      if (aliveHumans.length === 0) {
+        finishGame('人類全滅！挑戰失敗', 'lose');
+      } else if (aliveList.length === 1) {
+        const winEnt = aliveList[0];
+        if (winEnt.isHuman) finishGame(`🎉 ${winEnt.name} 獲勝！`, 'win');
+        else finishGame('NPC 獲勝！挑戰失敗', 'lose');
+      }
     }
   }
 }
@@ -896,6 +980,7 @@ function updatePlayerList() {
     let st = '存活';
     if (!e.alive) st = '淘汰';
     else if (e.state === 'trapped') st = `困住${Math.ceil(e.trapTimer)}s`;
+    else if (e.isHuman) st = '存活';
     else st = `存活[${e.aiState}]`;
     return `<div class="player-tag" style="color:${e.alive ? '#fff' : '#ff8a80'}">${e.name}：${st}</div>`;
   }).join('');
@@ -968,9 +1053,7 @@ function draw() {
   }
 
   // 道具
-  for (const it of items) {
-    drawItemIcon((it.col + 0.5) * TILE, (it.row + 0.5) * TILE, it.type);
-  }
+  for (const it of items) drawItemIcon((it.col + 0.5) * TILE, (it.row + 0.5) * TILE, it.type);
 
   // 水球 + 倒數環
   for (const b of bubbles) {
@@ -978,7 +1061,6 @@ function draw() {
     const pulse = 1 + Math.sin(performance.now() / 90) * 0.08;
     const radius = (TILE/2 - 7) * pulse;
     const ratio = Math.max(0, Math.min(1, b.timer / BUBBLE_TIME));
-
     ctx.fillStyle = ratio < 0.25 && Math.floor(performance.now() / 100) % 2 === 0
       ? 'rgba(255, 120, 120, 0.85)'
       : 'rgba(80, 200, 255, 0.85)';
@@ -986,7 +1068,6 @@ function draw() {
     ctx.strokeStyle = 'white'; ctx.lineWidth = 2; ctx.stroke();
     ctx.fillStyle = 'rgba(255,255,255,0.75)';
     ctx.beginPath(); ctx.arc(cx - 6, cy - 6, 4, 0, Math.PI * 2); ctx.fill();
-
     if (ratio > 0) {
       ctx.strokeStyle = ratio < 0.25 ? '#ff5252' : 'rgba(255,255,255,0.9)';
       ctx.lineWidth = 3;
@@ -1002,8 +1083,6 @@ function draw() {
     ctx.save();
     ctx.globalAlpha = alpha;
     const center = ex.center || { col: ex.cells[0].col, row: ex.cells[0].row };
-
-    // 方向水柱
     for (const cell of ex.cells) {
       if (cell.col === center.col && cell.row === center.row) continue;
       const x = cell.col * TILE, y = cell.row * TILE;
@@ -1022,8 +1101,6 @@ function draw() {
         ctx.fillRect(x + 4, y + 4, TILE - 8, TILE - 8);
       }
     }
-
-    // 中心水花
     const cx = (center.col + 0.5) * TILE, cy = (center.row + 0.5) * TILE;
     ctx.fillStyle = 'rgba(0, 220, 255, 0.9)';
     ctx.beginPath(); ctx.arc(cx, cy, 19, 0, Math.PI * 2); ctx.fill();
@@ -1055,7 +1132,7 @@ function draw() {
       ctx.beginPath(); ctx.arc(px - 6, py - 6, 4, 0, Math.PI * 2); ctx.fill();
     }
     const size = ent.state === 'trapped' ? 26 : 38;
-    const img = carSprites[ent.id];
+    const img = carSprites[ent.colorIdx];
     ctx.save();
     ctx.translate(px, py);
     if (ent.facing < 0) ctx.scale(-1, 1);
@@ -1106,12 +1183,12 @@ function draw() {
     ctx.restore();
   } else if (gameState === 'ended' && endVisualTimer <= 0) {
     ctx.save();
-    ctx.fillStyle = 'rgba(0,0,0,0.5)';
+    ctx.fillStyle = 'rgba(0,0,0,0.55)';
     ctx.fillRect(0, 0, 600, 520);
-    ctx.fillStyle = playerWon ? '#4caf50' : '#ff5252';
-    ctx.font = 'bold 60px sans-serif';
+    ctx.fillStyle = winnerText.includes('獲勝') ? '#4caf50' : '#ff5252';
+    ctx.font = 'bold 46px sans-serif';
     ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
-    ctx.fillText(playerWon ? 'WIN!' : 'LOSE', 300, 260);
+    ctx.fillText(winnerText, 300, 260);
     ctx.restore();
   }
 }
@@ -1144,19 +1221,20 @@ function togglePause() {
 function setDifficulty(d) {
   difficulty = d;
   const diff = DIFFICULTIES[d];
-  for (const e of entities) {
-    if (!e.isPlayer) e.speed = diff.npcSpeed;
-  }
+  for (const e of entities) if (!e.isHuman) e.speed = diff.npcSpeed;
   ['easy','normal','hard'].forEach(k => {
     document.getElementById('d-' + k).style.opacity = (k === d) ? '1' : '0.6';
   });
 }
-window.addEventListener('gamepadconnected', e => {
-  document.getElementById('gamepad-status').innerText = `搖桿：已連接 (${e.gamepad.id.slice(0, 16)}...)`;
-});
-window.addEventListener('gamepaddisconnected', () => {
-  document.getElementById('gamepad-status').innerText = '搖桿：已斷開';
-});
+function setMode(m) {
+  gameMode = m;
+  ['solo','duo','duo_npc'].forEach(k => {
+    document.getElementById('m-' + k).style.opacity = (k === m) ? '1' : '0.6';
+  });
+  initGame();
+}
+window.addEventListener('gamepadconnected', () => pollGamepads());
+window.addEventListener('gamepaddisconnected', () => pollGamepads());
 
 // ===== 主循環 =====
 let accumulator = 0, lastTime = 0;
@@ -1172,6 +1250,7 @@ function loop(now) {
 
 loadSprites();
 initGame();
+setMode('solo');
 setDifficulty('normal');
 requestAnimationFrame(loop);
 </script>
