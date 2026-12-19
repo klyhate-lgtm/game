@@ -2,7 +2,7 @@
 <html lang="zh-Hant">
 <head>
 <meta charset="UTF-8">
-<title>網頁版爆爆王 - 優化版</title>
+<title>網頁版爆爆王 - 優化版 v3</title>
 <style>
   * { box-sizing: border-box; }
   body {
@@ -26,23 +26,27 @@
     width: auto;
   }
   #panel {
-    width: 230px; background: #1e88e5; border-radius: 12px; padding: 14px;
+    width: 230px; background: #1e88e5; border-radius: 12px; padding: 12px;
     display: flex; flex-direction: column; justify-content: space-between;
     border: 3px solid #90caf9; height: min(84vh, 760px); min-height: 520px;
+    overflow-y: auto;
   }
-  .box { background: rgba(0,0,0,0.25); padding: 10px; border-radius: 8px; margin-bottom: 8px; }
-  h2 { margin: 0 0 6px 0; font-size: 16px; color: #ffeb3b; }
+  .box { background: rgba(0,0,0,0.25); padding: 8px 10px; border-radius: 8px; margin-bottom: 8px; }
+  h2 { margin: 0 0 6px 0; font-size: 15px; color: #ffeb3b; }
   p { margin: 3px 0; font-size: 12px; }
   .player-tag { font-weight: bold; margin: 3px 0; font-size: 12px; line-height: 1.3; }
-  .btn-group { display: flex; flex-direction: column; gap: 8px; }
+  .btn-group { display: flex; flex-direction: column; gap: 6px; }
   button {
-    padding: 10px; font-size: 15px; font-weight: bold;
+    padding: 8px; font-size: 13px; font-weight: bold;
     background: #29b6f6; color: white; border: none; border-radius: 8px;
-    cursor: pointer; box-shadow: 0 4px 0 #0277bd;
+    cursor: pointer; box-shadow: 0 3px 0 #0277bd;
   }
-  button:active { transform: translateY(2px); box-shadow: 0 2px 0 #0277bd; }
-  button.full-btn { background: #7e57c2; box-shadow: 0 4px 0 #4527a0; }
-  #gamepad-status { font-size: 12px; color: #ffeb3b; font-weight: bold; margin-top: 4px; }
+  button:active { transform: translateY(2px); box-shadow: 0 1px 0 #0277bd; }
+  button.full-btn { background: #7e57c2; box-shadow: 0 3px 0 #4527a0; }
+  button.warn-btn { background: #ef5350; box-shadow: 0 3px 0 #b71c1c; }
+  .row { display: flex; gap: 6px; }
+  .row button { flex: 1; }
+  #gamepad-status { font-size: 11px; color: #ffeb3b; font-weight: bold; margin-top: 4px; }
 </style>
 </head>
 <body>
@@ -53,7 +57,7 @@
     <div>
       <div class="box">
         <h2>TIMER</h2>
-        <p id="timer" style="font-size:22px; font-weight:bold;">02:00</p>
+        <p id="timer" style="font-size:20px; font-weight:bold;">02:00</p>
       </div>
       <div class="box">
         <h2>狀態</h2>
@@ -61,18 +65,26 @@
         <div id="player-list"></div>
       </div>
       <div class="box">
-        <h2>操作說明</h2>
-        <p>鍵盤：WASD / 方向鍵移動</p>
-        <p>空白鍵：放水球</p>
-        <p>搖桿：左搖桿/十字鍵移動、A/B/X/Y 放水球</p>
-        <p>被炸到會困在水泡 5 秒，碰到即淘汰</p>
-        <p>反過來：走過去踩 NPC 水泡可淘汰牠！</p>
-        <div id="gamepad-status">搖桿：未偵測（按任意鍵喚醒）</div>
+        <h2>操作</h2>
+        <p>WASD / 方向鍵移動</p>
+        <p>Space 放水球，P 暫停</p>
+        <p>搖桿：左搖桿/十字鍵、A/B/X/Y 放水球</p>
+        <p>被炸到困 5 秒，碰到即淘汰</p>
+        <div id="gamepad-status">搖桿：未偵測</div>
       </div>
     </div>
     <div class="btn-group">
+      <div class="row">
+        <button onclick="setDifficulty('easy')" id="d-easy">簡單</button>
+        <button onclick="setDifficulty('normal')" id="d-normal">普通</button>
+        <button onclick="setDifficulty('hard')" id="d-hard">困難</button>
+      </div>
+      <div class="row">
+        <button onclick="toggleSound()" id="sound-btn">音效：開</button>
+        <button onclick="togglePause()" id="pause-btn">暫停</button>
+      </div>
       <button class="full-btn" onclick="toggleFullscreen()" id="fs-btn">全螢幕</button>
-      <button onclick="initGame()">다시하기 (重新開始)</button>
+      <button class="warn-btn" onclick="initGame()">다시하기 (重新開始)</button>
     </div>
   </div>
 </div>
@@ -86,29 +98,28 @@ const FIXED_DT = 1 / 60;
 const DPR = Math.min(window.devicePixelRatio || 1, 2);
 
 const DIRS = [[0,-1],[0,1],[-1,0],[1,0]];
-
 const COLORS = [
   { name: '1P', body: '#1565c0', helmet: '#4fc3f7', accent: '#fff176', face: '#ffcc80' },
   { name: 'NPC紅', body: '#c62828', helmet: '#ef5350', accent: '#ffd54f', face: '#ffcc80' },
   { name: 'NPC黃', body: '#f9a825', helmet: '#ffee58', accent: '#ff7043', face: '#ffcc80' },
   { name: 'NPC綠', body: '#2e7d32', helmet: '#66bb6a', accent: '#b2ff59', face: '#ffcc80' }
 ];
+const DIFFICULTIES = {
+  easy:   { npcSpeed: 100, think: 0.20, escapeMargin: 0.55, label: '簡單' },
+  normal: { npcSpeed: 118, think: 0.12, escapeMargin: 0.35, label: '普通' },
+  hard:   { npcSpeed: 138, think: 0.07, escapeMargin: 0.25, label: '困難' }
+};
+let difficulty = 'normal';
 
 // ===== 全域狀態 =====
-let grid = [];
-let entities = [];
+let grid = [], entities = [], bubbles = [], explosions = [], items = [], particles = [];
 let player = null;
-let bubbles = [];
-let explosions = [];
-let items = [];
-let gameState = 'countdown'; // countdown | playing | ended
-let countdownTimer = 3.0;
-let lastTickSec = 4;
-let startFlashTimer = 0;
-let timeLeft = 120;
-let gameOver = false;
+let gameState = 'countdown';
+let countdownTimer = 3.0, lastTickSec = 4, startFlashTimer = 0;
+let timeLeft = 120, gameOver = false;
+let shake = 0, soundOn = true;
 
-// ===== 畫布與離屏快取 =====
+// ===== 畫布 =====
 const canvas = document.getElementById('canvas');
 const ctx = canvas.getContext('2d');
 canvas.width = 600 * DPR;
@@ -119,19 +130,16 @@ bgCanvas.width = 600 * DPR;
 bgCanvas.height = 520 * DPR;
 const bgCtx = bgCanvas.getContext('2d');
 
-// ===== 音效 (Web Audio) =====
+// ===== 音效 =====
 let audioCtx = null;
 function ensureAudio() {
-  if (!audioCtx) {
-    try { audioCtx = new (window.AudioContext || window.webkitAudioContext)(); } catch(e) {}
-  }
+  if (!audioCtx) { try { audioCtx = new (window.AudioContext || window.webkitAudioContext)(); } catch(e) {} }
   if (audioCtx && audioCtx.state === 'suspended') audioCtx.resume();
 }
 function playTone(freq, dur, type = 'sine', vol = 0.1, endFreq = null) {
-  if (!audioCtx) return;
+  if (!audioCtx || !soundOn) return;
   const t = audioCtx.currentTime;
-  const osc = audioCtx.createOscillator();
-  const gain = audioCtx.createGain();
+  const osc = audioCtx.createOscillator(), gain = audioCtx.createGain();
   osc.type = type;
   osc.frequency.setValueAtTime(freq, t);
   if (endFreq !== null) osc.frequency.exponentialRampToValueAtTime(Math.max(20, endFreq), t + dur);
@@ -141,7 +149,7 @@ function playTone(freq, dur, type = 'sine', vol = 0.1, endFreq = null) {
   osc.start(t); osc.stop(t + dur);
 }
 function playNoise(dur, vol = 0.15) {
-  if (!audioCtx) return;
+  if (!audioCtx || !soundOn) return;
   const t = audioCtx.currentTime;
   const size = Math.floor(audioCtx.sampleRate * dur);
   const buf = audioCtx.createBuffer(1, size, audioCtx.sampleRate);
@@ -169,7 +177,7 @@ window.addEventListener('keydown', ensureAudio, { once: true });
 window.addEventListener('mousedown', ensureAudio, { once: true });
 window.addEventListener('touchstart', ensureAudio, { once: true });
 
-// ===== SVG 車車圖 =====
+// ===== 車車 SVG =====
 function makeCarSVG(body, helmet, accent, face) {
   const svg = `
   <svg xmlns="http://www.w3.org/2000/svg" width="64" height="64" viewBox="0 0 64 64">
@@ -200,7 +208,7 @@ function loadSprites() {
   });
 }
 
-// ===== 背景快取（草地+道路+樹木） =====
+// ===== 背景快取 =====
 function renderBackground() {
   bgCtx.setTransform(DPR, 0, 0, DPR, 0, 0);
   bgCtx.clearRect(0, 0, 600, 520);
@@ -220,7 +228,6 @@ function renderBackground() {
   bgCtx.lineTo((7 + 0.5) * TILE, 520);
   bgCtx.stroke();
   bgCtx.setLineDash([]);
-
   for (let r = 0; r < ROWS; r++) {
     for (let c = 0; c < COLS; c++) {
       if (grid[r][c] === 1) {
@@ -238,10 +245,12 @@ function renderBackground() {
 
 // ===== 初始化 =====
 function initGame() {
-  grid = []; bubbles = []; explosions = []; items = []; entities = [];
+  grid = []; bubbles = []; explosions = []; items = []; entities = []; particles = [];
   gameOver = false; gameState = 'countdown'; countdownTimer = 3.0;
   lastTickSec = 4; startFlashTimer = 0; timeLeft = 120;
+  shake = 0;
   document.getElementById('status').innerText = '準備中...';
+  document.getElementById('pause-btn').innerText = '暫停';
 
   for (let r = 0; r < ROWS; r++) {
     const row = [];
@@ -261,17 +270,17 @@ function initGame() {
     for (let c = 1; c < COLS - 1; c++)
       if (grid[r][c] === 0 && !isNearSpawn(r, c) && Math.random() < 0.55) grid[r][c] = 2;
 
+  const diff = DIFFICULTIES[difficulty];
   spawns.forEach((sp, idx) => {
     entities.push({
       id: idx, isPlayer: idx === 0, name: COLORS[idx].name, color: COLORS[idx],
       x: (sp.c + 0.5) * TILE, y: (sp.r + 0.5) * TILE,
-      radius: 11, speed: idx === 0 ? 150 : 118,
+      radius: 11, speed: idx === 0 ? 150 : diff.npcSpeed,
       alive: true, state: 'free', trapTimer: 0,
       bubbleLimit: 1, range: 2, activeBubbles: 0, passBubble: null,
       path: [], thinkTimer: 0, aiState: '巡邏', facing: 1
     });
   });
-
   player = entities[0];
   renderBackground();
   updatePlayerList();
@@ -287,6 +296,8 @@ function getBlockedExplosionSet() {
   for (const ex of explosions) for (const cell of ex.cells) s.add(cell.row * COLS + cell.col);
   return s;
 }
+
+// 關鍵修正：只要目前踩在水球格上，就允許走出；走出後才恢復阻擋
 function canMove(ent, nx, ny) {
   const r = ent.radius;
   const corners = [[nx-r,ny-r],[nx+r,ny-r],[nx-r,ny+r],[nx+r,ny+r]];
@@ -299,10 +310,13 @@ function canMove(ent, nx, ny) {
   }
   for (const b of bubbles) {
     if (ent.passBubble === b) continue;
+    // 目前已經與此水球重疊 → 允許離開該水球格（經典炸彈人規則）
+    if (overlapsBubble(ent.x, ent.y, r, b)) continue;
     if (overlapsBubble(nx, ny, r, b)) return false;
   }
   return true;
 }
+
 function getExplosionCells(col, row, range) {
   const cells = [{ col, row }];
   for (const [dc, dr] of DIRS) {
@@ -361,6 +375,19 @@ function placeBubble(ent) {
   if (ent.isPlayer) sfx.place();
   return b;
 }
+function spawnParticles(cell, count = 5) {
+  for (let i = 0; i < count; i++) {
+    const angle = Math.random() * Math.PI * 2;
+    const sp = 60 + Math.random() * 180;
+    particles.push({
+      x: (cell.col + 0.5) * TILE, y: (cell.row + 0.5) * TILE,
+      vx: Math.cos(angle) * sp, vy: Math.sin(angle) * sp - 40,
+      life: 0.35 + Math.random() * 0.25, maxLife: 0.6,
+      color: Math.random() < 0.5 ? 'rgba(0,229,255,0.9)' : 'rgba(255,255,255,0.9)',
+      size: 2 + Math.random() * 2.5
+    });
+  }
+}
 function triggerExplosion(bubble) {
   if (bubble.exploded) return;
   bubble.exploded = true;
@@ -376,8 +403,10 @@ function triggerExplosion(bubble) {
     }
     const other = bubbles.find(b => !b.exploded && b.col === cell.col && b.row === cell.row);
     if (other) other.timer = 0.05;
+    spawnParticles(cell, 3);
   }
   explosions.push({ cells, timer: 0.42 });
+  shake = Math.max(shake, 0.25);
   sfx.explode();
   if (bubble.owner) {
     bubble.owner.activeBubbles = Math.max(0, bubble.owner.activeBubbles - 1);
@@ -402,7 +431,8 @@ function findEscapePath(startC, startR, danger, blockedSet) {
       if (visited[nr * COLS + nc]) continue;
       if (grid[nr][nc] !== 0) continue;
       if (blockedSet.has(nr * COLS + nc)) continue;
-      if (bubbles.some(b => b.col === nc && b.row === nr)) continue;
+      // 允許起點格本身有水球（剛放或被別人放），但不能穿過其他水球
+      if ((nc !== startC || nr !== startR) && bubbles.some(b => b.col === nc && b.row === nr)) continue;
       visited[nr * COLS + nc] = 1;
       parent[nr * COLS + nc] = [c, r];
       queue.push([nc, nr]);
@@ -456,15 +486,15 @@ function getEffectiveExplodeTime(ent, col, row) {
 }
 function canPlaceBombSafely(ent, col, row, blockedSet) {
   if (bubbles.some(b => b.col === col && b.row === row)) return null;
-  const simBubble = { col, row, range: ent.range };
   const danger = computeDangerMap();
   for (const cell of getExplosionCells(col, row, ent.range))
     danger[cell.row * COLS + cell.col] = 1;
   const path = findEscapePath(col, row, danger, blockedSet);
   if (path.length < 2) return null;
   const effectiveTime = getEffectiveExplodeTime(ent, col, row);
+  const margin = DIFFICULTIES[difficulty].escapeMargin;
   const timeNeeded = (path.length - 1) * (TILE / ent.speed);
-  if (timeNeeded > effectiveTime - 0.35) return null;
+  if (timeNeeded > effectiveTime - margin) return null;
   return path;
 }
 function hasAttackTarget(ent, col, row) {
@@ -503,13 +533,12 @@ function followGridPath(ent, dt) {
   pickupItem(ent);
 }
 
-// ===== AI 更新 =====
 function updateAI(npc, dt, danger, blockedSet) {
   if (!npc.alive || gameOver || gameState !== 'playing' || npc.state !== 'free') return;
   const col = Math.floor(npc.x / TILE), row = Math.floor(npc.y / TILE);
   const centered = Math.abs(npc.x - (col + 0.5) * TILE) < 1.2 && Math.abs(npc.y - (row + 0.5) * TILE) < 1.2;
 
-  // 1. 危險中強制逃生
+  // 1. 危險中強制逃生（此處即使和玩家同格、剛被放水球，也能靠 canMove 的「重疊允許離開」逃出）
   if (isPosDangerous(npc, danger)) {
     npc.aiState = '逃跑';
     let needEscape = !npc.path || npc.path.length === 0;
@@ -517,8 +546,10 @@ function updateAI(npc, dt, danger, blockedSet) {
       const last = npc.path[npc.path.length - 1];
       if (danger[last.row * COLS + last.col] || blockedSet.has(last.row * COLS + last.col)) needEscape = true;
       const next = npc.path[0];
+      // 只有「下一步格有水球且自己不在該水球格上」才需重算
       if (bubbles.some(b => b.col === next.col && b.row === next.row) &&
-          !(npc.passBubble && npc.passBubble.col === next.col && npc.passBubble.row === next.row)) needEscape = true;
+          !(npc.passBubble && npc.passBubble.col === next.col && npc.passBubble.row === next.row) &&
+          !overlapsBubble(npc.x, npc.y, npc.radius, { col: next.col, row: next.row })) needEscape = true;
     }
     if (needEscape) {
       const ep = findEscapePath(col, row, danger, blockedSet);
@@ -530,7 +561,7 @@ function updateAI(npc, dt, danger, blockedSet) {
   if (!centered) { followGridPath(npc, dt); return; }
   npc.thinkTimer -= dt;
   if (npc.thinkTimer > 0 && npc.path.length > 0) { followGridPath(npc, dt); return; }
-  npc.thinkTimer = 0.12;
+  npc.thinkTimer = DIFFICULTIES[difficulty].think;
 
   // 2. 玩家被困 → 主動踩泡
   const trappedPlayer = entities.find(e => e.isPlayer && e.alive && e.state === 'trapped');
@@ -598,25 +629,25 @@ function updateAI(npc, dt, danger, blockedSet) {
   if (free.length > 0) { npc.path = [free[Math.floor(Math.random() * free.length)]]; npc.aiState = '巡邏'; followGridPath(npc, dt); }
 }
 
-// ===== 玩家輸入 =====
+// ===== 輸入 =====
 const keys = {};
 window.addEventListener('keydown', e => {
   if (['ArrowUp','ArrowDown','ArrowLeft','ArrowRight','Space'].includes(e.code)) e.preventDefault();
   keys[e.code] = true;
   if (e.code === 'Space' && player && player.alive && gameState === 'playing') placeBubble(player);
   if (e.code === 'KeyF') toggleFullscreen();
+  if (e.code === 'KeyP') togglePause();
 });
 window.addEventListener('keyup', e => { keys[e.code] = false; });
 
-// ===== Gamepad =====
 let gamepadPrev = {};
 function pollGamepad() {
   const pads = navigator.getGamepads ? navigator.getGamepads() : [];
   let gp = null;
   for (const p of pads) if (p && p.connected) { gp = p; break; }
   const statusEl = document.getElementById('gamepad-status');
-  if (!gp) { statusEl.innerText = '搖桿：未偵測（按任意鍵喚醒）'; return { dx: 0, dy: 0 }; }
-  statusEl.innerText = `搖桿：已連接 (${gp.id.slice(0, 18)}...)`;
+  if (!gp) { statusEl.innerText = '搖桿：未偵測'; return { dx: 0, dy: 0 }; }
+  statusEl.innerText = `搖桿：已連接 (${gp.id.slice(0, 16)}...)`;
   const deadzone = 0.35;
   let dx = 0, dy = 0;
   const ax = gp.axes[0] || 0, ay = gp.axes[1] || 0;
@@ -627,13 +658,14 @@ function pollGamepad() {
   else if (btn(13)) { dy = 1; dx = 0; }
   else if (btn(14)) { dx = -1; dy = 0; }
   else if (btn(15)) { dx = 1; dy = 0; }
-
   const actionPressed = btn(0) || btn(1) || btn(2) || btn(3);
   if (actionPressed && !gamepadPrev.action && player && player.alive && gameState === 'playing') placeBubble(player);
   gamepadPrev.action = actionPressed;
-
   const startPressed = btn(9);
-  if (startPressed && !gamepadPrev.start && gameState === 'ended') initGame();
+  if (startPressed && !gamepadPrev.start) {
+    if (gameState === 'ended') initGame();
+    else togglePause();
+  }
   gamepadPrev.start = startPressed;
   return { dx, dy };
 }
@@ -663,19 +695,18 @@ function movePlayer(ent, dx, dy, dt) {
 
 // ===== 更新 =====
 function update(dt) {
+  if (gameState === 'paused' || gameState === 'ended') return;
+
   if (gameState === 'countdown') {
     countdownTimer -= dt;
     const sec = Math.ceil(countdownTimer);
     if (sec !== lastTickSec && sec > 0) { sfx.tick(); lastTickSec = sec; }
     if (countdownTimer <= 0) {
-      gameState = 'playing';
-      startFlashTimer = 0.5;
-      sfx.go();
+      gameState = 'playing'; startFlashTimer = 0.5; sfx.go();
       document.getElementById('status').innerText = '遊戲進行中';
     }
     return;
   }
-  if (gameState === 'ended') return;
   if (startFlashTimer > 0) startFlashTimer -= dt;
 
   timeLeft -= dt;
@@ -690,7 +721,6 @@ function update(dt) {
 
   const pad = pollGamepad();
 
-  // 玩家移動
   if (player.alive && player.state === 'free' && !gameOver) {
     let dx = 0, dy = 0;
     if (keys['KeyA'] || keys['ArrowLeft']) dx -= 1;
@@ -702,17 +732,22 @@ function update(dt) {
     if (dx !== 0 || dy !== 0) movePlayer(player, dx, dy, dt);
   }
 
-  // 共享 danger map 給所有 AI
   const danger = computeDangerMap();
   const blockedSet = getBlockedExplosionSet();
   for (const ent of entities) if (!ent.isPlayer) updateAI(ent, dt, danger, blockedSet);
 
-  // 水球倒數
   for (const b of [...bubbles]) { b.timer -= dt; if (b.timer <= 0) triggerExplosion(b); }
   for (const ex of explosions) ex.timer -= dt;
   explosions = explosions.filter(ex => ex.timer > 0);
 
-  // 傷害：爆炸命中 → 進入 trapped 或死亡
+  // 粒子更新
+  for (const p of particles) {
+    p.x += p.vx * dt; p.y += p.vy * dt; p.vy += 320 * dt; p.life -= dt;
+  }
+  particles = particles.filter(p => p.life > 0);
+  if (shake > 0) shake = Math.max(0, shake - dt * 1.6);
+
+  // 爆炸傷害
   const blastSet = new Set();
   for (const ex of explosions) for (const cell of ex.cells) blastSet.add(cell.row * COLS + cell.col);
   for (const ent of entities) {
@@ -725,9 +760,7 @@ function update(dt) {
     }
     if (hit) {
       if (ent.state === 'free') {
-        ent.state = 'trapped';
-        ent.trapTimer = TRAP_TIME;
-        ent.path = [];
+        ent.state = 'trapped'; ent.trapTimer = TRAP_TIME; ent.path = [];
         if (ent.isPlayer) sfx.trap();
       } else if (ent.state === 'trapped') {
         ent.alive = false; ent.state = 'dead';
@@ -736,7 +769,7 @@ function update(dt) {
     }
   }
 
-  // trapped 計時 + 踩破判定
+  // trapped 計時 + 踩破
   for (const ent of entities) {
     if (!ent.alive || ent.state !== 'trapped') continue;
     ent.trapTimer -= dt;
@@ -745,10 +778,9 @@ function update(dt) {
       if (ent.isPlayer) sfx.kill();
       continue;
     }
-    // 任何 free 角色靠近 → 踩破
     for (const other of entities) {
       if (other === ent || !other.alive || other.state !== 'free') continue;
-      if (!other.isPlayer && !ent.isPlayer) continue; // NPC 不踩 NPC
+      if (!other.isPlayer && !ent.isPlayer) continue;
       const dx = other.x - ent.x, dy = other.y - ent.y;
       if (dx * dx + dy * dy <= (TILE * 1.1) * (TILE * 1.1)) {
         ent.alive = false; ent.state = 'dead';
@@ -759,7 +791,6 @@ function update(dt) {
   }
 
   updatePlayerList();
-
   const aliveList = entities.filter(e => e.alive);
   if (!gameOver) {
     if (!player.alive) {
@@ -780,27 +811,72 @@ function updatePlayerList() {
     if (!e.alive) st = '淘汰';
     else if (e.state === 'trapped') st = `困住${Math.ceil(e.trapTimer)}s`;
     else st = `存活[${e.aiState}]`;
-    return `<div class="player-tag" style="color:${e.alive ? '#fff' : '#ff8a80'}">
-      ${e.name}：${st} (B${e.bubbleLimit}/R${e.range})
-    </div>`;
+    return `<div class="player-tag" style="color:${e.alive ? '#fff' : '#ff8a80'}">${e.name}：${st}</div>`;
   }).join('');
+}
+
+// ===== 物品圖示繪製 =====
+function drawItemIcon(x, y, type) {
+  ctx.save();
+  ctx.translate(x, y);
+  if (type === 'bomb') {
+    // 藍色水球 + 白色加號
+    ctx.fillStyle = '#42a5f5';
+    ctx.beginPath(); ctx.arc(0, 0, 11, 0, Math.PI * 2); ctx.fill();
+    ctx.strokeStyle = '#fff'; ctx.lineWidth = 2; ctx.stroke();
+    ctx.fillStyle = '#fff';
+    ctx.fillRect(-5, -1.5, 10, 3);
+    ctx.fillRect(-1.5, -5, 3, 10);
+    ctx.fillStyle = 'rgba(255,255,255,0.6)';
+    ctx.beginPath(); ctx.arc(-4, -4, 2.5, 0, Math.PI * 2); ctx.fill();
+  } else if (type === 'range') {
+    // 黃色十字四向箭頭（水柱變長）
+    ctx.fillStyle = '#fdd835';
+    ctx.beginPath(); ctx.arc(0, 0, 11, 0, Math.PI * 2); ctx.fill();
+    ctx.strokeStyle = '#fff'; ctx.lineWidth = 2; ctx.stroke();
+    ctx.fillStyle = '#e65100';
+    // 上下左右箭頭
+    const drawArrow = (dx, dy) => {
+      ctx.save(); ctx.translate(dx * 5, dy * 5);
+      ctx.rotate(Math.atan2(dy, dx));
+      ctx.beginPath();
+      ctx.moveTo(4, 0); ctx.lineTo(-2, -3.5); ctx.lineTo(-2, 3.5);
+      ctx.closePath(); ctx.fill();
+      ctx.restore();
+    };
+    drawArrow(1, 0); drawArrow(-1, 0); drawArrow(0, 1); drawArrow(0, -1);
+  } else if (type === 'speed') {
+    // 綠色閃電（速度提升）
+    ctx.fillStyle = '#43a047';
+    ctx.beginPath(); ctx.arc(0, 0, 11, 0, Math.PI * 2); ctx.fill();
+    ctx.strokeStyle = '#fff'; ctx.lineWidth = 2; ctx.stroke();
+    ctx.fillStyle = '#fff59d';
+    ctx.beginPath();
+    ctx.moveTo(2, -8); ctx.lineTo(-5, 1); ctx.lineTo(-1, 1);
+    ctx.lineTo(-2, 8); ctx.lineTo(5, -1); ctx.lineTo(1, -1);
+    ctx.closePath(); ctx.fill();
+  }
+  ctx.restore();
 }
 
 // ===== 渲染 =====
 function draw() {
   ctx.setTransform(DPR, 0, 0, DPR, 0, 0);
   ctx.clearRect(0, 0, 600, 520);
+  ctx.save();
+  if (shake > 0) {
+    ctx.translate((Math.random() - 0.5) * shake * 16, (Math.random() - 0.5) * shake * 16);
+  }
   ctx.drawImage(bgCanvas, 0, 0, 600, 520);
 
-  // 木箱（每幀畫，可被炸）
+  // 木箱
   for (let r = 0; r < ROWS; r++) {
     for (let c = 0; c < COLS; c++) {
       if (grid[r][c] !== 2) continue;
       const x = c * TILE, y = r * TILE;
       ctx.fillStyle = '#d49b27';
       ctx.fillRect(x + 3, y + 3, TILE - 6, TILE - 6);
-      ctx.strokeStyle = '#8d5b0d';
-      ctx.lineWidth = 3;
+      ctx.strokeStyle = '#8d5b0d'; ctx.lineWidth = 3;
       ctx.strokeRect(x + 4, y + 4, TILE - 8, TILE - 8);
       ctx.beginPath();
       ctx.moveTo(x + 6, y + 6); ctx.lineTo(x + TILE - 6, y + TILE - 6);
@@ -809,13 +885,9 @@ function draw() {
     }
   }
 
-  // 道具
+  // 道具圖示
   for (const it of items) {
-    const cx = (it.col + 0.5) * TILE, cy = (it.row + 0.5) * TILE;
-    ctx.fillStyle = it.type === 'bomb' ? '#ff5252' : it.type === 'range' ? '#ffd740' : '#69f0ae';
-    ctx.beginPath(); ctx.arc(cx, cy, 9, 0, Math.PI * 2); ctx.fill();
-    ctx.fillStyle = '#000'; ctx.font = 'bold 11px sans-serif'; ctx.textAlign = 'center';
-    ctx.fillText(it.type === 'bomb' ? 'B' : it.type === 'range' ? 'R' : 'S', cx, cy + 4);
+    drawItemIcon((it.col + 0.5) * TILE, (it.row + 0.5) * TILE, it.type);
   }
 
   // 水球
@@ -839,6 +911,14 @@ function draw() {
       ctx.fillRect(x + 10, y + 10, TILE - 20, TILE - 20);
     }
   }
+
+  // 粒子
+  for (const p of particles) {
+    ctx.globalAlpha = Math.max(0, p.life / p.maxLife);
+    ctx.fillStyle = p.color;
+    ctx.beginPath(); ctx.arc(p.x, p.y, p.size, 0, Math.PI * 2); ctx.fill();
+  }
+  ctx.globalAlpha = 1;
 
   // 角色
   for (const ent of entities) {
@@ -874,8 +954,9 @@ function draw() {
       ctx.fillText(ent.name, px, py - 22);
     }
   }
+  ctx.restore(); // end shake
 
-  // 倒數 / START 動畫
+  // UI 覆蓋（不震動）
   if (gameState === 'countdown') {
     ctx.save();
     ctx.fillStyle = 'rgba(0,0,0,0.45)';
@@ -894,6 +975,15 @@ function draw() {
     ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
     ctx.fillText('START!', 300, 260);
     ctx.restore();
+  } else if (gameState === 'paused') {
+    ctx.save();
+    ctx.fillStyle = 'rgba(0,0,0,0.5)';
+    ctx.fillRect(0, 0, 600, 520);
+    ctx.fillStyle = '#fff';
+    ctx.font = 'bold 70px sans-serif';
+    ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+    ctx.fillText('PAUSED', 300, 260);
+    ctx.restore();
   } else if (gameState === 'ended') {
     ctx.save();
     ctx.fillStyle = 'rgba(0,0,0,0.5)';
@@ -906,7 +996,7 @@ function draw() {
   }
 }
 
-// ===== 全螢幕 =====
+// ===== 控制項 =====
 function toggleFullscreen() {
   const el = document.documentElement;
   if (!document.fullscreenElement) {
@@ -918,32 +1008,46 @@ function toggleFullscreen() {
 document.addEventListener('fullscreenchange', () => {
   document.getElementById('fs-btn').innerText = document.fullscreenElement ? '退出全螢幕' : '全螢幕';
 });
+function toggleSound() {
+  soundOn = !soundOn;
+  document.getElementById('sound-btn').innerText = soundOn ? '音效：開' : '音效：關';
+}
+function togglePause() {
+  if (gameState === 'playing') { gameState = 'paused'; document.getElementById('pause-btn').innerText = '繼續'; }
+  else if (gameState === 'paused') { gameState = 'playing'; document.getElementById('pause-btn').innerText = '暫停'; }
+}
+function setDifficulty(d) {
+  difficulty = d;
+  const diff = DIFFICULTIES[d];
+  for (const e of entities) {
+    if (!e.isPlayer) e.speed = diff.npcSpeed;
+  }
+  ['easy','normal','hard'].forEach(k => {
+    document.getElementById('d-' + k).style.opacity = (k === d) ? '1' : '0.6';
+  });
+}
 window.addEventListener('gamepadconnected', e => {
-  document.getElementById('gamepad-status').innerText = `搖桿：已連接 (${e.gamepad.id.slice(0, 18)}...)`;
+  document.getElementById('gamepad-status').innerText = `搖桿：已連接 (${e.gamepad.id.slice(0, 16)}...)`;
 });
 window.addEventListener('gamepaddisconnected', () => {
   document.getElementById('gamepad-status').innerText = '搖桿：已斷開';
 });
 
-// ===== 固定時間步長主循環 =====
-let accumulator = 0;
-let lastTime = 0;
-
+// ===== 主循環 =====
+let accumulator = 0, lastTime = 0;
 function loop(now) {
   if (!lastTime) lastTime = now;
   const elapsed = Math.min((now - lastTime) / 1000, 0.1);
   lastTime = now;
   accumulator += elapsed;
-  while (accumulator >= FIXED_DT) {
-    update(FIXED_DT);
-    accumulator -= FIXED_DT;
-  }
+  while (accumulator >= FIXED_DT) { update(FIXED_DT); accumulator -= FIXED_DT; }
   draw();
   requestAnimationFrame(loop);
 }
 
 loadSprites();
 initGame();
+setDifficulty('normal');
 requestAnimationFrame(loop);
 </script>
 </body>
