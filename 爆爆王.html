@@ -2,7 +2,7 @@
 <html lang="zh-Hant">
 <head>
 <meta charset="UTF-8">
-<title>網頁版爆爆王 - 雙人 + 聰明 NPC 修正版</title>
+<title>網頁版爆爆王 - P0+P1 完整版</title>
 <style>
   * { box-sizing: border-box; }
   body {
@@ -10,6 +10,7 @@
     font-family: "Microsoft JhengHei", sans-serif;
     display: flex; justify-content: center; align-items: center;
     height: 100vh; overflow: hidden; user-select: none;
+    touch-action: none;
   }
   #game-container {
     display: flex; gap: 20px; background: #2a3f5f;
@@ -24,6 +25,7 @@
     max-width: calc(96vw - 270px);
     aspect-ratio: 600 / 520;
     width: auto;
+    touch-action: none;
   }
   #panel {
     width: 240px; background: #1e88e5; border-radius: 12px; padding: 12px;
@@ -60,6 +62,11 @@
         <p id="timer" style="font-size:20px; font-weight:bold;">02:00</p>
       </div>
       <div class="box">
+        <h2>回合</h2>
+        <p id="round-info" style="font-size:13px; font-weight:bold;">第 1 回合</p>
+        <p id="score-info" style="font-size:13px; font-weight:bold;">1P 0</p>
+      </div>
+      <div class="box">
         <h2>狀態</h2>
         <p id="status">準備中...</p>
         <div id="player-list"></div>
@@ -68,15 +75,16 @@
         <h2>操作</h2>
         <p><b>1P：</b>WASD 移動，Space / J 放水球</p>
         <p><b>2P：</b>方向鍵移動，Enter / K 放水球</p>
-        <p>搖桿 1 控 1P，搖桿 2 控 2P</p>
-        <p>被炸困 5 秒，碰同格踩破淘汰</p>
+        <p>被困時按放水球鍵＝用針</p>
+        <p>炸箱撿道具：水球/範圍/速度/踢/針</p>
+        <p>搖桿 1 控 1P、搖桿 2 控 2P</p>
         <div id="gamepad-status">搖桿：未偵測</div>
       </div>
     </div>
     <div class="btn-group">
       <div class="row">
         <button onclick="setMode('solo')" id="m-solo">單人</button>
-        <button onclick="setMode('duo')" id="m-duo">雙人對戰</button>
+        <button onclick="setMode('duo')" id="m-duo">雙人</button>
       </div>
       <div class="row">
         <button onclick="setMode('duo_npc')" id="m-duo_npc">雙人+2NPC</button>
@@ -104,6 +112,7 @@ const TRAP_TIME = 5.0;
 const FIXED_DT = 1 / 60;
 const DPR = Math.min(window.devicePixelRatio || 1, 2);
 const DIRS = [[0,-1],[0,1],[-1,0],[1,0]];
+const IS_TOUCH = ('ontouchstart' in window) || navigator.maxTouchPoints > 0;
 
 const COLORS = [
   { name: '1P', body: '#1565c0', helmet: '#4fc3f7', accent: '#fff176', face: '#ffcc80' },
@@ -116,8 +125,43 @@ const DIFFICULTIES = {
   normal: { npcSpeed: 118, think: 0.12, escapeMargin: 0.35, label: '普通' },
   hard:   { npcSpeed: 138, think: 0.07, escapeMargin: 0.25, label: '困難' }
 };
+
+const MAP_THEMES = [
+  { name: '預設', walls: (r,c) => r % 2 === 0 && c % 2 === 0 },
+  { name: '中央湖', walls: (r,c) => {
+      if (r % 2 === 0 && c % 2 === 0) return true;
+      if (r === 6 && (c === 5 || c === 7 || c === 9)) return true;
+      if (c === 7 && (r === 4 || r === 8)) return true;
+      return false;
+    }
+  },
+  { name: '十字道', walls: (r,c) => {
+      if (r % 2 === 0 && c % 2 === 0) return true;
+      if (r === 6 && (c === 3 || c === 5 || c === 9 || c === 11)) return true;
+      return false;
+    }
+  },
+  { name: '長廊', walls: (r,c) => {
+      if (r % 2 === 0 && c % 2 === 0) return true;
+      if ((r === 3 || r === 9) && (c === 3 || c === 7 || c === 11)) return true;
+      return false;
+    }
+  },
+  { name: '四角堡', walls: (r,c) => {
+      if (r % 2 === 0 && c % 2 === 0) return true;
+      if (r >= 3 && r <= 4 && c >= 3 && c <= 4) return true;
+      if (r >= 3 && r <= 4 && c >= 10 && c <= 11) return true;
+      if (r >= 8 && r <= 9 && c >= 3 && c <= 4) return true;
+      if (r >= 8 && r <= 9 && c >= 10 && c <= 11) return true;
+      return false;
+    }
+  },
+];
+
 let difficulty = 'normal';
-let gameMode = 'solo'; // solo | duo | duo_npc
+let gameMode = 'solo';
+let currentThemeIdx = 0;
+let currentThemeName = '預設';
 
 // ===== 狀態 =====
 let grid = [], entities = [], bubbles = [], explosions = [], items = [], particles = [];
@@ -128,6 +172,17 @@ let timeLeft = 120, gameOver = false;
 let winnerText = '';
 let endVisualTimer = 0;
 let shake = 0, soundOn = true;
+let roundEndTimer = 0;
+
+// 比賽狀態
+let matchState = {
+  targetWins: 3,
+  roundNum: 1,
+  wins: { '1P': 0, '2P': 0, 'NPC': 0 },
+  roundWinner: null,
+  matchWinner: null,
+  matchOver: false,
+};
 
 // ===== Canvas =====
 const canvas = document.getElementById('canvas');
@@ -140,7 +195,7 @@ bgCanvas.width = 600 * DPR;
 bgCanvas.height = 520 * DPR;
 const bgCtx = bgCanvas.getContext('2d');
 
-// ===== 音效 =====
+// ===== 音效 + BGM =====
 let audioCtx = null;
 function ensureAudio() {
   if (!audioCtx) { try { audioCtx = new (window.AudioContext || window.webkitAudioContext)(); } catch(e) {} }
@@ -179,13 +234,32 @@ const sfx = {
   trap: () => playTone(500, 0.3, 'sine', 0.15, 150),
   kill: () => playTone(250, 0.35, 'sawtooth', 0.12, 80),
   tick: () => playTone(900, 0.08, 'square', 0.08),
+  tickBubble: () => playTone(1200, 0.05, 'square', 0.06),
   go: () => playTone(1400, 0.3, 'sine', 0.15),
+  kick: () => playTone(600, 0.1, 'square', 0.1, 900),
   win: () => { playTone(600,0.15,'sine',0.15); setTimeout(()=>playTone(800,0.15,'sine',0.15),120); setTimeout(()=>playTone(1000,0.3,'sine',0.15),240); },
   lose: () => { playTone(500,0.2,'sawtooth',0.15); setTimeout(()=>playTone(300,0.4,'sawtooth',0.15),150); }
 };
-window.addEventListener('keydown', ensureAudio, { once: true });
-window.addEventListener('mousedown', ensureAudio, { once: true });
-window.addEventListener('touchstart', ensureAudio, { once: true });
+
+// BGM
+const BGM_PATTERN = [
+  523.25, 659.25, 783.99, 659.25,
+  587.33, 783.99, 1046.5, 783.99,
+  440.00, 523.25, 659.25, 523.25,
+  493.88, 659.25, 783.99, 659.25
+];
+let bgmIdx = 0, bgmTimer = null;
+function startBGM() {
+  if (bgmTimer) return;
+  bgmTimer = setInterval(() => {
+    if (!soundOn || !audioCtx) return;
+    playTone(BGM_PATTERN[bgmIdx], 0.18, 'triangle', 0.035);
+    bgmIdx = (bgmIdx + 1) % BGM_PATTERN.length;
+  }, 200);
+}
+window.addEventListener('keydown', () => { ensureAudio(); startBGM(); }, { once: true });
+window.addEventListener('mousedown', () => { ensureAudio(); startBGM(); }, { once: true });
+window.addEventListener('touchstart', () => { ensureAudio(); startBGM(); }, { once: true });
 
 // ===== SVG 車車 =====
 function makeCarSVG(body, helmet, accent, face) {
@@ -253,22 +327,46 @@ function renderBackground() {
   }
 }
 
-// ===== 初始化 =====
+// ===== 初始化回合 =====
+function resetMatch() {
+  matchState = {
+    targetWins: 3,
+    roundNum: 1,
+    wins: { '1P': 0, '2P': 0, 'NPC': 0 },
+    roundWinner: null,
+    matchWinner: null,
+    matchOver: false,
+  };
+}
+
 function initGame() {
+  resetMatch();
+  startRound();
+}
+
+function startRound() {
   grid = []; bubbles = []; explosions = []; items = []; entities = []; particles = [];
   humans = [];
   gameOver = false; winnerText = ''; endVisualTimer = 0;
   gameState = 'countdown'; countdownTimer = 3.0;
   lastTickSec = 4; startFlashTimer = 0; timeLeft = 120;
-  shake = 0;
+  shake = 0; roundEndTimer = 0;
   document.getElementById('status').innerText = '準備中...';
   document.getElementById('pause-btn').innerText = '暫停';
+
+  // 隨機主題（避免與上一回合重複）
+  let newIdx;
+  do { newIdx = Math.floor(Math.random() * MAP_THEMES.length); }
+  while (newIdx === currentThemeIdx && MAP_THEMES.length > 1);
+  currentThemeIdx = newIdx;
+  const theme = MAP_THEMES[currentThemeIdx];
+  currentThemeName = theme.name;
 
   for (let r = 0; r < ROWS; r++) {
     const row = [];
     for (let c = 0; c < COLS; c++) {
       if (r === 0 || c === 0 || r === ROWS - 1 || c === COLS - 1) row.push(1);
-      else if (r % 2 === 0 && c % 2 === 0) row.push(1);
+      else if (theme.walls(r, c)) row.push(1);
       else row.push(0);
     }
     grid.push(row);
@@ -287,7 +385,7 @@ function initGame() {
       { c: 1, r: 1, human: true, pid: 0 },
       { c: COLS - 2, r: ROWS - 2, human: true, pid: 1 }
     ];
-  } else { // duo_npc
+  } else {
     spawns = [
       { c: 1, r: 1, human: true, pid: 0 },
       { c: COLS - 2, r: ROWS - 2, human: true, pid: 1 },
@@ -318,7 +416,10 @@ function initGame() {
       speed: sp.human ? 150 : diff.npcSpeed,
       alive: true, state: 'free', trapTimer: 0,
       bubbleLimit: 1, range: 2, activeBubbles: 0, passBubble: null,
-      path: [], thinkTimer: 0, aiState: '巡邏', facing: 1
+      path: [], thinkTimer: 0, aiState: '巡邏', facing: 1,
+      hasKick: false, hasNeedle: false,
+      wobble: 0, squish: 0,
+      pressTimes: {},
     };
     entities.push(ent);
     if (sp.human) humans.push(ent);
@@ -326,6 +427,17 @@ function initGame() {
 
   renderBackground();
   updatePlayerList();
+  updateRoundInfo();
+}
+
+function updateRoundInfo() {
+  document.getElementById('round-info').innerText =
+    `第 ${matchState.roundNum} 回合 · 主題：${currentThemeName}`;
+  const w = matchState.wins;
+  let s = `1P ${w['1P'] || 0}`;
+  if (gameMode !== 'solo') s += ` - 2P ${w['2P'] || 0}`;
+  if (gameMode !== 'duo') s += ` - NPC ${w['NPC'] || 0}`;
+  document.getElementById('score-info').innerText = s;
 }
 
 // ===== 碰撞 =====
@@ -388,6 +500,14 @@ function isPosDangerous(ent, danger) {
 }
 
 // ===== 動作 =====
+function randomItemType() {
+  const r = Math.random();
+  if (r < 0.28) return 'bomb';
+  if (r < 0.52) return 'range';
+  if (r < 0.72) return 'speed';
+  if (r < 0.88) return 'kick';
+  return 'needle';
+}
 function pickupItem(ent) {
   const ec = Math.floor(ent.x / TILE), er = Math.floor(ent.y / TILE);
   const idx = items.findIndex(it => it.col === ec && it.row === er);
@@ -396,6 +516,8 @@ function pickupItem(ent) {
     if (it.type === 'bomb' && ent.bubbleLimit < 4) ent.bubbleLimit++;
     if (it.type === 'range' && ent.range < 5) ent.range++;
     if (it.type === 'speed' && ent.speed < 185) ent.speed += 10;
+    if (it.type === 'kick') ent.hasKick = true;
+    if (it.type === 'needle') ent.hasNeedle = true;
     items.splice(idx, 1);
     if (ent.isHuman) sfx.pickup();
   }
@@ -406,12 +528,44 @@ function placeBubble(ent) {
   const col = Math.floor(ent.x / TILE), row = Math.floor(ent.y / TILE);
   if (bubbles.some(b => b.col === col && b.row === row)) return null;
   if (grid[row][col] !== 0) return null;
-  const b = { col, row, timer: BUBBLE_TIME, range: ent.range, owner: ent, exploded: false };
+  const b = {
+    col, row, timer: BUBBLE_TIME, range: ent.range, owner: ent,
+    exploded: false, tickPhase: 0
+  };
   bubbles.push(b);
   ent.activeBubbles++;
   ent.passBubble = b;
+  ent.squish = 1;
   if (ent.isHuman) sfx.place();
   return b;
+}
+function useNeedle(ent) {
+  if (!ent || ent.state !== 'trapped' || !ent.hasNeedle) return false;
+  ent.hasNeedle = false;
+  ent.state = 'free';
+  ent.trapTimer = 0;
+  if (ent.isHuman) sfx.pickup();
+  return true;
+}
+function tryKickBubble(ent, dx, dy) {
+  if (!ent.hasKick) return false;
+  if (dx === 0 && dy === 0) return false;
+  const ec = Math.floor(ent.x / TILE);
+  const er = Math.floor(ent.y / TILE);
+  const tc = ec + dx, tr = er + dy;
+  const b = bubbles.find(bb => bb.col === tc && bb.row === tr && !bb.exploded);
+  if (!b) return false;
+  let nc = b.col + dx, nr = b.row + dy;
+  let moved = false;
+  while (nc > 0 && nc < COLS - 1 && nr > 0 && nr < ROWS - 1 &&
+         grid[nr][nc] === 0 &&
+         !bubbles.some(bb => bb !== b && bb.col === nc && bb.row === nr)) {
+    b.col = nc; b.row = nr;
+    nc += dx; nr += dy;
+    moved = true;
+  }
+  if (moved) sfx.kick();
+  return moved;
 }
 function spawnParticles(cell, count = 5) {
   for (let i = 0; i < count; i++) {
@@ -426,6 +580,20 @@ function spawnParticles(cell, count = 5) {
     });
   }
 }
+function spawnKillSplash(ent) {
+  for (let i = 0; i < 14; i++) {
+    const angle = (i / 14) * Math.PI * 2;
+    particles.push({
+      x: ent.x, y: ent.y,
+      vx: Math.cos(angle) * (80 + Math.random() * 80),
+      vy: Math.sin(angle) * (80 + Math.random() * 80) - 30,
+      life: 0.55, maxLife: 0.55,
+      color: Math.random() < 0.5 ? 'rgba(100,200,255,0.9)' : 'rgba(255,255,255,0.9)',
+      size: 4 + Math.random() * 3
+    });
+  }
+  shake = Math.max(shake, 0.15);
+}
 function triggerExplosion(bubble) {
   if (bubble.exploded) return;
   bubble.exploded = true;
@@ -433,9 +601,8 @@ function triggerExplosion(bubble) {
   for (const cell of cells) {
     if (grid[cell.row][cell.col] === 2) {
       grid[cell.row][cell.col] = 0;
-      if (Math.random() < 0.38) {
-        const rand = Math.random();
-        const type = rand < 0.4 ? 'bomb' : rand < 0.75 ? 'range' : 'speed';
+      if (Math.random() < 0.42) {
+        const type = randomItemType();
         items.push({ col: cell.col, row: cell.row, type });
       }
     }
@@ -443,7 +610,15 @@ function triggerExplosion(bubble) {
     if (other) other.timer = 0.05;
     spawnParticles(cell, 3);
   }
-  explosions.push({ cells, timer: 0.42, center: { col: bubble.col, row: bubble.row } });
+  explosions.push({
+    cells: cells.map(c => ({
+      col: c.col, row: c.row,
+      delay: (Math.abs(c.col - bubble.col) + Math.abs(c.row - bubble.row)) * 0.04
+    })),
+    age: 0,
+    maxAge: 0.55,
+    center: { col: bubble.col, row: bubble.row }
+  });
   shake = Math.max(shake, 0.25);
   sfx.explode();
   if (bubble.owner) {
@@ -534,27 +709,10 @@ function canPlaceBombSafely(ent, col, row, blockedSet) {
   if (timeNeeded > effectiveTime - margin) return null;
   return { path, effectiveTime, timeNeeded };
 }
-function countSafeExits(enemy, bombCellSet) {
-  const ec = Math.floor(enemy.x / TILE), er = Math.floor(enemy.y / TILE);
-  let count = 0;
-  for (const [dc, dr] of DIRS) {
-    const nc = ec + dc, nr = er + dr;
-    if (nc <= 0 || nc >= COLS - 1 || nr <= 0 || nr >= ROWS - 1) continue;
-    if (grid[nr][nc] !== 0) continue;
-    if (bombCellSet.has(nr * COLS + nc)) continue;
-    if (bubbles.some(b => b.col === nc && b.row === nr)) continue;
-    count++;
-  }
-  return count;
-}
-
-// 修正版：不再重複扣逃生餘裕分，炸箱/炸人分數調高，並加入敵人靠近預判
 function evaluateBombScore(ent, col, row, escapeInfo) {
   const cells = getExplosionCells(col, row, ent.range);
   const cellSet = new Set(cells.map(c => c.row * COLS + c.col));
-  let score = 0;
-  let hitTarget = false;
-  let boxCount = 0;
+  let score = 0, hitTarget = false, boxCount = 0;
 
   for (const e of entities) {
     if (!e.alive || e === ent || e.state !== 'free') continue;
@@ -562,32 +720,20 @@ function evaluateBombScore(ent, col, row, escapeInfo) {
     if (cellSet.has(er * COLS + ec)) {
       hitTarget = true;
       score += e.isHuman ? 140 : 75;
-      if (difficulty === 'hard') {
-        const exits = countSafeExits(e, cellSet);
-        if (exits <= 1) score += 60;
-      }
     } else {
-      // 敵人在爆炸範圍外 1 格內，也給一點逼位分
       const dist = Math.abs(ec - col) + Math.abs(er - row);
       if (dist <= ent.range + 1) score += 15;
     }
   }
-
-  for (const cell of cells) {
-    if (grid[cell.row][cell.col] === 2) boxCount++;
-  }
+  for (const cell of cells) if (grid[cell.row][cell.col] === 2) boxCount++;
   if (boxCount > 0) {
     hitTarget = true;
     score += 50 + Math.min(35, boxCount * 15);
   }
-
-  // 餘裕只做正向微調，不再扣分（安全已由 canPlaceBombSafely 保證）
   const margin = escapeInfo.effectiveTime - escapeInfo.timeNeeded;
   score += Math.min(20, Math.max(0, margin * 30));
-
   return { score, hitTarget, boxCount };
 }
-
 function followGridPath(ent, dt) {
   if (!ent.path || ent.path.length === 0) return;
   const target = ent.path[0];
@@ -605,12 +751,17 @@ function followGridPath(ent, dt) {
   if (Math.abs(dx) > 1) vx = Math.sign(dx);
   else if (Math.abs(dy) > 1) vy = Math.sign(dy);
   if (vx !== 0) ent.facing = vx;
-  if (vx !== 0) { if (canMove(ent, ent.x + vx * step, ent.y)) ent.x += vx * step; else ent.path = []; }
-  if (vy !== 0) { if (canMove(ent, ent.x, ent.y + vy * step)) ent.y += vy * step; else ent.path = []; }
+  if (vx !== 0) {
+    if (canMove(ent, ent.x + vx * step, ent.y)) ent.x += vx * step;
+    else if (!tryKickBubble(ent, vx, 0)) ent.path = [];
+  }
+  if (vy !== 0) {
+    if (canMove(ent, ent.x, ent.y + vy * step)) ent.y += vy * step;
+    else if (!tryKickBubble(ent, 0, vy)) ent.path = [];
+  }
   if (ent.passBubble && !overlapsBubble(ent.x, ent.y, ent.radius, ent.passBubble)) ent.passBubble = null;
   pickupItem(ent);
 }
-
 function updateAI(npc, dt, danger, blockedSet) {
   if (!npc.alive || gameOver || gameState !== 'playing' || npc.state !== 'free') return;
   const col = Math.floor(npc.x / TILE), row = Math.floor(npc.y / TILE);
@@ -640,11 +791,8 @@ function updateAI(npc, dt, danger, blockedSet) {
   npc.thinkTimer = DIFFICULTIES[difficulty].think;
 
   let best = null;
-  const consider = (score, action) => {
-    if (!best || score > best.score) best = { score, ...action };
-  };
+  const consider = (score, action) => { if (!best || score > best.score) best = { score, ...action }; };
 
-  // 踩被困人類（最高優先）
   const trappedHuman = entities.find(e => e.isHuman && e.alive && e.state === 'trapped');
   if (trappedHuman) {
     const ec = Math.floor(trappedHuman.x / TILE), er = Math.floor(trappedHuman.y / TILE);
@@ -652,24 +800,19 @@ function updateAI(npc, dt, danger, blockedSet) {
     if (path.length > 1) consider(320 - path.length * 2, { type: 'path', path, state: '踩泡！' });
   }
 
-  // 放水球：只要安全且有目標就放，並給較高分優先於普通移動
   if (npc.activeBubbles < npc.bubbleLimit) {
     const escapeInfo = canPlaceBombSafely(npc, col, row, blockedSet);
     if (escapeInfo) {
       const evalRes = evaluateBombScore(npc, col, row, escapeInfo);
-      if (evalRes.hitTarget) {
-        consider(evalRes.score + 55, { type: 'bomb', escapeInfo, state: '攻擊→逃跑' });
-      }
+      if (evalRes.hitTarget) consider(evalRes.score + 55, { type: 'bomb', escapeInfo, state: '攻擊→逃跑' });
     }
   }
 
-  // 撿道具
   if (items.length > 0) {
     const path = findSafePath(col, row, (c, r) => items.some(it => it.col === c && it.row === r), danger, blockedSet);
     if (path.length > 1) consider(75 - path.length * 1.5, { type: 'path', path, state: '撿道具' });
   }
 
-  // 追敵人
   const enemies = entities.filter(e => e.alive && e !== npc && e.state === 'free');
   if (enemies.length > 0) {
     let target = null, bestDist = Infinity;
@@ -690,7 +833,6 @@ function updateAI(npc, dt, danger, blockedSet) {
     }
   }
 
-  // 炸箱
   const boxPath = findSafePath(col, row, (c, r) => {
     for (const [dc, dr] of DIRS) {
       const nc = c + dc, nr = r + dr;
@@ -700,7 +842,6 @@ function updateAI(npc, dt, danger, blockedSet) {
   }, danger, blockedSet);
   if (boxPath.length > 1) consider(55 - boxPath.length * 1.5, { type: 'path', path: boxPath, state: '炸箱' });
 
-  // 巡邏
   const free = [];
   for (const [dc, dr] of DIRS) {
     const nc = col + dc, nr = row + dr;
@@ -736,24 +877,85 @@ function updateAI(npc, dt, danger, blockedSet) {
 
 // ===== 輸入 =====
 const keys = {};
+function handleAction(ent) {
+  if (!ent || !ent.alive) return;
+  if (gameState !== 'playing') return;
+  if (ent.state === 'trapped') {
+    if (ent.hasNeedle) useNeedle(ent);
+    return;
+  }
+  placeBubble(ent);
+}
 window.addEventListener('keydown', e => {
   if (['ArrowUp','ArrowDown','ArrowLeft','ArrowRight','Space','Enter'].includes(e.code)) e.preventDefault();
   keys[e.code] = true;
+  const now = performance.now();
 
-  if (gameState === 'playing') {
-    if ((e.code === 'Space' || e.code === 'KeyJ') && humans[0] && humans[0].alive) {
-      placeBubble(humans[0]);
-    }
-    if ((e.code === 'Enter' || e.code === 'NumpadEnter' || e.code === 'KeyK') &&
-        humans[1] && humans[1].alive) {
-      placeBubble(humans[1]);
-    }
+  if (humans[0]) {
+    if (['KeyA','KeyD','KeyW','KeyS'].includes(e.code)) humans[0].pressTimes[e.code] = now;
+  }
+  if (humans[1]) {
+    if (['ArrowLeft','ArrowRight','ArrowUp','ArrowDown'].includes(e.code)) humans[1].pressTimes[e.code] = now;
   }
 
+  if (e.code === 'Space' || e.code === 'KeyJ') handleAction(humans[0]);
+  if (e.code === 'Enter' || e.code === 'NumpadEnter' || e.code === 'KeyK') handleAction(humans[1]);
   if (e.code === 'KeyF') toggleFullscreen();
   if (e.code === 'KeyP') togglePause();
 });
 window.addEventListener('keyup', e => { keys[e.code] = false; });
+
+// 觸控
+let virtualJoy = { active: false, startX: 0, startY: 0, dx: 0, dy: 0, pointerId: null };
+let virtualButton = { active: false, pointerId: null };
+let virtualButton2 = { active: false, pointerId: null };
+
+canvas.addEventListener('pointerdown', e => {
+  if (!IS_TOUCH) return;
+  const rect = canvas.getBoundingClientRect();
+  const x = (e.clientX - rect.left) / rect.width * 600;
+  const y = (e.clientY - rect.top) / rect.height * 520;
+  // 左半下半 → 搖桿
+  if (x < 300 && y > 350) {
+    virtualJoy.active = true;
+    virtualJoy.startX = x;
+    virtualJoy.startY = y;
+    virtualJoy.pointerId = e.pointerId;
+    virtualJoy.dx = 0; virtualJoy.dy = 0;
+  } else if (x > 400 && y > 350) {
+    // 按鈕
+    virtualButton.active = true;
+    virtualButton.pointerId = e.pointerId;
+    handleAction(humans[0]);
+  }
+});
+document.addEventListener('pointermove', e => {
+  if (!virtualJoy.active || e.pointerId !== virtualJoy.pointerId) return;
+  const rect = canvas.getBoundingClientRect();
+  const x = (e.clientX - rect.left) / rect.width * 600;
+  const y = (e.clientY - rect.top) / rect.height * 520;
+  const dx = x - virtualJoy.startX;
+  const dy = y - virtualJoy.startY;
+  const len = Math.hypot(dx, dy);
+  if (len > 30) {
+    virtualJoy.dx = dx / len;
+    virtualJoy.dy = dy / len;
+  } else {
+    virtualJoy.dx = 0;
+    virtualJoy.dy = 0;
+  }
+});
+document.addEventListener('pointerup', e => {
+  if (e.pointerId === virtualJoy.pointerId) {
+    virtualJoy.active = false;
+    virtualJoy.dx = 0; virtualJoy.dy = 0;
+    virtualJoy.pointerId = null;
+  }
+  if (e.pointerId === virtualButton.pointerId) {
+    virtualButton.active = false;
+    virtualButton.pointerId = null;
+  }
+});
 
 let gamepadPrev = {};
 function pollGamepads() {
@@ -770,7 +972,7 @@ function pollGamepads() {
 
   const readPad = (gp, pid) => {
     if (!gp) return { dx: 0, dy: 0, startEdge: false };
-    const deadzone = 0.35;
+    const deadzone = 0.28;
     let dx = 0, dy = 0;
     const ax = gp.axes[0] || 0, ay = gp.axes[1] || 0;
     if (Math.abs(ax) > deadzone) dx = Math.sign(ax);
@@ -784,8 +986,7 @@ function pollGamepads() {
     const actionPressed = btn(0) || btn(1) || btn(2) || btn(3);
     const prevKey = 'action_' + pid;
     if (actionPressed && !gamepadPrev[prevKey]) {
-      const h = humans[pid];
-      if (h && h.alive && gameState === 'playing') placeBubble(h);
+      handleAction(humans[pid]);
     }
     gamepadPrev[prevKey] = actionPressed;
 
@@ -802,15 +1003,37 @@ function pollGamepads() {
   };
 }
 
+// 依最近按下的方向優先
+function getHumanDir(ent, dirKeys) {
+  let best = null, bestTime = 0;
+  for (const [code, [dx, dy]] of Object.entries(dirKeys)) {
+    if (keys[code]) {
+      const t = ent.pressTimes?.[code] || 0;
+      if (t >= bestTime) { bestTime = t; best = [dx, dy]; }
+    }
+  }
+  return best;
+}
+const P1_KEYS = { KeyA: [-1,0], KeyD: [1,0], KeyW: [0,-1], KeyS: [0,1] };
+const P2_KEYS = { ArrowLeft: [-1,0], ArrowRight: [1,0], ArrowUp: [0,-1], ArrowDown: [0,1] };
+
 function moveHuman(ent, dx, dy, dt) {
   if (!ent || !ent.alive || gameOver || ent.state !== 'free') return;
   const len = Math.hypot(dx, dy);
-  if (len === 0) return;
+  if (len === 0) { ent.wobble = Math.max(0, ent.wobble - dt * 5); return; }
   dx /= len; dy /= len;
   if (dx !== 0) ent.facing = dx > 0 ? 1 : -1;
   const dist = ent.speed * dt;
-  if (canMove(ent, ent.x + dx * dist, ent.y)) ent.x += dx * dist;
-  if (canMove(ent, ent.x, ent.y + dy * dist)) ent.y += dy * dist;
+  let moved = false;
+  if (dx !== 0) {
+    if (canMove(ent, ent.x + dx * dist, ent.y)) { ent.x += dx * dist; moved = true; }
+    else if (tryKickBubble(ent, dx, 0)) { /* kicked */ }
+  }
+  if (dy !== 0) {
+    if (canMove(ent, ent.x, ent.y + dy * dist)) { ent.y += dy * dist; moved = true; }
+    else if (tryKickBubble(ent, 0, dy)) { /* kicked */ }
+  }
+  if (moved) ent.wobble += dt * 18;
   const cx = (Math.floor(ent.x / TILE) + 0.5) * TILE;
   const cy = (Math.floor(ent.y / TILE) + 0.5) * TILE;
   const align = ent.speed * dt;
@@ -829,31 +1052,73 @@ function moveHuman(ent, dx, dy, dt) {
 function updateEndedVisuals(dt) {
   if (endVisualTimer > 0) endVisualTimer -= dt;
   for (const b of [...bubbles]) { b.timer -= dt; if (b.timer <= 0) triggerExplosion(b); }
-  for (const ex of explosions) ex.timer -= dt;
-  explosions = explosions.filter(ex => ex.timer > 0);
+  for (const ex of explosions) ex.age += dt;
+  explosions = explosions.filter(ex => ex.age < ex.maxAge);
   for (const p of particles) { p.x += p.vx * dt; p.y += p.vy * dt; p.vy += 320 * dt; p.life -= dt; }
   particles = particles.filter(p => p.life > 0);
   if (shake > 0) shake = Math.max(0, shake - dt * 1.6);
 }
-function finishGame(text, sfxType = 'lose') {
+
+function detectRoundWinner() {
+  const aliveList = entities.filter(e => e.alive);
+  if (gameMode === 'duo') {
+    if (aliveList.length === 1) return aliveList[0].name;
+    if (aliveList.length === 0) return '平手';
+  } else {
+    const aliveHumans = humans.filter(h => h.alive);
+    if (aliveHumans.length === 0) return 'NPC';
+    if (aliveList.length === 1) return aliveList[0].isHuman ? aliveList[0].name : 'NPC';
+  }
+  return null;
+}
+
+function endRound(winner) {
+  if (winner && winner !== '平手') {
+    matchState.wins[winner] = (matchState.wins[winner] || 0) + 1;
+    matchState.roundWinner = winner;
+    if (matchState.wins[winner] >= matchState.targetWins) {
+      matchState.matchWinner = winner;
+      matchState.matchOver = true;
+    }
+  }
+  gameState = 'round_end';
+  roundEndTimer = 2.0;
   gameOver = true;
-  gameState = 'ended';
-  winnerText = text;
-  endVisualTimer = 0.8;
-  document.getElementById('status').innerText = text;
-  if (sfxType === 'win') sfx.win(); else sfx.lose();
+  updateRoundInfo();
 }
 
 function update(dt) {
   const pads = pollGamepads();
   const startPressed = (pads.p0 && pads.p0.startEdge) || (pads.p1 && pads.p1.startEdge);
   if (startPressed) {
-    if (gameState === 'ended') { initGame(); return; }
+    if (gameState === 'match_end' || gameState === 'round_end') { initGame(); return; }
     if (gameState === 'paused' || gameState === 'playing') { togglePause(); return; }
   }
 
   if (gameState === 'paused') return;
-  if (gameState === 'ended') { updateEndedVisuals(dt); return; }
+
+  if (gameState === 'round_end') {
+    updateEndedVisuals(dt);
+    roundEndTimer -= dt;
+    if (roundEndTimer <= 0) {
+      if (matchState.matchOver) {
+        gameState = 'match_end';
+        const w = matchState.wins;
+        let s = `1P ${w['1P'] || 0}`;
+        if (gameMode !== 'solo') s += ` - 2P ${w['2P'] || 0}`;
+        if (gameMode !== 'duo') s += ` - NPC ${w['NPC'] || 0}`;
+        winnerText = `${matchState.matchWinner} 贏得比賽！ (${s})`;
+        document.getElementById('status').innerText = winnerText;
+        if ((matchState.matchWinner === '1P' || matchState.matchWinner === '2P')) sfx.win();
+        else sfx.lose();
+      } else {
+        matchState.roundNum++;
+        startRound();
+      }
+    }
+    return;
+  }
+  if (gameState === 'match_end') { updateEndedVisuals(dt); return; }
 
   if (gameState === 'countdown') {
     countdownTimer -= dt;
@@ -870,56 +1135,74 @@ function update(dt) {
   timeLeft -= dt;
   if (timeLeft <= 0) {
     timeLeft = 0;
-    finishGame('時間到！結束', 'lose');
+    endRound('平手');
     return;
   }
   const m = String(Math.floor(timeLeft / 60)).padStart(2,'0');
   const s = String(Math.floor(timeLeft % 60)).padStart(2,'0');
   document.getElementById('timer').innerText = `${m}:${s}`;
 
-  // 1P 移動
+  // 1P 移動（方向鍵優先 + 觸控搖桿）
   if (humans[0] && humans[0].alive && humans[0].state === 'free') {
-    let dx = 0, dy = 0;
-    if (keys['KeyA']) dx -= 1;
-    if (keys['KeyD']) dx += 1;
-    if (keys['KeyW']) dy -= 1;
-    if (keys['KeyS']) dy += 1;
-    if (dx === 0 && dy === 0 && pads.p0 && (pads.p0.dx !== 0 || pads.p0.dy !== 0)) {
-      dx = pads.p0.dx; dy = pads.p0.dy;
+    let dir = getHumanDir(humans[0], P1_KEYS);
+    if (!dir && pads.p0 && (pads.p0.dx !== 0 || pads.p0.dy !== 0)) {
+      dir = [pads.p0.dx, pads.p0.dy];
     }
-    if (dx !== 0 && dy !== 0) { if (dx !== 0) dy = 0; }
-    if (dx !== 0 || dy !== 0) moveHuman(humans[0], dx, dy, dt);
+    if (!dir && virtualJoy.active && (virtualJoy.dx !== 0 || virtualJoy.dy !== 0)) {
+      dir = [virtualJoy.dx, virtualJoy.dy];
+    }
+    if (dir) moveHuman(humans[0], dir[0], dir[1], dt);
+    else moveHuman(humans[0], 0, 0, dt); // 讓 wobble 衰減
   }
 
   // 2P 移動
   if (humans[1] && humans[1].alive && humans[1].state === 'free') {
-    let dx = 0, dy = 0;
-    if (keys['ArrowLeft']) dx -= 1;
-    if (keys['ArrowRight']) dx += 1;
-    if (keys['ArrowUp']) dy -= 1;
-    if (keys['ArrowDown']) dy += 1;
-    if (dx === 0 && dy === 0 && pads.p1 && (pads.p1.dx !== 0 || pads.p1.dy !== 0)) {
-      dx = pads.p1.dx; dy = pads.p1.dy;
+    let dir = getHumanDir(humans[1], P2_KEYS);
+    if (!dir && pads.p1 && (pads.p1.dx !== 0 || pads.p1.dy !== 0)) {
+      dir = [pads.p1.dx, pads.p1.dy];
     }
-    if (dx !== 0 && dy !== 0) { if (dx !== 0) dy = 0; }
-    if (dx !== 0 || dy !== 0) moveHuman(humans[1], dx, dy, dt);
+    if (dir) moveHuman(humans[1], dir[0], dir[1], dt);
+    else moveHuman(humans[1], 0, 0, dt);
+  }
+
+  // squish 衰減
+  for (const ent of entities) {
+    if (ent.squish > 0) ent.squish = Math.max(0, ent.squish - dt * 5);
   }
 
   const danger = computeDangerMap();
   const blockedSet = getBlockedExplosionSet();
   for (const ent of entities) if (!ent.isHuman) updateAI(ent, dt, danger, blockedSet);
 
-  for (const b of [...bubbles]) { b.timer -= dt; if (b.timer <= 0) triggerExplosion(b); }
-  for (const ex of explosions) ex.timer -= dt;
-  explosions = explosions.filter(ex => ex.timer > 0);
+  // 水球倒數 + 滴答
+  for (const b of [...bubbles]) {
+    b.timer -= dt;
+    if (b.timer < 0.5 && b.tickPhase < 3) {
+      const phase = Math.floor((0.5 - b.timer) * 6);
+      if (phase > b.tickPhase) {
+        b.tickPhase = phase;
+        sfx.tickBubble();
+      }
+    }
+    if (b.timer <= 0) triggerExplosion(b);
+  }
 
+  // 爆炸年齡增加
+  for (const ex of explosions) ex.age += dt;
+  explosions = explosions.filter(ex => ex.age < ex.maxAge);
+
+  // 粒子
   for (const p of particles) { p.x += p.vx * dt; p.y += p.vy * dt; p.vy += 320 * dt; p.life -= dt; }
   particles = particles.filter(p => p.life > 0);
   if (shake > 0) shake = Math.max(0, shake - dt * 1.6);
 
-  // 爆炸傷害
+  // 爆炸傷害（只看已顯示的格子）
   const blastSet = new Set();
-  for (const ex of explosions) for (const cell of ex.cells) blastSet.add(cell.row * COLS + cell.col);
+  for (const ex of explosions) {
+    for (const cell of ex.cells) {
+      if (ex.age >= cell.delay) blastSet.add(cell.row * COLS + cell.col);
+    }
+  }
   for (const ent of entities) {
     if (!ent.alive) continue;
     const pts = [[ent.x,ent.y],[ent.x-ent.radius,ent.y-ent.radius],[ent.x+ent.radius,ent.y-ent.radius],[ent.x-ent.radius,ent.y+ent.radius],[ent.x+ent.radius,ent.y+ent.radius]];
@@ -934,6 +1217,7 @@ function update(dt) {
         if (ent.isHuman) sfx.trap();
       } else if (ent.state === 'trapped') {
         ent.alive = false; ent.state = 'dead';
+        spawnKillSplash(ent);
         if (ent.isHuman) sfx.kill();
       }
     }
@@ -945,6 +1229,7 @@ function update(dt) {
     ent.trapTimer -= dt;
     if (ent.trapTimer <= 0) {
       ent.alive = false; ent.state = 'dead';
+      spawnKillSplash(ent);
       if (ent.isHuman) sfx.kill();
       continue;
     }
@@ -957,6 +1242,7 @@ function update(dt) {
       const close = dx * dx + dy * dy <= 22 * 22;
       if ((ec === oc && er === or) || close) {
         ent.alive = false; ent.state = 'dead';
+        spawnKillSplash(ent);
         if (ent.isHuman) sfx.kill();
         break;
       }
@@ -965,25 +1251,10 @@ function update(dt) {
 
   updatePlayerList();
 
-  const aliveList = entities.filter(e => e.alive);
-  if (!gameOver) {
-    if (gameMode === 'duo') {
-      if (aliveList.length === 1) {
-        const winEnt = aliveList[0];
-        finishGame(`${winEnt.name} 獲勝！`, winEnt.isHuman ? 'win' : 'lose');
-      } else if (aliveList.length === 0) {
-        finishGame('平手！', 'lose');
-      }
-    } else {
-      const aliveHumans = humans.filter(h => h.alive);
-      if (aliveHumans.length === 0) {
-        finishGame('人類全滅！挑戰失敗', 'lose');
-      } else if (aliveList.length === 1) {
-        const winEnt = aliveList[0];
-        if (winEnt.isHuman) finishGame(`🎉 ${winEnt.name} 獲勝！`, 'win');
-        else finishGame('NPC 獲勝！挑戰失敗', 'lose');
-      }
-    }
+  // 回合結束判定
+  if (!gameOver && gameState === 'playing') {
+    const winner = detectRoundWinner();
+    if (winner) endRound(winner);
   }
 }
 
@@ -994,7 +1265,10 @@ function updatePlayerList() {
     else if (e.state === 'trapped') st = `困住${Math.ceil(e.trapTimer)}s`;
     else if (e.isHuman) st = '存活';
     else st = `存活[${e.aiState}]`;
-    return `<div class="player-tag" style="color:${e.alive ? '#fff' : '#ff8a80'}">${e.name}：${st}</div>`;
+    let items = '';
+    if (e.hasKick) items += ' 🦶';
+    if (e.hasNeedle) items += ' 💉';
+    return `<div class="player-tag" style="color:${e.alive ? '#fff' : '#ff8a80'}">${e.name}：${st}${items}</div>`;
   }).join('');
 }
 
@@ -1009,8 +1283,6 @@ function drawItemIcon(x, y, type) {
     ctx.fillStyle = '#fff';
     ctx.fillRect(-5, -1.5, 10, 3);
     ctx.fillRect(-1.5, -5, 3, 10);
-    ctx.fillStyle = 'rgba(255,255,255,0.6)';
-    ctx.beginPath(); ctx.arc(-4, -4, 2.5, 0, Math.PI * 2); ctx.fill();
   } else if (type === 'range') {
     ctx.fillStyle = '#fdd835';
     ctx.beginPath(); ctx.arc(0, 0, 11, 0, Math.PI * 2); ctx.fill();
@@ -1034,6 +1306,34 @@ function drawItemIcon(x, y, type) {
     ctx.moveTo(2, -8); ctx.lineTo(-5, 1); ctx.lineTo(-1, 1);
     ctx.lineTo(-2, 8); ctx.lineTo(5, -1); ctx.lineTo(1, -1);
     ctx.closePath(); ctx.fill();
+  } else if (type === 'kick') {
+    // 紫色踢鞋圖示
+    ctx.fillStyle = '#8e24aa';
+    ctx.beginPath(); ctx.arc(0, 0, 11, 0, Math.PI * 2); ctx.fill();
+    ctx.strokeStyle = '#fff'; ctx.lineWidth = 2; ctx.stroke();
+    ctx.fillStyle = '#fff';
+    // 鞋形
+    ctx.beginPath();
+    ctx.moveTo(-6, 2); ctx.lineTo(-6, -3); ctx.lineTo(0, -3);
+    ctx.lineTo(4, 0); ctx.lineTo(6, 2); ctx.lineTo(6, 4);
+    ctx.lineTo(-6, 4); ctx.closePath(); ctx.fill();
+    // 踢的動態箭頭
+    ctx.strokeStyle = '#fff59d'; ctx.lineWidth = 1.5;
+    ctx.beginPath();
+    ctx.moveTo(-2, -6); ctx.lineTo(4, -6);
+    ctx.moveTo(2, -8); ctx.lineTo(4, -6); ctx.lineTo(2, -4);
+    ctx.stroke();
+  } else if (type === 'needle') {
+    // 粉色針筒
+    ctx.fillStyle = '#ec407a';
+    ctx.beginPath(); ctx.arc(0, 0, 11, 0, Math.PI * 2); ctx.fill();
+    ctx.strokeStyle = '#fff'; ctx.lineWidth = 2; ctx.stroke();
+    ctx.fillStyle = '#fff';
+    // 針頭 + 針管
+    ctx.fillRect(-6, -1.5, 8, 3);
+    ctx.fillRect(2, -2.5, 4, 5);
+    ctx.fillStyle = '#ffeb3b';
+    ctx.fillRect(6, -1, 2, 2); // 針尖
   }
   ctx.restore();
 }
@@ -1089,16 +1389,24 @@ function draw() {
     }
   }
 
-  // 十字水柱爆炸
+  // 十字水柱爆炸（逐格擴散）
   for (const ex of explosions) {
-    const alpha = Math.max(0, Math.min(1, ex.timer / 0.42));
-    ctx.save();
-    ctx.globalAlpha = alpha;
-    const center = ex.center || { col: ex.cells[0].col, row: ex.cells[0].row };
+    const center = ex.center;
     for (const cell of ex.cells) {
-      if (cell.col === center.col && cell.row === center.row) continue;
+      const localAge = ex.age - cell.delay;
+      if (localAge < 0) continue;
+      const alpha = Math.max(0, Math.min(1, 1 - localAge / 0.4));
+      ctx.save();
+      ctx.globalAlpha = alpha;
       const x = cell.col * TILE, y = cell.row * TILE;
-      if (cell.col === center.col) {
+      if (cell.col === center.col && cell.row === center.row) {
+        // 中心水花
+        const cx = (cell.col + 0.5) * TILE, cy = (cell.row + 0.5) * TILE;
+        ctx.fillStyle = 'rgba(0, 220, 255, 0.9)';
+        ctx.beginPath(); ctx.arc(cx, cy, 19, 0, Math.PI * 2); ctx.fill();
+        ctx.fillStyle = 'rgba(255,255,255,0.85)';
+        ctx.beginPath(); ctx.arc(cx, cy, 11, 0, Math.PI * 2); ctx.fill();
+      } else if (cell.col === center.col) {
         ctx.fillStyle = 'rgba(0, 180, 255, 0.65)';
         ctx.fillRect(x + 11, y, 18, TILE);
         ctx.fillStyle = 'rgba(255, 255, 255, 0.55)';
@@ -1108,17 +1416,9 @@ function draw() {
         ctx.fillRect(x, y + 11, TILE, 18);
         ctx.fillStyle = 'rgba(255, 255, 255, 0.55)';
         ctx.fillRect(x, y + 16, TILE, 8);
-      } else {
-        ctx.fillStyle = 'rgba(0, 180, 255, 0.65)';
-        ctx.fillRect(x + 4, y + 4, TILE - 8, TILE - 8);
       }
+      ctx.restore();
     }
-    const cx = (center.col + 0.5) * TILE, cy = (center.row + 0.5) * TILE;
-    ctx.fillStyle = 'rgba(0, 220, 255, 0.9)';
-    ctx.beginPath(); ctx.arc(cx, cy, 19, 0, Math.PI * 2); ctx.fill();
-    ctx.fillStyle = 'rgba(255,255,255,0.85)';
-    ctx.beginPath(); ctx.arc(cx, cy, 11, 0, Math.PI * 2); ctx.fill();
-    ctx.restore();
   }
 
   // 粒子
@@ -1133,7 +1433,13 @@ function draw() {
   for (const ent of entities) {
     if (!ent.alive) continue;
     const px = ent.x, py = ent.y;
-    if (ent.state === 'trapped') {
+    const isTrapped = ent.state === 'trapped';
+    let extraTilt = 0;
+    let scaleY = 1, scaleX = 1;
+
+    if (isTrapped) {
+      // 被困時左右晃動
+      extraTilt = Math.sin(performance.now() / 100) * 0.15;
       const pulse = 1 + Math.sin(performance.now() / 150) * 0.05;
       const r = 20 * pulse;
       ctx.fillStyle = 'rgba(100, 200, 255, 0.65)';
@@ -1142,16 +1448,27 @@ function draw() {
       ctx.lineWidth = 2.5; ctx.stroke();
       ctx.fillStyle = 'rgba(255, 255, 255, 0.5)';
       ctx.beginPath(); ctx.arc(px - 6, py - 6, 4, 0, Math.PI * 2); ctx.fill();
+    } else if (ent.wobble > 0.01) {
+      extraTilt = Math.sin(ent.wobble) * 0.08;
     }
-    const size = ent.state === 'trapped' ? 26 : 38;
+    // 放水球瞬間壓縮
+    if (ent.squish > 0) {
+      scaleY = 1 - ent.squish * 0.25;
+      scaleX = 1 + ent.squish * 0.15;
+    }
+
+    const size = isTrapped ? 26 : 38;
     const img = carSprites[ent.colorIdx];
     ctx.save();
     ctx.translate(px, py);
-    if (ent.facing < 0) ctx.scale(-1, 1);
+    ctx.rotate(extraTilt);
+    if (ent.facing < 0) ctx.scale(-scaleX, scaleY);
+    else ctx.scale(scaleX, scaleY);
     if (img && img.complete) ctx.drawImage(img, -size/2, -size/2, size, size);
     else { ctx.fillStyle = ent.color.body; ctx.beginPath(); ctx.arc(0, 0, ent.radius, 0, Math.PI*2); ctx.fill(); }
     ctx.restore();
-    if (ent.state === 'trapped') {
+
+    if (isTrapped) {
       ctx.fillStyle = '#fff';
       ctx.font = 'bold 12px sans-serif';
       ctx.textAlign = 'center';
@@ -1165,15 +1482,39 @@ function draw() {
   }
   ctx.restore();
 
-  // UI 遮罩
+  // 觸控虛擬控件
+  if (IS_TOUCH) {
+    // 搖桿
+    ctx.save();
+    ctx.fillStyle = 'rgba(255,255,255,0.15)';
+    ctx.beginPath(); ctx.arc(80, 440, 55, 0, Math.PI * 2); ctx.fill();
+    ctx.strokeStyle = 'rgba(255,255,255,0.4)'; ctx.lineWidth = 2; ctx.stroke();
+    ctx.fillStyle = virtualJoy.active ? 'rgba(255,255,150,0.7)' : 'rgba(255,255,255,0.5)';
+    ctx.beginPath();
+    ctx.arc(80 + virtualJoy.dx * 35, 440 + virtualJoy.dy * 35, 24, 0, Math.PI * 2);
+    ctx.fill();
+    // 按鈕
+    ctx.fillStyle = virtualButton.active ? 'rgba(255,100,100,0.7)' : 'rgba(255,255,255,0.5)';
+    ctx.beginPath(); ctx.arc(520, 440, 55, 0, Math.PI * 2); ctx.fill();
+    ctx.fillStyle = '#fff';
+    ctx.font = 'bold 14px sans-serif';
+    ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+    ctx.fillText('放水球', 520, 440);
+    ctx.restore();
+  }
+
+  // 遮罩
   if (gameState === 'countdown') {
     ctx.save();
     ctx.fillStyle = 'rgba(0,0,0,0.45)';
     ctx.fillRect(0, 0, 600, 520);
+    ctx.fillStyle = '#fff';
+    ctx.font = 'bold 20px sans-serif';
+    ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+    ctx.fillText(`第 ${matchState.roundNum} 回合 · ${currentThemeName}`, 300, 130);
     ctx.fillStyle = '#ffeb3b';
     ctx.font = 'bold 120px sans-serif';
-    ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
-    ctx.fillText(String(Math.ceil(countdownTimer)), 300, 260);
+    ctx.fillText(String(Math.ceil(countdownTimer)), 300, 280);
     ctx.restore();
   } else if (startFlashTimer > 0) {
     ctx.save();
@@ -1193,14 +1534,34 @@ function draw() {
     ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
     ctx.fillText('PAUSED', 300, 260);
     ctx.restore();
-  } else if (gameState === 'ended' && endVisualTimer <= 0) {
+  } else if (gameState === 'round_end') {
     ctx.save();
-    ctx.fillStyle = 'rgba(0,0,0,0.55)';
+    ctx.fillStyle = 'rgba(0,0,0,0.6)';
     ctx.fillRect(0, 0, 600, 520);
-    ctx.fillStyle = winnerText.includes('獲勝') ? '#4caf50' : '#ff5252';
+    ctx.fillStyle = '#ffeb3b';
     ctx.font = 'bold 46px sans-serif';
     ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
-    ctx.fillText(winnerText, 300, 260);
+    const w = matchState.roundWinner;
+    ctx.fillText(w === '平手' ? '平手！' : `回合 ${matchState.roundNum}：${w} 獲勝`, 300, 220);
+    const wins = matchState.wins;
+    let s = `1P ${wins['1P'] || 0}`;
+    if (gameMode !== 'solo') s += ` - 2P ${wins['2P'] || 0}`;
+    if (gameMode !== 'duo') s += ` - NPC ${wins['NPC'] || 0}`;
+    ctx.fillStyle = '#fff';
+    ctx.font = 'bold 28px sans-serif';
+    ctx.fillText(s, 300, 300);
+    ctx.restore();
+  } else if (gameState === 'match_end') {
+    ctx.save();
+    ctx.fillStyle = 'rgba(0,0,0,0.72)';
+    ctx.fillRect(0, 0, 600, 520);
+    ctx.fillStyle = '#4caf50';
+    ctx.font = 'bold 46px sans-serif';
+    ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+    ctx.fillText(winnerText, 300, 220);
+    ctx.fillStyle = '#ffeb3b';
+    ctx.font = 'bold 24px sans-serif';
+    ctx.fillText('按「重新開始」再來一場', 300, 400);
     ctx.restore();
   }
 }
