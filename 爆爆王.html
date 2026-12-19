@@ -2,7 +2,7 @@
 <html lang="zh-Hant">
 <head>
 <meta charset="UTF-8">
-<title>網頁版爆爆王 - 單頁雙人對戰</title>
+<title>網頁版爆爆王 - 雙人 + 聰明 NPC 修正版</title>
 <style>
   * { box-sizing: border-box; }
   body {
@@ -105,7 +105,6 @@ const FIXED_DT = 1 / 60;
 const DPR = Math.min(window.devicePixelRatio || 1, 2);
 const DIRS = [[0,-1],[0,1],[-1,0],[1,0]];
 
-// 1P 藍、2P 紅、NPC 黃/綠
 const COLORS = [
   { name: '1P', body: '#1565c0', helmet: '#4fc3f7', accent: '#fff176', face: '#ffcc80' },
   { name: '2P', body: '#c62828', helmet: '#ef5350', accent: '#ffd54f', face: '#ffcc80' },
@@ -275,7 +274,6 @@ function initGame() {
     grid.push(row);
   }
 
-  // 決定出生點與玩家數
   let spawns = [];
   if (gameMode === 'solo') {
     spawns = [
@@ -549,30 +547,47 @@ function countSafeExits(enemy, bombCellSet) {
   }
   return count;
 }
+
+// 修正版：不再重複扣逃生餘裕分，炸箱/炸人分數調高，並加入敵人靠近預判
 function evaluateBombScore(ent, col, row, escapeInfo) {
   const cells = getExplosionCells(col, row, ent.range);
   const cellSet = new Set(cells.map(c => c.row * COLS + c.col));
   let score = 0;
+  let hitTarget = false;
+  let boxCount = 0;
+
   for (const e of entities) {
     if (!e.alive || e === ent || e.state !== 'free') continue;
     const ec = Math.floor(e.x / TILE), er = Math.floor(e.y / TILE);
     if (cellSet.has(er * COLS + ec)) {
-      score += e.isHuman ? 120 : 60;
+      hitTarget = true;
+      score += e.isHuman ? 140 : 75;
       if (difficulty === 'hard') {
         const exits = countSafeExits(e, cellSet);
         if (exits <= 1) score += 60;
       }
+    } else {
+      // 敵人在爆炸範圍外 1 格內，也給一點逼位分
+      const dist = Math.abs(ec - col) + Math.abs(er - row);
+      if (dist <= ent.range + 1) score += 15;
     }
   }
+
   for (const cell of cells) {
-    if (grid[cell.row][cell.col] === 2) score += 18;
+    if (grid[cell.row][cell.col] === 2) boxCount++;
   }
+  if (boxCount > 0) {
+    hitTarget = true;
+    score += 50 + Math.min(35, boxCount * 15);
+  }
+
+  // 餘裕只做正向微調，不再扣分（安全已由 canPlaceBombSafely 保證）
   const margin = escapeInfo.effectiveTime - escapeInfo.timeNeeded;
-  if (margin < 0.25) score -= 40;
-  else if (margin < 0.5) score -= 15;
-  else score += 10;
-  return score;
+  score += Math.min(20, Math.max(0, margin * 30));
+
+  return { score, hitTarget, boxCount };
 }
+
 function followGridPath(ent, dt) {
   if (!ent.path || ent.path.length === 0) return;
   const target = ent.path[0];
@@ -629,27 +644,29 @@ function updateAI(npc, dt, danger, blockedSet) {
     if (!best || score > best.score) best = { score, ...action };
   };
 
-  // 踩被困人類
+  // 踩被困人類（最高優先）
   const trappedHuman = entities.find(e => e.isHuman && e.alive && e.state === 'trapped');
   if (trappedHuman) {
     const ec = Math.floor(trappedHuman.x / TILE), er = Math.floor(trappedHuman.y / TILE);
     const path = findSafePath(col, row, (c, r) => c === ec && r === er, danger, blockedSet);
-    if (path.length > 1) consider(300 - path.length * 2, { type: 'path', path, state: '踩泡！' });
+    if (path.length > 1) consider(320 - path.length * 2, { type: 'path', path, state: '踩泡！' });
   }
 
-  // 放水球
+  // 放水球：只要安全且有目標就放，並給較高分優先於普通移動
   if (npc.activeBubbles < npc.bubbleLimit) {
     const escapeInfo = canPlaceBombSafely(npc, col, row, blockedSet);
     if (escapeInfo) {
-      const bombScore = evaluateBombScore(npc, col, row, escapeInfo);
-      if (bombScore >= 15) consider(bombScore, { type: 'bomb', escapeInfo, state: '攻擊→逃跑' });
+      const evalRes = evaluateBombScore(npc, col, row, escapeInfo);
+      if (evalRes.hitTarget) {
+        consider(evalRes.score + 55, { type: 'bomb', escapeInfo, state: '攻擊→逃跑' });
+      }
     }
   }
 
   // 撿道具
   if (items.length > 0) {
     const path = findSafePath(col, row, (c, r) => items.some(it => it.col === c && it.row === r), danger, blockedSet);
-    if (path.length > 1) consider(70 - path.length * 1.5, { type: 'path', path, state: '撿道具' });
+    if (path.length > 1) consider(75 - path.length * 1.5, { type: 'path', path, state: '撿道具' });
   }
 
   // 追敵人
@@ -666,8 +683,8 @@ function updateAI(npc, dt, danger, blockedSet) {
         (c, r) => Math.abs(c - ec) + Math.abs(r - er) <= Math.min(2, npc.range),
         danger, blockedSet);
       if (path.length > 1) {
-        let score = 90 - path.length * 2;
-        if (difficulty === 'hard' && target.isHuman) score += 20;
+        let score = 95 - path.length * 2;
+        if (difficulty === 'hard' && target.isHuman) score += 25;
         consider(score, { type: 'path', path, state: '追擊' });
       }
     }
@@ -681,7 +698,7 @@ function updateAI(npc, dt, danger, blockedSet) {
     }
     return false;
   }, danger, blockedSet);
-  if (boxPath.length > 1) consider(40 - boxPath.length * 1.5, { type: 'path', path: boxPath, state: '炸箱' });
+  if (boxPath.length > 1) consider(55 - boxPath.length * 1.5, { type: 'path', path: boxPath, state: '炸箱' });
 
   // 巡邏
   const free = [];
@@ -724,11 +741,9 @@ window.addEventListener('keydown', e => {
   keys[e.code] = true;
 
   if (gameState === 'playing') {
-    // 1P 放水球：Space / KeyJ
     if ((e.code === 'Space' || e.code === 'KeyJ') && humans[0] && humans[0].alive) {
       placeBubble(humans[0]);
     }
-    // 2P 放水球：Enter / NumpadEnter / KeyK
     if ((e.code === 'Enter' || e.code === 'NumpadEnter' || e.code === 'KeyK') &&
         humans[1] && humans[1].alive) {
       placeBubble(humans[1]);
@@ -775,16 +790,15 @@ function pollGamepads() {
     gamepadPrev[prevKey] = actionPressed;
 
     const startPressed = btn(9);
-    const startEdge = startPressed && !gamepadPrev['start'];
-    gamepadPrev['start'] = startPressed;
+    const startEdge = startPressed && !gamepadPrev['start_' + pid];
+    gamepadPrev['start_' + pid] = startPressed;
 
     return { dx, dy, startEdge };
   };
 
   return {
     p0: readPad(connected[0], 0),
-    p1: readPad(connected[1], 1),
-    anyStartEdge: connected.some(gp => gp.buttons[9] && gp.buttons[9].pressed && !gamepadPrev['startGlobal']) // simplified
+    p1: readPad(connected[1], 1)
   };
 }
 
@@ -877,7 +891,7 @@ function update(dt) {
     if (dx !== 0 || dy !== 0) moveHuman(humans[0], dx, dy, dt);
   }
 
-  // 2P 移動（方向鍵或第二支搖桿）
+  // 2P 移動
   if (humans[1] && humans[1].alive && humans[1].state === 'free') {
     let dx = 0, dy = 0;
     if (keys['ArrowLeft']) dx -= 1;
@@ -925,7 +939,7 @@ function update(dt) {
     }
   }
 
-  // 被困計時 + 踩破判定
+  // 被困計時 + 踩破
   for (const ent of entities) {
     if (!ent.alive || ent.state !== 'trapped') continue;
     ent.trapTimer -= dt;
@@ -937,7 +951,7 @@ function update(dt) {
     const ec = Math.floor(ent.x / TILE), er = Math.floor(ent.y / TILE);
     for (const other of entities) {
       if (other === ent || !other.alive || other.state !== 'free') continue;
-      if (!other.isHuman && !ent.isHuman) continue; // NPC 不踩 NPC；人類可踩任何人
+      if (!other.isHuman && !ent.isHuman) continue;
       const oc = Math.floor(other.x / TILE), or = Math.floor(other.y / TILE);
       const dx = other.x - ent.x, dy = other.y - ent.y;
       const close = dx * dx + dy * dy <= 22 * 22;
@@ -954,7 +968,6 @@ function update(dt) {
   const aliveList = entities.filter(e => e.alive);
   if (!gameOver) {
     if (gameMode === 'duo') {
-      // 1v1：誰存活誰贏
       if (aliveList.length === 1) {
         const winEnt = aliveList[0];
         finishGame(`${winEnt.name} 獲勝！`, winEnt.isHuman ? 'win' : 'lose');
@@ -962,7 +975,6 @@ function update(dt) {
         finishGame('平手！', 'lose');
       }
     } else {
-      // solo / duo_npc：人類全滅就輸；只剩一個存活則勝
       const aliveHumans = humans.filter(h => h.alive);
       if (aliveHumans.length === 0) {
         finishGame('人類全滅！挑戰失敗', 'lose');
