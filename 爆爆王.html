@@ -2,7 +2,7 @@
 <html lang="zh-Hant">
 <head>
 <meta charset="UTF-8">
-<title>網頁版爆爆王 - 車車 + 全螢幕 + USB 搖桿</title>
+<title>網頁版爆爆王 - 優化版</title>
 <style>
   * { box-sizing: border-box; }
   body {
@@ -16,8 +16,7 @@
     padding: 20px; border-radius: 16px;
     border: 4px solid #5aa9e6;
     box-shadow: 0 10px 30px rgba(0,0,0,0.6);
-    max-width: 98vw; max-height: 96vh;
-    align-items: center;
+    max-width: 98vw; max-height: 96vh; align-items: center;
   }
   canvas {
     border-radius: 8px; background: #78c850; display: block;
@@ -27,39 +26,29 @@
     width: auto;
   }
   #panel {
-    width: 230px; background: #1e88e5;
-    border-radius: 12px; padding: 14px;
+    width: 230px; background: #1e88e5; border-radius: 12px; padding: 14px;
     display: flex; flex-direction: column; justify-content: space-between;
-    border: 3px solid #90caf9;
-    height: min(84vh, 760px);
-    min-height: 520px;
+    border: 3px solid #90caf9; height: min(84vh, 760px); min-height: 520px;
   }
-  .box {
-    background: rgba(0,0,0,0.25); padding: 10px;
-    border-radius: 8px; margin-bottom: 8px;
-  }
+  .box { background: rgba(0,0,0,0.25); padding: 10px; border-radius: 8px; margin-bottom: 8px; }
   h2 { margin: 0 0 6px 0; font-size: 16px; color: #ffeb3b; }
   p { margin: 3px 0; font-size: 12px; }
   .player-tag { font-weight: bold; margin: 3px 0; font-size: 12px; line-height: 1.3; }
   .btn-group { display: flex; flex-direction: column; gap: 8px; }
   button {
     padding: 10px; font-size: 15px; font-weight: bold;
-    background: #29b6f6; color: white; border: none;
-    border-radius: 8px; cursor: pointer;
-    box-shadow: 0 4px 0 #0277bd;
+    background: #29b6f6; color: white; border: none; border-radius: 8px;
+    cursor: pointer; box-shadow: 0 4px 0 #0277bd;
   }
   button:active { transform: translateY(2px); box-shadow: 0 2px 0 #0277bd; }
   button.full-btn { background: #7e57c2; box-shadow: 0 4px 0 #4527a0; }
-  #gamepad-status {
-    font-size: 12px; color: #ffeb3b; font-weight: bold;
-    margin-top: 4px;
-  }
+  #gamepad-status { font-size: 12px; color: #ffeb3b; font-weight: bold; margin-top: 4px; }
 </style>
 </head>
 <body>
 
 <div id="game-container">
-  <canvas id="canvas" width="600" height="520"></canvas>
+  <canvas id="canvas"></canvas>
   <div id="panel">
     <div>
       <div class="box">
@@ -68,16 +57,16 @@
       </div>
       <div class="box">
         <h2>狀態</h2>
-        <p id="status">遊戲進行中</p>
+        <p id="status">準備中...</p>
         <div id="player-list"></div>
       </div>
       <div class="box">
         <h2>操作說明</h2>
         <p>鍵盤：WASD / 方向鍵移動</p>
         <p>空白鍵：放水球</p>
-        <p>搖桿：左搖桿/十字鍵移動</p>
-        <p>搖桿 A/B/X/Y：放水球</p>
-        <p>搖桿 Start：重開</p>
+        <p>搖桿：左搖桿/十字鍵移動、A/B/X/Y 放水球</p>
+        <p>被炸到會困在水泡 5 秒，碰到即淘汰</p>
+        <p>反過來：走過去踩 NPC 水泡可淘汰牠！</p>
         <div id="gamepad-status">搖桿：未偵測（按任意鍵喚醒）</div>
       </div>
     </div>
@@ -89,23 +78,14 @@
 </div>
 
 <script>
-const canvas = document.getElementById('canvas');
-const ctx = canvas.getContext('2d');
-
-const COLS = 15;
-const ROWS = 13;
-const TILE = 40;
+// ===== 常量 =====
+const COLS = 15, ROWS = 13, TILE = 40;
 const BUBBLE_TIME = 2.0;
+const TRAP_TIME = 5.0;
+const FIXED_DT = 1 / 60;
+const DPR = Math.min(window.devicePixelRatio || 1, 2);
 
-let grid = [];
-let entities = [];
-let player = null;
-let bubbles = [];
-let explosions = [];
-let items = [];
-let gameOver = false;
-let timeLeft = 120;
-let lastTime = 0;
+const DIRS = [[0,-1],[0,1],[-1,0],[1,0]];
 
 const COLORS = [
   { name: '1P', body: '#1565c0', helmet: '#4fc3f7', accent: '#fff176', face: '#ffcc80' },
@@ -114,40 +94,104 @@ const COLORS = [
   { name: 'NPC綠', body: '#2e7d32', helmet: '#66bb6a', accent: '#b2ff59', face: '#ffcc80' }
 ];
 
-const DIRS = [[0,-1],[0,1],[-1,0],[1,0]];
+// ===== 全域狀態 =====
+let grid = [];
+let entities = [];
+let player = null;
+let bubbles = [];
+let explosions = [];
+let items = [];
+let gameState = 'countdown'; // countdown | playing | ended
+let countdownTimer = 3.0;
+let lastTickSec = 4;
+let startFlashTimer = 0;
+let timeLeft = 120;
+let gameOver = false;
 
-// 內嵌 SVG 車車圖
+// ===== 畫布與離屏快取 =====
+const canvas = document.getElementById('canvas');
+const ctx = canvas.getContext('2d');
+canvas.width = 600 * DPR;
+canvas.height = 520 * DPR;
+
+const bgCanvas = document.createElement('canvas');
+bgCanvas.width = 600 * DPR;
+bgCanvas.height = 520 * DPR;
+const bgCtx = bgCanvas.getContext('2d');
+
+// ===== 音效 (Web Audio) =====
+let audioCtx = null;
+function ensureAudio() {
+  if (!audioCtx) {
+    try { audioCtx = new (window.AudioContext || window.webkitAudioContext)(); } catch(e) {}
+  }
+  if (audioCtx && audioCtx.state === 'suspended') audioCtx.resume();
+}
+function playTone(freq, dur, type = 'sine', vol = 0.1, endFreq = null) {
+  if (!audioCtx) return;
+  const t = audioCtx.currentTime;
+  const osc = audioCtx.createOscillator();
+  const gain = audioCtx.createGain();
+  osc.type = type;
+  osc.frequency.setValueAtTime(freq, t);
+  if (endFreq !== null) osc.frequency.exponentialRampToValueAtTime(Math.max(20, endFreq), t + dur);
+  gain.gain.setValueAtTime(vol, t);
+  gain.gain.exponentialRampToValueAtTime(0.001, t + dur);
+  osc.connect(gain); gain.connect(audioCtx.destination);
+  osc.start(t); osc.stop(t + dur);
+}
+function playNoise(dur, vol = 0.15) {
+  if (!audioCtx) return;
+  const t = audioCtx.currentTime;
+  const size = Math.floor(audioCtx.sampleRate * dur);
+  const buf = audioCtx.createBuffer(1, size, audioCtx.sampleRate);
+  const data = buf.getChannelData(0);
+  for (let i = 0; i < size; i++) data[i] = Math.random() * 2 - 1;
+  const src = audioCtx.createBufferSource(); src.buffer = buf;
+  const gain = audioCtx.createGain();
+  gain.gain.setValueAtTime(vol, t);
+  gain.gain.exponentialRampToValueAtTime(0.001, t + dur);
+  src.connect(gain); gain.connect(audioCtx.destination);
+  src.start(t);
+}
+const sfx = {
+  place: () => playTone(300, 0.15, 'triangle', 0.12, 700),
+  explode: () => playNoise(0.35, 0.18),
+  pickup: () => playTone(800, 0.1, 'sine', 0.12, 1400),
+  trap: () => playTone(500, 0.3, 'sine', 0.15, 150),
+  kill: () => playTone(250, 0.35, 'sawtooth', 0.12, 80),
+  tick: () => playTone(900, 0.08, 'square', 0.08),
+  go: () => playTone(1400, 0.3, 'sine', 0.15),
+  win: () => { playTone(600,0.15,'sine',0.15); setTimeout(()=>playTone(800,0.15,'sine',0.15),120); setTimeout(()=>playTone(1000,0.3,'sine',0.15),240); },
+  lose: () => { playTone(500,0.2,'sawtooth',0.15); setTimeout(()=>playTone(300,0.4,'sawtooth',0.15),150); }
+};
+window.addEventListener('keydown', ensureAudio, { once: true });
+window.addEventListener('mousedown', ensureAudio, { once: true });
+window.addEventListener('touchstart', ensureAudio, { once: true });
+
+// ===== SVG 車車圖 =====
 function makeCarSVG(body, helmet, accent, face) {
   const svg = `
   <svg xmlns="http://www.w3.org/2000/svg" width="64" height="64" viewBox="0 0 64 64">
     <ellipse cx="32" cy="54" rx="22" ry="6" fill="rgba(0,0,0,0.22)"/>
-    <!-- 車輪 -->
     <rect x="7" y="14" width="10" height="18" rx="4" fill="#222"/>
     <rect x="47" y="14" width="10" height="18" rx="4" fill="#222"/>
     <rect x="7" y="34" width="10" height="18" rx="4" fill="#222"/>
     <rect x="47" y="34" width="10" height="18" rx="4" fill="#222"/>
-    <!-- 車身 -->
     <rect x="11" y="12" width="42" height="40" rx="14" fill="${body}" stroke="rgba(255,255,255,0.65)" stroke-width="2.5"/>
-    <!-- 車頭保險桿 -->
     <rect x="16" y="44" width="32" height="7" rx="3.5" fill="${accent}"/>
-    <!-- 車頭燈 -->
     <circle cx="20" cy="40" r="3.5" fill="#fff59d"/>
     <circle cx="44" cy="40" r="3.5" fill="#fff59d"/>
-    <!-- 駕駛座 -->
     <circle cx="32" cy="25" r="12" fill="${helmet}" stroke="rgba(255,255,255,0.8)" stroke-width="2"/>
     <circle cx="32" cy="28" r="8" fill="${face}"/>
-    <!-- 眼睛 -->
     <circle cx="28.5" cy="27" r="1.6" fill="#222"/>
     <circle cx="35.5" cy="27" r="1.6" fill="#222"/>
-    <!-- 天線 -->
     <line x1="32" y1="13" x2="32" y2="5" stroke="#fff" stroke-width="2.2"/>
     <circle cx="32" cy="4" r="3" fill="${accent}"/>
   </svg>`;
   return 'data:image/svg+xml;utf8,' + encodeURIComponent(svg);
 }
-
 let carSprites = [];
-
 function loadSprites() {
   carSprites = COLORS.map(c => {
     const img = new Image();
@@ -156,15 +200,48 @@ function loadSprites() {
   });
 }
 
+// ===== 背景快取（草地+道路+樹木） =====
+function renderBackground() {
+  bgCtx.setTransform(DPR, 0, 0, DPR, 0, 0);
+  bgCtx.clearRect(0, 0, 600, 520);
+  for (let r = 0; r < ROWS; r++) {
+    for (let c = 0; c < COLS; c++) {
+      bgCtx.fillStyle = c === 7
+        ? ((r + c) % 2 === 0 ? '#9e9e9e' : '#8a8a8a')
+        : ((r + c) % 2 === 0 ? '#8fd14f' : '#7bc043');
+      bgCtx.fillRect(c * TILE, r * TILE, TILE, TILE);
+    }
+  }
+  bgCtx.strokeStyle = 'rgba(255,255,255,0.7)';
+  bgCtx.lineWidth = 3;
+  bgCtx.setLineDash([10, 10]);
+  bgCtx.beginPath();
+  bgCtx.moveTo((7 + 0.5) * TILE, 0);
+  bgCtx.lineTo((7 + 0.5) * TILE, 520);
+  bgCtx.stroke();
+  bgCtx.setLineDash([]);
+
+  for (let r = 0; r < ROWS; r++) {
+    for (let c = 0; c < COLS; c++) {
+      if (grid[r][c] === 1) {
+        const x = c * TILE, y = r * TILE;
+        bgCtx.fillStyle = '#1b5e20';
+        bgCtx.fillRect(x + 4, y + 4, TILE - 8, TILE - 8);
+        bgCtx.fillStyle = '#388e3c';
+        bgCtx.beginPath();
+        bgCtx.arc(x + TILE/2, y + TILE/2, TILE/2 - 6, 0, Math.PI*2);
+        bgCtx.fill();
+      }
+    }
+  }
+}
+
+// ===== 初始化 =====
 function initGame() {
-  grid = [];
-  bubbles = [];
-  explosions = [];
-  items = [];
-  entities = [];
-  gameOver = false;
-  timeLeft = 120;
-  document.getElementById('status').innerText = '遊戲進行中';
+  grid = []; bubbles = []; explosions = []; items = []; entities = [];
+  gameOver = false; gameState = 'countdown'; countdownTimer = 3.0;
+  lastTickSec = 4; startFlashTimer = 0; timeLeft = 120;
+  document.getElementById('status').innerText = '準備中...';
 
   for (let r = 0; r < ROWS; r++) {
     const row = [];
@@ -175,123 +252,62 @@ function initGame() {
     }
     grid.push(row);
   }
-
   const spawns = [
-    { c: 1, r: 1 },
-    { c: COLS - 2, r: 1 },
-    { c: 1, r: ROWS - 2 },
-    { c: COLS - 2, r: ROWS - 2 }
+    { c: 1, r: 1 }, { c: COLS - 2, r: 1 },
+    { c: 1, r: ROWS - 2 }, { c: COLS - 2, r: ROWS - 2 }
   ];
-
-  function isNearSpawn(r, c) {
-    return spawns.some(s => Math.abs(s.c - c) <= 1 && Math.abs(s.r - r) <= 1);
-  }
-
-  for (let r = 1; r < ROWS - 1; r++) {
-    for (let c = 1; c < COLS - 1; c++) {
-      if (grid[r][c] === 0 && !isNearSpawn(r, c)) {
-        if (Math.random() < 0.55) grid[r][c] = 2;
-      }
-    }
-  }
+  const isNearSpawn = (r, c) => spawns.some(s => Math.abs(s.c - c) <= 1 && Math.abs(s.r - r) <= 1);
+  for (let r = 1; r < ROWS - 1; r++)
+    for (let c = 1; c < COLS - 1; c++)
+      if (grid[r][c] === 0 && !isNearSpawn(r, c) && Math.random() < 0.55) grid[r][c] = 2;
 
   spawns.forEach((sp, idx) => {
     entities.push({
-      id: idx,
-      isPlayer: idx === 0,
-      name: COLORS[idx].name,
-      color: COLORS[idx],
-      x: (sp.c + 0.5) * TILE,
-      y: (sp.r + 0.5) * TILE,
-      radius: 11,
-      speed: idx === 0 ? 150 : 118,
-      alive: true,
-      bubbleLimit: 1,
-      range: 2,
-      activeBubbles: 0,
-      passBubble: null,
-      path: [],
-      thinkTimer: 0,
-      aiState: '巡邏',
-      facing: 1 // 1右 -1左
+      id: idx, isPlayer: idx === 0, name: COLORS[idx].name, color: COLORS[idx],
+      x: (sp.c + 0.5) * TILE, y: (sp.r + 0.5) * TILE,
+      radius: 11, speed: idx === 0 ? 150 : 118,
+      alive: true, state: 'free', trapTimer: 0,
+      bubbleLimit: 1, range: 2, activeBubbles: 0, passBubble: null,
+      path: [], thinkTimer: 0, aiState: '巡邏', facing: 1
     });
   });
 
   player = entities[0];
+  renderBackground();
   updatePlayerList();
-  lastTime = performance.now();
 }
 
+// ===== 碰撞與爆炸 =====
 function overlapsBubble(x, y, r, b) {
-  const bx = b.col * TILE;
-  const by = b.row * TILE;
+  const bx = b.col * TILE, by = b.row * TILE;
   return x + r > bx && x - r < bx + TILE && y + r > by && y - r < by + TILE;
 }
-
 function getBlockedExplosionSet() {
-  const set = new Set();
-  for (let ex of explosions) {
-    for (let cell of ex.cells) set.add(`${cell.col},${cell.row}`);
-  }
-  return set;
+  const s = new Set();
+  for (const ex of explosions) for (const cell of ex.cells) s.add(cell.row * COLS + cell.col);
+  return s;
 }
-
 function canMove(ent, nx, ny) {
   const r = ent.radius;
-  const corners = [
-    [nx - r, ny - r], [nx + r, ny - r],
-    [nx - r, ny + r], [nx + r, ny + r]
-  ];
+  const corners = [[nx-r,ny-r],[nx+r,ny-r],[nx-r,ny+r],[nx+r,ny+r]];
   const explosionSet = getBlockedExplosionSet();
-
-  for (let [px, py] of corners) {
-    const c = Math.floor(px / TILE);
-    const row = Math.floor(py / TILE);
+  for (const [px, py] of corners) {
+    const c = Math.floor(px / TILE), row = Math.floor(py / TILE);
     if (c < 0 || c >= COLS || row < 0 || row >= ROWS) return false;
     if (grid[row][c] === 1 || grid[row][c] === 2) return false;
-    if (!ent.isPlayer && explosionSet.has(`${c},${row}`)) return false;
+    if (!ent.isPlayer && explosionSet.has(row * COLS + c)) return false;
   }
-  for (let b of bubbles) {
+  for (const b of bubbles) {
     if (ent.passBubble === b) continue;
     if (overlapsBubble(nx, ny, r, b)) return false;
   }
   return true;
 }
-
-function pickupItem(ent) {
-  const ec = Math.floor(ent.x / TILE);
-  const er = Math.floor(ent.y / TILE);
-  const idx = items.findIndex(it => it.col === ec && it.row === er);
-  if (idx !== -1) {
-    const it = items[idx];
-    if (it.type === 'bomb' && ent.bubbleLimit < 4) ent.bubbleLimit++;
-    if (it.type === 'range' && ent.range < 5) ent.range++;
-    if (it.type === 'speed' && ent.speed < 185) ent.speed += 10;
-    items.splice(idx, 1);
-  }
-}
-
-function placeBubble(ent) {
-  if (gameOver || !ent.alive) return null;
-  if (ent.activeBubbles >= ent.bubbleLimit) return null;
-  const col = Math.floor(ent.x / TILE);
-  const row = Math.floor(ent.y / TILE);
-  if (bubbles.some(b => b.col === col && b.row === row)) return null;
-  if (grid[row][col] !== 0) return null;
-
-  const b = { col, row, timer: BUBBLE_TIME, range: ent.range, owner: ent, exploded: false };
-  bubbles.push(b);
-  ent.activeBubbles++;
-  ent.passBubble = b;
-  return b;
-}
-
 function getExplosionCells(col, row, range) {
   const cells = [{ col, row }];
-  for (let [dc, dr] of DIRS) {
+  for (const [dc, dr] of DIRS) {
     for (let i = 1; i <= range; i++) {
-      const nc = col + dc * i;
-      const nr = row + dr * i;
+      const nc = col + dc * i, nr = row + dr * i;
       if (nc < 0 || nc >= COLS || nr < 0 || nr >= ROWS) break;
       if (grid[nr][nc] === 1) break;
       cells.push({ col: nc, row: nr });
@@ -300,13 +316,56 @@ function getExplosionCells(col, row, range) {
   }
   return cells;
 }
+function computeDangerMap() {
+  const danger = new Uint8Array(ROWS * COLS);
+  for (const b of bubbles)
+    for (const cell of getExplosionCells(b.col, b.row, b.range))
+      danger[cell.row * COLS + cell.col] = 1;
+  for (const ex of explosions)
+    for (const cell of ex.cells)
+      danger[cell.row * COLS + cell.col] = 1;
+  return danger;
+}
+function isPosDangerous(ent, danger) {
+  const pts = [[ent.x,ent.y],[ent.x-ent.radius,ent.y-ent.radius],[ent.x+ent.radius,ent.y-ent.radius],[ent.x-ent.radius,ent.y+ent.radius],[ent.x+ent.radius,ent.y+ent.radius]];
+  for (const [px, py] of pts) {
+    const c = Math.floor(px / TILE), r = Math.floor(py / TILE);
+    if (c >= 0 && c < COLS && r >= 0 && r < ROWS && danger[r * COLS + c]) return true;
+  }
+  return false;
+}
 
+// ===== 動作 =====
+function pickupItem(ent) {
+  const ec = Math.floor(ent.x / TILE), er = Math.floor(ent.y / TILE);
+  const idx = items.findIndex(it => it.col === ec && it.row === er);
+  if (idx !== -1) {
+    const it = items[idx];
+    if (it.type === 'bomb' && ent.bubbleLimit < 4) ent.bubbleLimit++;
+    if (it.type === 'range' && ent.range < 5) ent.range++;
+    if (it.type === 'speed' && ent.speed < 185) ent.speed += 10;
+    items.splice(idx, 1);
+    if (ent.isPlayer) sfx.pickup();
+  }
+}
+function placeBubble(ent) {
+  if (gameOver || gameState !== 'playing' || !ent.alive || ent.state !== 'free') return null;
+  if (ent.activeBubbles >= ent.bubbleLimit) return null;
+  const col = Math.floor(ent.x / TILE), row = Math.floor(ent.y / TILE);
+  if (bubbles.some(b => b.col === col && b.row === row)) return null;
+  if (grid[row][col] !== 0) return null;
+  const b = { col, row, timer: BUBBLE_TIME, range: ent.range, owner: ent, exploded: false };
+  bubbles.push(b);
+  ent.activeBubbles++;
+  ent.passBubble = b;
+  if (ent.isPlayer) sfx.place();
+  return b;
+}
 function triggerExplosion(bubble) {
   if (bubble.exploded) return;
   bubble.exploded = true;
-
   const cells = getExplosionCells(bubble.col, bubble.row, bubble.range);
-  for (let cell of cells) {
+  for (const cell of cells) {
     if (grid[cell.row][cell.col] === 2) {
       grid[cell.row][cell.col] = 0;
       if (Math.random() < 0.38) {
@@ -318,9 +377,8 @@ function triggerExplosion(bubble) {
     const other = bubbles.find(b => !b.exploded && b.col === cell.col && b.row === cell.row);
     if (other) other.timer = 0.05;
   }
-
   explosions.push({ cells, timer: 0.42 });
-
+  sfx.explode();
   if (bubble.owner) {
     bubble.owner.activeBubbles = Math.max(0, bubble.owner.activeBubbles - 1);
     if (bubble.owner.passBubble === bubble) bubble.owner.passBubble = null;
@@ -328,257 +386,168 @@ function triggerExplosion(bubble) {
   bubbles = bubbles.filter(b => b !== bubble);
 }
 
-function getDangerMap(extraBubble = null) {
-  const danger = Array.from({ length: ROWS }, () => Array(COLS).fill(false));
-  for (let b of bubbles) {
-    for (let cell of getExplosionCells(b.col, b.row, b.range)) {
-      danger[cell.row][cell.col] = true;
-    }
-  }
-  if (extraBubble) {
-    for (let cell of getExplosionCells(extraBubble.col, extraBubble.row, extraBubble.range)) {
-      danger[cell.row][cell.col] = true;
-    }
-  }
-  for (let ex of explosions) {
-    for (let cell of ex.cells) danger[cell.row][cell.col] = true;
-  }
-  return danger;
-}
-
-function isPosDangerous(ent, danger) {
-  const pts = [
-    [ent.x, ent.y],
-    [ent.x - ent.radius, ent.y - ent.radius],
-    [ent.x + ent.radius, ent.y - ent.radius],
-    [ent.x - ent.radius, ent.y + ent.radius],
-    [ent.x + ent.radius, ent.y + ent.radius]
-  ];
-  for (let [px, py] of pts) {
-    const c = Math.floor(px / TILE);
-    const r = Math.floor(py / TILE);
-    if (c >= 0 && c < COLS && r >= 0 && r < ROWS && danger[r][c]) return true;
-  }
-  return false;
-}
-
+// ===== 尋路 =====
 function findEscapePath(startC, startR, danger, blockedSet) {
   const queue = [[startC, startR]];
-  const visited = Array.from({ length: ROWS }, () => Array(COLS).fill(false));
-  const parent = Array.from({ length: ROWS }, () => Array(COLS).fill(null));
-  visited[startR][startC] = true;
+  const visited = new Uint8Array(ROWS * COLS);
+  const parent = new Array(ROWS * COLS).fill(null);
+  visited[startR * COLS + startC] = 1;
   let goal = null;
-
-  while (queue.length > 0) {
+  while (queue.length) {
     const [c, r] = queue.shift();
-    if (!(c === startC && r === startR) && !danger[r][c]) {
-      goal = [c, r];
-      break;
-    }
-    for (let [dc, dr] of DIRS) {
+    if (!(c === startC && r === startR) && !danger[r * COLS + c]) { goal = [c, r]; break; }
+    for (const [dc, dr] of DIRS) {
       const nc = c + dc, nr = r + dr;
       if (nc <= 0 || nc >= COLS - 1 || nr <= 0 || nr >= ROWS - 1) continue;
-      if (visited[nr][nc]) continue;
+      if (visited[nr * COLS + nc]) continue;
       if (grid[nr][nc] !== 0) continue;
-      if (blockedSet.has(`${nc},${nr}`)) continue;
+      if (blockedSet.has(nr * COLS + nc)) continue;
       if (bubbles.some(b => b.col === nc && b.row === nr)) continue;
-
-      visited[nr][nc] = true;
-      parent[nr][nc] = [c, r];
+      visited[nr * COLS + nc] = 1;
+      parent[nr * COLS + nc] = [c, r];
       queue.push([nc, nr]);
     }
   }
-
   if (!goal) return [];
   const path = [];
   let cur = goal;
-  while (cur) {
-    path.unshift({ col: cur[0], row: cur[1] });
-    cur = parent[cur[1]][cur[0]];
-  }
+  while (cur) { path.unshift({ col: cur[0], row: cur[1] }); cur = parent[cur[1] * COLS + cur[0]]; }
   return path;
 }
-
 function findSafePath(startC, startR, isGoal, danger, blockedSet) {
   const queue = [[startC, startR]];
-  const visited = Array.from({ length: ROWS }, () => Array(COLS).fill(false));
-  const parent = Array.from({ length: ROWS }, () => Array(COLS).fill(null));
-  visited[startR][startC] = true;
+  const visited = new Uint8Array(ROWS * COLS);
+  const parent = new Array(ROWS * COLS).fill(null);
+  visited[startR * COLS + startC] = 1;
   let goal = null;
-
-  while (queue.length > 0) {
+  while (queue.length) {
     const [c, r] = queue.shift();
-    if (!(c === startC && r === startR) && isGoal(c, r)) {
-      goal = [c, r];
-      break;
-    }
-    for (let [dc, dr] of DIRS) {
+    if (!(c === startC && r === startR) && isGoal(c, r)) { goal = [c, r]; break; }
+    for (const [dc, dr] of DIRS) {
       const nc = c + dc, nr = r + dr;
       if (nc <= 0 || nc >= COLS - 1 || nr <= 0 || nr >= ROWS - 1) continue;
-      if (visited[nr][nc]) continue;
+      if (visited[nr * COLS + nc]) continue;
       if (grid[nr][nc] !== 0) continue;
-      if (danger[nr][nc]) continue;
-      if (blockedSet.has(`${nc},${nr}`)) continue;
+      if (danger[nr * COLS + nc]) continue;
+      if (blockedSet.has(nr * COLS + nc)) continue;
       if (bubbles.some(b => b.col === nc && b.row === nr)) continue;
-
-      visited[nr][nc] = true;
-      parent[nr][nc] = [c, r];
+      visited[nr * COLS + nc] = 1;
+      parent[nr * COLS + nc] = [c, r];
       queue.push([nc, nr]);
     }
   }
-
   if (!goal) return [];
   const path = [];
   let cur = goal;
-  while (cur) {
-    path.unshift({ col: cur[0], row: cur[1] });
-    cur = parent[cur[1]][cur[0]];
-  }
+  while (cur) { path.unshift({ col: cur[0], row: cur[1] }); cur = parent[cur[1] * COLS + cur[0]]; }
   return path;
 }
 
+// ===== AI 判斷 =====
 function getEffectiveExplodeTime(ent, col, row) {
-  const simRange = ent.range;
-  const simCells = getExplosionCells(col, row, simRange);
-  const simSet = new Set(simCells.map(c => `${c.col},${c.row}`));
+  const simCells = getExplosionCells(col, row, ent.range);
+  const simSet = new Set(simCells.map(c => c.row * COLS + c.col));
   let minTime = BUBBLE_TIME;
-
-  for (let b of bubbles) {
+  for (const b of bubbles) {
     const bCells = getExplosionCells(b.col, b.row, b.range);
-    const overlap = bCells.some(c => simSet.has(`${c.col},${c.row}`));
-    if (overlap) minTime = Math.min(minTime, b.timer);
+    if (bCells.some(c => simSet.has(c.row * COLS + c.col))) minTime = Math.min(minTime, b.timer);
   }
   return minTime;
 }
-
-function canPlaceBombSafely(ent, col, row) {
+function canPlaceBombSafely(ent, col, row, blockedSet) {
   if (bubbles.some(b => b.col === col && b.row === row)) return null;
-  const blockedSet = getBlockedExplosionSet();
   const simBubble = { col, row, range: ent.range };
-  const danger = getDangerMap(simBubble);
+  const danger = computeDangerMap();
+  for (const cell of getExplosionCells(col, row, ent.range))
+    danger[cell.row * COLS + cell.col] = 1;
   const path = findEscapePath(col, row, danger, blockedSet);
   if (path.length < 2) return null;
-
   const effectiveTime = getEffectiveExplodeTime(ent, col, row);
-  const steps = path.length - 1;
-  const timeNeeded = steps * (TILE / ent.speed);
+  const timeNeeded = (path.length - 1) * (TILE / ent.speed);
   if (timeNeeded > effectiveTime - 0.35) return null;
-
   return path;
 }
-
 function hasAttackTarget(ent, col, row) {
-  for (let [dc, dr] of DIRS) {
+  for (const [dc, dr] of DIRS) {
     for (let i = 1; i <= ent.range; i++) {
-      const nc = col + dc * i;
-      const nr = row + dr * i;
+      const nc = col + dc * i, nr = row + dr * i;
       if (nc < 0 || nc >= COLS || nr < 0 || nr >= ROWS) break;
       if (grid[nr][nc] === 1) break;
       if (grid[nr][nc] === 2) return true;
-      const hitEnemy = entities.some(e => e.alive && e !== ent &&
-        Math.floor(e.x / TILE) === nc && Math.floor(e.y / TILE) === nr);
-      if (hitEnemy) return true;
+      if (entities.some(e => e.alive && e !== ent && e.state === 'free' &&
+        Math.floor(e.x / TILE) === nc && Math.floor(e.y / TILE) === nr)) return true;
     }
   }
   return false;
 }
-
 function followGridPath(ent, dt) {
   if (!ent.path || ent.path.length === 0) return;
   const target = ent.path[0];
-  const tx = (target.col + 0.5) * TILE;
-  const ty = (target.row + 0.5) * TILE;
-  const dx = tx - ent.x;
-  const dy = ty - ent.y;
-  const dist = Math.hypot(dx, dy);
-  const step = ent.speed * dt;
-
+  const tx = (target.col + 0.5) * TILE, ty = (target.row + 0.5) * TILE;
+  const dx = tx - ent.x, dy = ty - ent.y;
+  const dist = Math.hypot(dx, dy), step = ent.speed * dt;
   if (dist <= step + 0.5) {
-    if (canMove(ent, tx, ty)) {
-      ent.x = tx;
-      ent.y = ty;
-      ent.path.shift();
-    } else {
-      ent.path = [];
-    }
-    if (ent.passBubble && !overlapsBubble(ent.x, ent.y, ent.radius, ent.passBubble)) {
-      ent.passBubble = null;
-    }
+    if (canMove(ent, tx, ty)) { ent.x = tx; ent.y = ty; ent.path.shift(); }
+    else ent.path = [];
+    if (ent.passBubble && !overlapsBubble(ent.x, ent.y, ent.radius, ent.passBubble)) ent.passBubble = null;
     pickupItem(ent);
     return;
   }
-
   let vx = 0, vy = 0;
   if (Math.abs(dx) > 1) vx = Math.sign(dx);
   else if (Math.abs(dy) > 1) vy = Math.sign(dy);
   if (vx !== 0) ent.facing = vx;
-
-  if (vx !== 0) {
-    if (canMove(ent, ent.x + vx * step, ent.y)) ent.x += vx * step;
-    else ent.path = [];
-  }
-  if (vy !== 0) {
-    if (canMove(ent, ent.x, ent.y + vy * step)) ent.y += vy * step;
-    else ent.path = [];
-  }
-
-  if (ent.passBubble && !overlapsBubble(ent.x, ent.y, ent.radius, ent.passBubble)) {
-    ent.passBubble = null;
-  }
+  if (vx !== 0) { if (canMove(ent, ent.x + vx * step, ent.y)) ent.x += vx * step; else ent.path = []; }
+  if (vy !== 0) { if (canMove(ent, ent.x, ent.y + vy * step)) ent.y += vy * step; else ent.path = []; }
+  if (ent.passBubble && !overlapsBubble(ent.x, ent.y, ent.radius, ent.passBubble)) ent.passBubble = null;
   pickupItem(ent);
 }
 
-function updateAI(npc, dt) {
-  if (!npc.alive || gameOver) return;
+// ===== AI 更新 =====
+function updateAI(npc, dt, danger, blockedSet) {
+  if (!npc.alive || gameOver || gameState !== 'playing' || npc.state !== 'free') return;
+  const col = Math.floor(npc.x / TILE), row = Math.floor(npc.y / TILE);
+  const centered = Math.abs(npc.x - (col + 0.5) * TILE) < 1.2 && Math.abs(npc.y - (row + 0.5) * TILE) < 1.2;
 
-  const col = Math.floor(npc.x / TILE);
-  const row = Math.floor(npc.y / TILE);
-  const centerX = (col + 0.5) * TILE;
-  const centerY = (row + 0.5) * TILE;
-  const centered = Math.abs(npc.x - centerX) < 1.2 && Math.abs(npc.y - centerY) < 1.2;
-
-  const danger = getDangerMap();
-  const blockedSet = getBlockedExplosionSet();
-
+  // 1. 危險中強制逃生
   if (isPosDangerous(npc, danger)) {
     npc.aiState = '逃跑';
-
     let needEscape = !npc.path || npc.path.length === 0;
     if (!needEscape) {
       const last = npc.path[npc.path.length - 1];
-      if (danger[last.row][last.col] || blockedSet.has(`${last.col},${last.row}`)) {
-        needEscape = true;
-      }
+      if (danger[last.row * COLS + last.col] || blockedSet.has(last.row * COLS + last.col)) needEscape = true;
       const next = npc.path[0];
       if (bubbles.some(b => b.col === next.col && b.row === next.row) &&
-          !(npc.passBubble && npc.passBubble.col === next.col && npc.passBubble.row === next.row)) {
-        needEscape = true;
-      }
+          !(npc.passBubble && npc.passBubble.col === next.col && npc.passBubble.row === next.row)) needEscape = true;
     }
-
     if (needEscape) {
       const ep = findEscapePath(col, row, danger, blockedSet);
       if (ep.length > 1) npc.path = ep.slice(1);
     }
-
     followGridPath(npc, dt);
     return;
   }
-
-  if (!centered) {
-    followGridPath(npc, dt);
-    return;
-  }
-
+  if (!centered) { followGridPath(npc, dt); return; }
   npc.thinkTimer -= dt;
-  if (npc.thinkTimer > 0 && npc.path.length > 0) {
-    followGridPath(npc, dt);
-    return;
-  }
+  if (npc.thinkTimer > 0 && npc.path.length > 0) { followGridPath(npc, dt); return; }
   npc.thinkTimer = 0.12;
 
+  // 2. 玩家被困 → 主動踩泡
+  const trappedPlayer = entities.find(e => e.isPlayer && e.alive && e.state === 'trapped');
+  if (trappedPlayer) {
+    const ec = Math.floor(trappedPlayer.x / TILE), er = Math.floor(trappedPlayer.y / TILE);
+    const path = findSafePath(col, row, (c, r) => Math.abs(c - ec) + Math.abs(r - er) <= 1, danger, blockedSet);
+    if (path.length > 1) {
+      npc.path = path.slice(1);
+      npc.aiState = '踩泡！';
+      followGridPath(npc, dt);
+      return;
+    }
+  }
+
+  // 3. 攻擊目標
   if (npc.activeBubbles < npc.bubbleLimit && hasAttackTarget(npc, col, row)) {
-    const escapePath = canPlaceBombSafely(npc, col, row);
+    const escapePath = canPlaceBombSafely(npc, col, row, blockedSet);
     if (escapePath) {
       const b = placeBubble(npc);
       if (b) {
@@ -591,175 +560,129 @@ function updateAI(npc, dt) {
     }
   }
 
+  // 4. 撿道具
   if (items.length > 0) {
-    const path = findSafePath(col, row, (c, r) =>
-      items.some(it => it.col === c && it.row === r), danger, blockedSet);
-    if (path.length > 1) {
-      npc.path = path.slice(1);
-      npc.aiState = '撿道具';
-      followGridPath(npc, dt);
-      return;
-    }
+    const path = findSafePath(col, row, (c, r) => items.some(it => it.col === c && it.row === r), danger, blockedSet);
+    if (path.length > 1) { npc.path = path.slice(1); npc.aiState = '撿道具'; followGridPath(npc, dt); return; }
   }
 
-  const enemies = entities.filter(e => e.alive && e !== npc)
+  // 5. 追敵人
+  const enemies = entities.filter(e => e.alive && e !== npc && e.state === 'free')
     .sort((a, b) => (b.isPlayer ? 1 : 0) - (a.isPlayer ? 1 : 0));
-
   if (enemies.length > 0) {
     const targetEnemy = enemies[0];
-    const ec = Math.floor(targetEnemy.x / TILE);
-    const er = Math.floor(targetEnemy.y / TILE);
-
-    const path = findSafePath(col, row, (c, r) =>
-      Math.abs(c - ec) + Math.abs(r - er) <= Math.min(2, npc.range),
-      danger, blockedSet);
-
-    if (path.length > 1) {
-      npc.path = path.slice(1);
-      npc.aiState = '追擊';
-      followGridPath(npc, dt);
-      return;
-    }
+    const ec = Math.floor(targetEnemy.x / TILE), er = Math.floor(targetEnemy.y / TILE);
+    const path = findSafePath(col, row, (c, r) => Math.abs(c - ec) + Math.abs(r - er) <= Math.min(2, npc.range), danger, blockedSet);
+    if (path.length > 1) { npc.path = path.slice(1); npc.aiState = '追擊'; followGridPath(npc, dt); return; }
   }
 
+  // 6. 找箱
   const boxPath = findSafePath(col, row, (c, r) => {
-    for (let [dc, dr] of DIRS) {
+    for (const [dc, dr] of DIRS) {
       const nc = c + dc, nr = r + dr;
       if (nc > 0 && nc < COLS - 1 && nr > 0 && nr < ROWS - 1 && grid[nr][nc] === 2) return true;
     }
     return false;
   }, danger, blockedSet);
+  if (boxPath.length > 1) { npc.path = boxPath.slice(1); npc.aiState = '炸箱'; followGridPath(npc, dt); return; }
 
-  if (boxPath.length > 1) {
-    npc.path = boxPath.slice(1);
-    npc.aiState = '炸箱';
-    followGridPath(npc, dt);
-    return;
-  }
-
+  // 7. 巡邏
   const free = [];
-  for (let [dc, dr] of DIRS) {
+  for (const [dc, dr] of DIRS) {
     const nc = col + dc, nr = row + dr;
     if (nc > 0 && nc < COLS - 1 && nr > 0 && nr < ROWS - 1 &&
-        grid[nr][nc] === 0 && !danger[nr][nc] &&
-        !blockedSet.has(`${nc},${nr}`) &&
-        !bubbles.some(b => b.col === nc && b.row === nr)) {
-      free.push({ col: nc, row: nr });
-    }
+        grid[nr][nc] === 0 && !danger[nr * COLS + nc] &&
+        !blockedSet.has(nr * COLS + nc) &&
+        !bubbles.some(b => b.col === nc && b.row === nr)) free.push({ col: nc, row: nr });
   }
-  if (free.length > 0) {
-    npc.path = [free[Math.floor(Math.random() * free.length)]];
-    npc.aiState = '巡邏';
-    followGridPath(npc, dt);
-  }
+  if (free.length > 0) { npc.path = [free[Math.floor(Math.random() * free.length)]]; npc.aiState = '巡邏'; followGridPath(npc, dt); }
 }
 
-// 鍵盤
+// ===== 玩家輸入 =====
 const keys = {};
 window.addEventListener('keydown', e => {
   if (['ArrowUp','ArrowDown','ArrowLeft','ArrowRight','Space'].includes(e.code)) e.preventDefault();
   keys[e.code] = true;
-  if (e.code === 'Space' && player && player.alive) placeBubble(player);
+  if (e.code === 'Space' && player && player.alive && gameState === 'playing') placeBubble(player);
   if (e.code === 'KeyF') toggleFullscreen();
 });
 window.addEventListener('keyup', e => { keys[e.code] = false; });
 
-// USB 搖桿
-let gamepadPrevButtons = [];
+// ===== Gamepad =====
+let gamepadPrev = {};
 function pollGamepad() {
   const pads = navigator.getGamepads ? navigator.getGamepads() : [];
   let gp = null;
-  for (let p of pads) {
-    if (p && p.connected) { gp = p; break; }
-  }
+  for (const p of pads) if (p && p.connected) { gp = p; break; }
   const statusEl = document.getElementById('gamepad-status');
-  if (!gp) {
-    statusEl.innerText = '搖桿：未偵測（按任意鍵喚醒）';
-    return { dx: 0, dy: 0 };
-  }
-
+  if (!gp) { statusEl.innerText = '搖桿：未偵測（按任意鍵喚醒）'; return { dx: 0, dy: 0 }; }
   statusEl.innerText = `搖桿：已連接 (${gp.id.slice(0, 18)}...)`;
-
   const deadzone = 0.35;
   let dx = 0, dy = 0;
-  const ax = gp.axes[0] || 0;
-  const ay = gp.axes[1] || 0;
+  const ax = gp.axes[0] || 0, ay = gp.axes[1] || 0;
   if (Math.abs(ax) > deadzone) dx = Math.sign(ax);
   if (Math.abs(ay) > deadzone) dy = Math.sign(ay);
-
-  const btn = (i) => gp.buttons[i] && gp.buttons[i].pressed;
-
-  if (btn(14) || btn(12)) dx = -1;
-  if (btn(15) || btn(13)) dx = 1;
-  if (btn(12) || btn(13)) dy = 0;
-  if (btn(14) || btn(15)) dx = dx;
-
-  // 十字鍵優先覆蓋方向
+  const btn = i => gp.buttons[i] && gp.buttons[i].pressed;
   if (btn(12)) { dy = -1; dx = 0; }
-  if (btn(13)) { dy = 1; dx = 0; }
-  if (btn(14)) { dx = -1; dy = 0; }
-  if (btn(15)) { dx = 1; dy = 0; }
+  else if (btn(13)) { dy = 1; dx = 0; }
+  else if (btn(14)) { dx = -1; dy = 0; }
+  else if (btn(15)) { dx = 1; dy = 0; }
 
-  // 放水球：A / B / X / Y 的按鍵上升緣
   const actionPressed = btn(0) || btn(1) || btn(2) || btn(3);
-  const prevAction = gamepadPrevButtons[0] || false;
-  if (actionPressed && !prevAction && player && player.alive) {
-    placeBubble(player);
-  }
+  if (actionPressed && !gamepadPrev.action && player && player.alive && gameState === 'playing') placeBubble(player);
+  gamepadPrev.action = actionPressed;
 
-  // Start 重開
   const startPressed = btn(9);
-  const prevStart = gamepadPrevButtons[9] || false;
-  if (startPressed && !prevStart && gameOver) {
-    initGame();
-  }
-
-  gamepadPrevButtons[0] = actionPressed;
-  gamepadPrevButtons[9] = startPressed;
-
+  if (startPressed && !gamepadPrev.start && gameState === 'ended') initGame();
+  gamepadPrev.start = startPressed;
   return { dx, dy };
 }
 
 function movePlayer(ent, dx, dy, dt) {
-  if (!ent.alive || gameOver) return;
+  if (!ent.alive || gameOver || ent.state !== 'free') return;
   const len = Math.hypot(dx, dy);
   if (len === 0) return;
   dx /= len; dy /= len;
   if (dx !== 0) ent.facing = dx > 0 ? 1 : -1;
-
   const dist = ent.speed * dt;
   if (canMove(ent, ent.x + dx * dist, ent.y)) ent.x += dx * dist;
   if (canMove(ent, ent.x, ent.y + dy * dist)) ent.y += dy * dist;
-
-  const centerX = (Math.floor(ent.x / TILE) + 0.5) * TILE;
-  const centerY = (Math.floor(ent.y / TILE) + 0.5) * TILE;
-  const alignSpeed = ent.speed * dt;
+  const cx = (Math.floor(ent.x / TILE) + 0.5) * TILE;
+  const cy = (Math.floor(ent.y / TILE) + 0.5) * TILE;
+  const align = ent.speed * dt;
   if (dx !== 0 && dy === 0) {
-    const diff = centerY - ent.y;
-    if (Math.abs(diff) < TILE * 0.48 && Math.abs(diff) > 0.5) {
-      ent.y += Math.sign(diff) * Math.min(Math.abs(diff), alignSpeed);
-    }
+    const diff = cy - ent.y;
+    if (Math.abs(diff) < TILE * 0.48 && Math.abs(diff) > 0.5) ent.y += Math.sign(diff) * Math.min(Math.abs(diff), align);
   } else if (dy !== 0 && dx === 0) {
-    const diff = centerX - ent.x;
-    if (Math.abs(diff) < TILE * 0.48 && Math.abs(diff) > 0.5) {
-      ent.x += Math.sign(diff) * Math.min(Math.abs(diff), alignSpeed);
-    }
+    const diff = cx - ent.x;
+    if (Math.abs(diff) < TILE * 0.48 && Math.abs(diff) > 0.5) ent.x += Math.sign(diff) * Math.min(Math.abs(diff), align);
   }
-
-  if (ent.passBubble && !overlapsBubble(ent.x, ent.y, ent.radius, ent.passBubble)) {
-    ent.passBubble = null;
-  }
+  if (ent.passBubble && !overlapsBubble(ent.x, ent.y, ent.radius, ent.passBubble)) ent.passBubble = null;
   pickupItem(ent);
 }
 
+// ===== 更新 =====
 function update(dt) {
-  if (gameOver) return;
+  if (gameState === 'countdown') {
+    countdownTimer -= dt;
+    const sec = Math.ceil(countdownTimer);
+    if (sec !== lastTickSec && sec > 0) { sfx.tick(); lastTickSec = sec; }
+    if (countdownTimer <= 0) {
+      gameState = 'playing';
+      startFlashTimer = 0.5;
+      sfx.go();
+      document.getElementById('status').innerText = '遊戲進行中';
+    }
+    return;
+  }
+  if (gameState === 'ended') return;
+  if (startFlashTimer > 0) startFlashTimer -= dt;
 
   timeLeft -= dt;
   if (timeLeft <= 0) {
-    timeLeft = 0;
-    gameOver = true;
+    timeLeft = 0; gameOver = true; gameState = 'ended';
     document.getElementById('status').innerText = '時間到！結束';
+    sfx.lose();
   }
   const m = String(Math.floor(timeLeft / 60)).padStart(2,'0');
   const s = String(Math.floor(timeLeft % 60)).padStart(2,'0');
@@ -767,56 +690,69 @@ function update(dt) {
 
   const pad = pollGamepad();
 
-  if (player.alive && !gameOver) {
+  // 玩家移動
+  if (player.alive && player.state === 'free' && !gameOver) {
     let dx = 0, dy = 0;
     if (keys['KeyA'] || keys['ArrowLeft']) dx -= 1;
     if (keys['KeyD'] || keys['ArrowRight']) dx += 1;
     if (keys['KeyW'] || keys['ArrowUp']) dy -= 1;
     if (keys['KeyS'] || keys['ArrowDown']) dy += 1;
-
-    if (dx === 0 && dy === 0 && (pad.dx !== 0 || pad.dy !== 0)) {
-      dx = pad.dx;
-      dy = pad.dy;
-    }
-
-    if (dx !== 0 && dy !== 0) {
-      if (dx !== 0) dy = 0;
-      else dx = 0;
-    }
+    if (dx === 0 && dy === 0 && (pad.dx !== 0 || pad.dy !== 0)) { dx = pad.dx; dy = pad.dy; }
+    if (dx !== 0 && dy !== 0) { if (dx !== 0) dy = 0; }
     if (dx !== 0 || dy !== 0) movePlayer(player, dx, dy, dt);
   }
 
-  for (let ent of entities) {
-    if (!ent.isPlayer) updateAI(ent, dt);
-  }
+  // 共享 danger map 給所有 AI
+  const danger = computeDangerMap();
+  const blockedSet = getBlockedExplosionSet();
+  for (const ent of entities) if (!ent.isPlayer) updateAI(ent, dt, danger, blockedSet);
 
-  for (let b of [...bubbles]) {
-    b.timer -= dt;
-    if (b.timer <= 0) triggerExplosion(b);
-  }
-
-  for (let ex of explosions) ex.timer -= dt;
+  // 水球倒數
+  for (const b of [...bubbles]) { b.timer -= dt; if (b.timer <= 0) triggerExplosion(b); }
+  for (const ex of explosions) ex.timer -= dt;
   explosions = explosions.filter(ex => ex.timer > 0);
 
-  const blastCells = new Set();
-  for (let ex of explosions) {
-    for (let cell of ex.cells) blastCells.add(`${cell.col},${cell.row}`);
+  // 傷害：爆炸命中 → 進入 trapped 或死亡
+  const blastSet = new Set();
+  for (const ex of explosions) for (const cell of ex.cells) blastSet.add(cell.row * COLS + cell.col);
+  for (const ent of entities) {
+    if (!ent.alive) continue;
+    const pts = [[ent.x,ent.y],[ent.x-ent.radius,ent.y-ent.radius],[ent.x+ent.radius,ent.y-ent.radius],[ent.x-ent.radius,ent.y+ent.radius],[ent.x+ent.radius,ent.y+ent.radius]];
+    let hit = false;
+    for (const [px, py] of pts) {
+      const cc = Math.floor(px / TILE), rr = Math.floor(py / TILE);
+      if (blastSet.has(rr * COLS + cc)) { hit = true; break; }
+    }
+    if (hit) {
+      if (ent.state === 'free') {
+        ent.state = 'trapped';
+        ent.trapTimer = TRAP_TIME;
+        ent.path = [];
+        if (ent.isPlayer) sfx.trap();
+      } else if (ent.state === 'trapped') {
+        ent.alive = false; ent.state = 'dead';
+        if (ent.isPlayer) sfx.kill();
+      }
+    }
   }
 
-  for (let ent of entities) {
-    if (!ent.alive) continue;
-    const pts = [
-      [ent.x, ent.y],
-      [ent.x - ent.radius, ent.y - ent.radius],
-      [ent.x + ent.radius, ent.y - ent.radius],
-      [ent.x - ent.radius, ent.y + ent.radius],
-      [ent.x + ent.radius, ent.y + ent.radius]
-    ];
-    for (let [px, py] of pts) {
-      const cc = Math.floor(px / TILE);
-      const rr = Math.floor(py / TILE);
-      if (blastCells.has(`${cc},${rr}`)) {
-        ent.alive = false;
+  // trapped 計時 + 踩破判定
+  for (const ent of entities) {
+    if (!ent.alive || ent.state !== 'trapped') continue;
+    ent.trapTimer -= dt;
+    if (ent.trapTimer <= 0) {
+      ent.alive = false; ent.state = 'dead';
+      if (ent.isPlayer) sfx.kill();
+      continue;
+    }
+    // 任何 free 角色靠近 → 踩破
+    for (const other of entities) {
+      if (other === ent || !other.alive || other.state !== 'free') continue;
+      if (!other.isPlayer && !ent.isPlayer) continue; // NPC 不踩 NPC
+      const dx = other.x - ent.x, dy = other.y - ent.y;
+      if (dx * dx + dy * dy <= (TILE * 1.1) * (TILE * 1.1)) {
+        ent.alive = false; ent.state = 'dead';
+        if (ent.isPlayer) sfx.kill();
         break;
       }
     }
@@ -824,103 +760,78 @@ function update(dt) {
 
   updatePlayerList();
 
-  const aliveEntities = entities.filter(e => e.alive);
+  const aliveList = entities.filter(e => e.alive);
   if (!gameOver) {
     if (!player.alive) {
-      gameOver = true;
-      document.getElementById('status').innerText = '你被炸到了！挑戰失敗';
-    } else if (aliveEntities.length === 1 && player.alive) {
-      gameOver = true;
+      gameOver = true; gameState = 'ended';
+      document.getElementById('status').innerText = '你被淘汰了！挑戰失敗';
+      sfx.lose();
+    } else if (aliveList.length === 1 && player.alive) {
+      gameOver = true; gameState = 'ended';
       document.getElementById('status').innerText = '🎉 其他 NPC 全滅！你贏了！';
+      sfx.win();
     }
   }
 }
 
 function updatePlayerList() {
-  document.getElementById('player-list').innerHTML = entities.map(e =>
-    `<div class="player-tag" style="color:${e.alive ? '#fff' : '#ff8a80'}">
-      ${e.name}：${e.alive ? `存活 [${e.aiState}]` : '淘汰'} (B${e.bubbleLimit}/R${e.range})
-    </div>`
-  ).join('');
+  document.getElementById('player-list').innerHTML = entities.map(e => {
+    let st = '存活';
+    if (!e.alive) st = '淘汰';
+    else if (e.state === 'trapped') st = `困住${Math.ceil(e.trapTimer)}s`;
+    else st = `存活[${e.aiState}]`;
+    return `<div class="player-tag" style="color:${e.alive ? '#fff' : '#ff8a80'}">
+      ${e.name}：${st} (B${e.bubbleLimit}/R${e.range})
+    </div>`;
+  }).join('');
 }
 
+// ===== 渲染 =====
 function draw() {
-  ctx.clearRect(0, 0, canvas.width, canvas.height);
+  ctx.setTransform(DPR, 0, 0, DPR, 0, 0);
+  ctx.clearRect(0, 0, 600, 520);
+  ctx.drawImage(bgCanvas, 0, 0, 600, 520);
 
+  // 木箱（每幀畫，可被炸）
   for (let r = 0; r < ROWS; r++) {
     for (let c = 0; c < COLS; c++) {
-      ctx.fillStyle = c === 7
-        ? ((r + c) % 2 === 0 ? '#9e9e9e' : '#8a8a8a')
-        : ((r + c) % 2 === 0 ? '#8fd14f' : '#7bc043');
-      ctx.fillRect(c * TILE, r * TILE, TILE, TILE);
-    }
-  }
-
-  ctx.strokeStyle = 'rgba(255,255,255,0.7)';
-  ctx.lineWidth = 3;
-  ctx.setLineDash([10, 10]);
-  ctx.beginPath();
-  ctx.moveTo((7 + 0.5) * TILE, 0);
-  ctx.lineTo((7 + 0.5) * TILE, canvas.height);
-  ctx.stroke();
-  ctx.setLineDash([]);
-
-  for (let r = 0; r < ROWS; r++) {
-    for (let c = 0; c < COLS; c++) {
+      if (grid[r][c] !== 2) continue;
       const x = c * TILE, y = r * TILE;
-      if (grid[r][c] === 1) {
-        ctx.fillStyle = '#1b5e20';
-        ctx.fillRect(x + 4, y + 4, TILE - 8, TILE - 8);
-        ctx.fillStyle = '#388e3c';
-        ctx.beginPath();
-        ctx.arc(x + TILE/2, y + TILE/2, TILE/2 - 6, 0, Math.PI*2);
-        ctx.fill();
-      } else if (grid[r][c] === 2) {
-        ctx.fillStyle = '#d49b27';
-        ctx.fillRect(x + 3, y + 3, TILE - 6, TILE - 6);
-        ctx.strokeStyle = '#8d5b0d';
-        ctx.lineWidth = 3;
-        ctx.strokeRect(x + 4, y + 4, TILE - 8, TILE - 8);
-        ctx.beginPath();
-        ctx.moveTo(x + 6, y + 6); ctx.lineTo(x + TILE - 6, y + TILE - 6);
-        ctx.moveTo(x + TILE - 6, y + 6); ctx.lineTo(x + 6, y + TILE - 6);
-        ctx.stroke();
-      }
+      ctx.fillStyle = '#d49b27';
+      ctx.fillRect(x + 3, y + 3, TILE - 6, TILE - 6);
+      ctx.strokeStyle = '#8d5b0d';
+      ctx.lineWidth = 3;
+      ctx.strokeRect(x + 4, y + 4, TILE - 8, TILE - 8);
+      ctx.beginPath();
+      ctx.moveTo(x + 6, y + 6); ctx.lineTo(x + TILE - 6, y + TILE - 6);
+      ctx.moveTo(x + TILE - 6, y + 6); ctx.lineTo(x + 6, y + TILE - 6);
+      ctx.stroke();
     }
   }
 
-  for (let it of items) {
-    const cx = (it.col + 0.5) * TILE;
-    const cy = (it.row + 0.5) * TILE;
+  // 道具
+  for (const it of items) {
+    const cx = (it.col + 0.5) * TILE, cy = (it.row + 0.5) * TILE;
     ctx.fillStyle = it.type === 'bomb' ? '#ff5252' : it.type === 'range' ? '#ffd740' : '#69f0ae';
-    ctx.beginPath();
-    ctx.arc(cx, cy, 9, 0, Math.PI*2);
-    ctx.fill();
-    ctx.fillStyle = '#000';
-    ctx.font = 'bold 11px sans-serif';
-    ctx.textAlign = 'center';
+    ctx.beginPath(); ctx.arc(cx, cy, 9, 0, Math.PI * 2); ctx.fill();
+    ctx.fillStyle = '#000'; ctx.font = 'bold 11px sans-serif'; ctx.textAlign = 'center';
     ctx.fillText(it.type === 'bomb' ? 'B' : it.type === 'range' ? 'R' : 'S', cx, cy + 4);
   }
 
-  for (let b of bubbles) {
-    const cx = (b.col + 0.5) * TILE;
-    const cy = (b.row + 0.5) * TILE;
+  // 水球
+  for (const b of bubbles) {
+    const cx = (b.col + 0.5) * TILE, cy = (b.row + 0.5) * TILE;
     const pulse = 1 + Math.sin(performance.now() / 90) * 0.08;
     ctx.fillStyle = 'rgba(80, 200, 255, 0.85)';
-    ctx.beginPath();
-    ctx.arc(cx, cy, (TILE/2 - 7) * pulse, 0, Math.PI*2);
-    ctx.fill();
-    ctx.strokeStyle = 'white';
-    ctx.lineWidth = 2;
-    ctx.stroke();
+    ctx.beginPath(); ctx.arc(cx, cy, (TILE/2 - 7) * pulse, 0, Math.PI * 2); ctx.fill();
+    ctx.strokeStyle = 'white'; ctx.lineWidth = 2; ctx.stroke();
     ctx.fillStyle = 'rgba(255,255,255,0.75)';
-    ctx.beginPath();
-    ctx.arc(cx - 6, cy - 6, 4, 0, Math.PI*2);
-    ctx.fill();
+    ctx.beginPath(); ctx.arc(cx - 6, cy - 6, 4, 0, Math.PI * 2); ctx.fill();
   }
 
-  for (let ex of explosions) {
-    for (let cell of ex.cells) {
+  // 爆炸
+  for (const ex of explosions) {
+    for (const cell of ex.cells) {
       const x = cell.col * TILE, y = cell.row * TILE;
       ctx.fillStyle = 'rgba(0, 229, 255, 0.75)';
       ctx.fillRect(x + 2, y + 2, TILE - 4, TILE - 4);
@@ -929,63 +840,104 @@ function draw() {
     }
   }
 
-  // 畫車車角色
-  for (let ent of entities) {
+  // 角色
+  for (const ent of entities) {
     if (!ent.alive) continue;
     const px = ent.x, py = ent.y;
-    const size = 38;
+    if (ent.state === 'trapped') {
+      const pulse = 1 + Math.sin(performance.now() / 150) * 0.05;
+      const r = 20 * pulse;
+      ctx.fillStyle = 'rgba(100, 200, 255, 0.65)';
+      ctx.beginPath(); ctx.arc(px, py, r, 0, Math.PI * 2); ctx.fill();
+      ctx.strokeStyle = 'rgba(255, 255, 255, 0.9)';
+      ctx.lineWidth = 2.5; ctx.stroke();
+      ctx.fillStyle = 'rgba(255, 255, 255, 0.5)';
+      ctx.beginPath(); ctx.arc(px - 6, py - 6, 4, 0, Math.PI * 2); ctx.fill();
+    }
+    const size = ent.state === 'trapped' ? 26 : 38;
     const img = carSprites[ent.id];
-
     ctx.save();
     ctx.translate(px, py);
     if (ent.facing < 0) ctx.scale(-1, 1);
-    if (img && img.complete) {
-      ctx.drawImage(img, -size/2, -size/2, size, size);
-    } else {
-      ctx.fillStyle = ent.color.body;
-      ctx.beginPath();
-      ctx.arc(0, 0, ent.radius, 0, Math.PI*2);
-      ctx.fill();
-    }
+    if (img && img.complete) ctx.drawImage(img, -size/2, -size/2, size, size);
+    else { ctx.fillStyle = ent.color.body; ctx.beginPath(); ctx.arc(0, 0, ent.radius, 0, Math.PI*2); ctx.fill(); }
     ctx.restore();
+    if (ent.state === 'trapped') {
+      ctx.fillStyle = '#fff';
+      ctx.font = 'bold 12px sans-serif';
+      ctx.textAlign = 'center';
+      ctx.fillText(Math.ceil(ent.trapTimer), px, py - 24);
+    } else {
+      ctx.fillStyle = 'white';
+      ctx.font = 'bold 11px sans-serif';
+      ctx.textAlign = 'center';
+      ctx.fillText(ent.name, px, py - 22);
+    }
+  }
 
-    ctx.fillStyle = 'white';
-    ctx.font = 'bold 11px sans-serif';
-    ctx.textAlign = 'center';
-    ctx.fillText(ent.name, px, py - 22);
+  // 倒數 / START 動畫
+  if (gameState === 'countdown') {
+    ctx.save();
+    ctx.fillStyle = 'rgba(0,0,0,0.45)';
+    ctx.fillRect(0, 0, 600, 520);
+    ctx.fillStyle = '#ffeb3b';
+    ctx.font = 'bold 120px sans-serif';
+    ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+    ctx.fillText(String(Math.ceil(countdownTimer)), 300, 260);
+    ctx.restore();
+  } else if (startFlashTimer > 0) {
+    ctx.save();
+    ctx.fillStyle = 'rgba(0,0,0,0.35)';
+    ctx.fillRect(0, 0, 600, 520);
+    ctx.fillStyle = '#4caf50';
+    ctx.font = 'bold 110px sans-serif';
+    ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+    ctx.fillText('START!', 300, 260);
+    ctx.restore();
+  } else if (gameState === 'ended') {
+    ctx.save();
+    ctx.fillStyle = 'rgba(0,0,0,0.5)';
+    ctx.fillRect(0, 0, 600, 520);
+    ctx.fillStyle = player.alive ? '#4caf50' : '#ff5252';
+    ctx.font = 'bold 60px sans-serif';
+    ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+    ctx.fillText(player.alive ? 'WIN!' : 'LOSE', 300, 260);
+    ctx.restore();
   }
 }
 
-// 全螢幕
+// ===== 全螢幕 =====
 function toggleFullscreen() {
   const el = document.documentElement;
   if (!document.fullscreenElement) {
-    el.requestFullscreen().then(() => {
-      document.getElementById('fs-btn').innerText = '退出全螢幕';
-    }).catch(() => {});
+    el.requestFullscreen().then(() => { document.getElementById('fs-btn').innerText = '退出全螢幕'; }).catch(() => {});
   } else {
-    document.exitFullscreen().then(() => {
-      document.getElementById('fs-btn').innerText = '全螢幕';
-    });
+    document.exitFullscreen().then(() => { document.getElementById('fs-btn').innerText = '全螢幕'; });
   }
 }
 document.addEventListener('fullscreenchange', () => {
-  document.getElementById('fs-btn').innerText =
-    document.fullscreenElement ? '退出全螢幕' : '全螢幕';
+  document.getElementById('fs-btn').innerText = document.fullscreenElement ? '退出全螢幕' : '全螢幕';
 });
-
 window.addEventListener('gamepadconnected', e => {
-  document.getElementById('gamepad-status').innerText =
-    `搖桿：已連接 (${e.gamepad.id.slice(0, 18)}...)`;
+  document.getElementById('gamepad-status').innerText = `搖桿：已連接 (${e.gamepad.id.slice(0, 18)}...)`;
 });
 window.addEventListener('gamepaddisconnected', () => {
   document.getElementById('gamepad-status').innerText = '搖桿：已斷開';
 });
 
+// ===== 固定時間步長主循環 =====
+let accumulator = 0;
+let lastTime = 0;
+
 function loop(now) {
-  const dt = Math.min((now - lastTime) / 1000, 0.05);
+  if (!lastTime) lastTime = now;
+  const elapsed = Math.min((now - lastTime) / 1000, 0.1);
   lastTime = now;
-  update(dt);
+  accumulator += elapsed;
+  while (accumulator >= FIXED_DT) {
+    update(FIXED_DT);
+    accumulator -= FIXED_DT;
+  }
   draw();
   requestAnimationFrame(loop);
 }
