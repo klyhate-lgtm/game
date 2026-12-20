@@ -359,7 +359,7 @@
   content: "✓ ";
   color: #fffbe8;
   font-weight: 900;
-}}
+}
 
   /* 戰報彈窗 */
   .battle-modal {
@@ -1953,6 +1953,19 @@ function createNewGame(fid, difficulty, scenarioId) {
       if (S.factions[efid]) S.factions[efid].eliminated = true;
     });
   }
+  Object.values(S.officers).forEach(o => {
+    if (o.dead || !o.faction) return;
+    const f = S.factions[o.faction];
+    if (!f || f.eliminated) {
+      o.faction = null;
+      o.loyalty = 0;
+      return;
+    }
+    if (!o.city || !S.cities[o.city] || S.cities[o.city].owner !== o.faction) {
+      const fCities = ownedCities(o.faction);
+      if (fCities.length) o.city = fCities[0].id;
+    }
+  });
   addLog(`【${S.factions[fid].name}】勢力，群雄割據，天下待定。`, 'sys');
   addLog(`📜 劇本：${scenario.name} — ${scenario.desc}`, 'sys');
   addLog('軍師將為您提供招募與出征的成功率預估。', 'sys');
@@ -2563,7 +2576,7 @@ function checkFactionElimination() {
     }
   });
 }
-function doBattle(attId, defId, attTroops, isPlayerAttack, scheme) {
+function doBattle(attId, defId, attTroops, isPlayerAttack, scheme, skipAttLoss = false) {
   const from = S.cities[attId], to = S.cities[defId];
   const fAtt = getFaction(from.owner), fDef = getFaction(to.owner);
   const preData = {
@@ -2723,7 +2736,9 @@ function doBattle(attId, defId, attTroops, isPlayerAttack, scheme) {
     defLoss = Math.floor(preData.defTroops * (0.1 + ratio * 0.35));
     survivors = Math.max(100, preData.defTroops - defLoss);
   }
-  from.troops -= attLoss;
+  if (!skipAttLoss) {
+    from.troops = Math.max(0, from.troops - attLoss);
+  }
   if (occupied) {
     const oldOwner = to.owner;
     to.owner = from.owner;
@@ -3155,8 +3170,12 @@ function doEndTurn() {
     checkLoyaltyDefection();
     // 历史事件触发（有 choices 的延迟到回合结束后弹窗）
     const logCountBefore = S.logs.length;
+    if (!S.triggeredEvents) S.triggeredEvents = [];
     HISTORICAL_EVENTS.forEach(ev => {
+      if (S.scenario !== 's190') return;
+      if (S.triggeredEvents.includes(ev.id)) return;
       if (S.turn + 1 === ev.turn) {
+        S.triggeredEvents.push(ev.id);
         if (ev.choices && ev.choices.length) {
           pendingChoices.push(ev);
         } else {
@@ -3310,8 +3329,10 @@ function doEndTurn() {
     });
 
     ownedCities(S.playerId).forEach(c => { c.actions = getCityActions(c); });
+    if (isAutoPlay) runQuickDomestic();
     S.weather = rollWeather();
-	S.turn++;
+    const finishedTurn = S.turn;
+    S.turn++;
     if (S.turn - S.autoSaveTurn >= 10) {
       S.autoSaveTurn = S.turn;
       try { S.version = SAVE_VERSION; localStorage.setItem(AUTO_SAVE_KEY, JSON.stringify(S)); } catch (e) {}
@@ -3326,7 +3347,7 @@ function doEndTurn() {
     } else if (enemies.length === 0) {
       S.over = true;
       $('#overlayTitle').textContent = '天下統一';
-      $('#overlayDesc').textContent = `恭喜！第 ${S.turn} 回合，${f.name}統一了天下！`;
+      $('#overlayDesc').textContent = `恭喜！第 ${finishedTurn} 回合，${f.name}統一了天下！`;
       $('#endOverlay').classList.remove('hidden');
     }
 	checkAchievements();
@@ -3452,7 +3473,8 @@ function readSaveMeta(key) {
     if (!raw) return null;
     const data = JSON.parse(raw);
     const turn = data.turn || 1;
-    const year = 190 + Math.floor((turn - 1) / 12);
+    const startYear = data.startYear || 190;
+    const year = startYear + Math.floor((turn - 1) / 12);
     const fname = (data.factions && data.factions[data.playerId] && data.factions[data.playerId].name) || '?';
     return { turn, year, faction: fname, time: data.autoSaveTurn || 0 };
   } catch (e) { return null; }
@@ -3514,26 +3536,33 @@ function openCombinedAttackModal(fromId, targetId) {
   }
   overlay.querySelector('#combinedBody').innerHTML = html;
   overlay.querySelector('#combinedCancel').onclick = () => overlay.classList.add('hidden');
-  overlay.querySelector('#combinedGo').onclick = () => {
+overlay.querySelector('#combinedGo').onclick = () => {
     overlay.classList.add('hidden');
-    // 各城扣兵 + 扣 1 行动
+    // 各城先扣除出征兵力 + 扣 1 行動（最低為 0）
     plan.forEach(p => {
-      p.city.troops -= p.send;
+      p.city.troops = Math.max(0, p.city.troops - p.send);
       p.city.actions = Math.max(0, (p.city.actions || 0) - 1);
     });
     addLog(`🚩 聯合進攻！${plan.map(p => p.city.name).join('、')} 共出動 ${totalTroops.toLocaleString()} 兵攻打【${target.name}】`, 'war');
-    // 用出兵最多的城的元数据当主战场（但兵已扣）
-    // 用 fromId 挂主将，但传 totalTroops
+    // 用出兵最多的城當主將來源，並告訴 doBattle 不要再扣一次兵
     const mainCity = plan.sort((a, b) => b.send - a.send)[0].city;
-    // 因为各城兵力已扣，doBattle 会再从 from.troops 扣 attLoss。所以把 mainCity.troops 临时补回
-    mainCity.troops += plan.find(p => p.city.id === mainCity.id).send;
-    doBattle(mainCity.id, targetId, totalTroops, true, '');
+    const result = doBattle(mainCity.id, targetId, totalTroops, true, '', true);
+    // 若戰敗沒攻下，把存活下來的兵按原本出兵比例退回各城
+    if (result && !result.occupied && totalTroops > 0) {
+      const remain = Math.max(0, result.attSurvive || 0);
+      plan.forEach(p => {
+        const back = Math.floor(remain * (p.send / totalTroops));
+        p.city.troops += back;
+      });
+    }
     renderAll();
   };
   overlay.classList.remove('hidden');
   SFX.click();
 }
+let saveModalMode = 'save';
 function openSaveModal(mode) {
+  saveModalMode = mode;
   let overlay = $('#saveModalOverlay');
   if (!overlay) {
     overlay = document.createElement('div');
@@ -3552,11 +3581,15 @@ function openSaveModal(mode) {
       const slot = e.target.closest('.save-slot');
       if (!slot) return;
       const idx = parseInt(slot.dataset.idx, 10);
-      if (mode === 'save') {
+      if (saveModalMode === 'save') {
         saveGame(idx);
         overlay.classList.add('hidden');
       } else {
         if (loadGame(idx)) {
+          pendingChoices = [];
+          isProcessingTurn = false;
+          $('#endTurn').disabled = false;
+          $('#saveBtn').disabled = false;
           overlay.classList.add('hidden');
           $('#startOverlay').classList.add('hidden');
           renderAll();
@@ -3624,24 +3657,6 @@ function loadGame(slot) {
 }
 function hasAnySave() {
   return SAVE_SLOTS.some(k => localStorage.getItem(k)) || localStorage.getItem(AUTO_SAVE_KEY);
-}
-function chooseSaveSlot() {
-  const slots = SAVE_SLOTS.map((k, i) => `${i + 1}: ${localStorage.getItem(k) ? '已有存檔' : '空'}`).join('　');
-  const s = prompt(`選擇存檔槽位 (1/2/3)\n${slots}`, '1');
-  if (s === null) return null;
-  const n = parseInt(s, 10);
-  if (n >= 1 && n <= 3) return n - 1;
-  return null;
-}
-function chooseLoadSlot() {
-  const slots = SAVE_SLOTS.map((k, i) => `${i + 1}: ${localStorage.getItem(k) ? '有存檔' : '空'}`).join('　');
-  const autoHas = localStorage.getItem(AUTO_SAVE_KEY) ? 'A: 自動存檔' : '';
-  const s = prompt(`選擇讀取槽位 (1/2/3${autoHas ? '，A 自動存檔' : ''})\n${slots}${autoHas ? '　' + autoHas : ''}`, '1');
-  if (s === null) return null;
-  if (s.toUpperCase() === 'A') return -1;
-  const n = parseInt(s, 10);
-  if (n >= 1 && n <= 3) return n - 1;
-  return null;
 }
 
 /* ============ 事件 ============ */
@@ -3968,14 +3983,12 @@ function bindEvents() {
   });
   $('#tabContent').addEventListener('click', e => {
     const btn = e.target.closest('[data-act]');
-    if (!btn) return;
-    handleAction(btn.dataset.act, btn);
-  });
-  $('#tabContent').addEventListener('click', e => {
+    if (btn) { handleAction(btn.dataset.act, btn); return; }
     const toggle = e.target.closest('[data-toggle]');
-    if (!toggle) return;
-    const row = document.querySelector(`[data-row="${toggle.dataset.toggle}"]`);
-    if (row) row.classList.toggle('open');
+    if (toggle) {
+      const row = document.querySelector(`[data-row="${toggle.dataset.toggle}"]`);
+      if (row) row.classList.toggle('open');
+    }
   });
   $('#tabContent').addEventListener('input', e => {
     const slider = e.target;
@@ -4058,13 +4071,22 @@ function bindEvents() {
   document.addEventListener('keydown', e => {
     if (e.target.tagName === 'INPUT' || e.target.tagName === 'SELECT' || e.target.tagName === 'TEXTAREA') return;
     if (!S || S.over) return;
-    if (e.key === ' ') { e.preventDefault(); if (!isProcessingTurn) doEndTurn(); }
+    if (e.key === ' ') {
+      const anyModalOpen = Array.from(document.querySelectorAll('.overlay:not(.hidden)')).length > 0;
+      if (anyModalOpen) return;
+      e.preventDefault();
+      if (!isProcessingTurn) doEndTurn();
+    }
     else if (e.key === '1' || e.key === '2' || e.key === '3' || e.key === '4') {
       const tabs = ['domestic', 'military', 'officers', 'recruit'];
       S.tab = tabs[parseInt(e.key, 10) - 1];
       renderPanel();
     } else if (e.key === 'Escape') {
       closeBattle(); closeDiplo(); closeTech();
+      ['#powerOverlay', '#saveModalOverlay', '#combinedAttackOverlay'].forEach(sel => {
+        const el = $(sel);
+        if (el) el.classList.add('hidden');
+      });
     } else if (e.key === 'q' || e.key === 'Q') {
       runQuickDomestic();
     }
@@ -4111,6 +4133,12 @@ function openPowerOverview() {
   SFX.click();
 }
 
+function escapeHtml(s) {
+  return String(s).replace(/[&<>"']/g, c => ({
+    '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'
+  }[c]));
+}
+
 window.editPlayerFaction = function() {
   if (!S || S.over) return;
   const f = S.factions[S.playerId];
@@ -4124,9 +4152,9 @@ window.editPlayerFaction = function() {
     f.color = newColor.trim();
   }
   f.name = trimmed;
-  FACTION_LEADER[S.playerId] = f.isPlayer ? S.leaders[S.playerId] : FACTION_LEADER[S.playerId];
-  addLog(`✏ 勢力更名為【${f.name}】。`, 'sys');
-  toast(`已更名：${f.name}`);
+  FACTION_LEADER[S.playerId] = S.leaders[S.playerId];
+  addLog(`✏ 勢力更名為【${escapeHtml(f.name)}】。`, 'sys');
+  toast(`已更名：${trimmed}`);
   renderAll();
   if ($('#powerOverlay') && !$('#powerOverlay').classList.contains('hidden')) {
     renderPowerOverview();
@@ -4147,6 +4175,19 @@ function renderPowerOverview() {
       return { fid, name: f.name, color: f.color, cities: cs.length, troops: totalTroops, gold: Math.floor(f.gold), food: Math.floor(f.food), rel, relSt, isMe };
     })
     .sort((a, b) => b.cities - a.cities);
+  const ACH_META = {
+    cities5:'據地一州', cities10:'一方霸主', cities20:'三分天下', cities30:'九五之尊',
+    troops20k:'帶甲十萬', troops100k:'雄師百萬', officers5:'五子良將', officers15:'群賢畢至',
+    gold5k:'富甲一方', capital:'定鼎中原', tech3:'興學重教', kill1:'初露鋒芒',
+  };
+  const unlocked = (S.achievements || []).map(id => ACH_META[id] || id);
+  const achHtml = `
+    <div style="margin-top:14px;padding-top:10px;border-top:1px solid var(--border);">
+      <div style="font-size:12px;color:var(--gold);font-weight:bold;margin-bottom:6px;">🏆 已達成成就（${unlocked.length}/12）</div>
+      <div style="font-size:11px;color:var(--text);line-height:1.7;">
+        ${unlocked.length ? unlocked.map(n => `<span class="skill-tag" style="margin:2px;">${escapeHtml(n)}</span>`).join('') : '<span style="color:var(--muted);">尚未解鎖成就</span>'}
+      </div>
+    </div>`;
   const events = (S.majorEvents || []).slice(0, 20);
   const eventsHtml = events.length ? `
     <div style="margin-top:14px;padding-top:10px;border-top:1px solid var(--border);">
@@ -4165,7 +4206,7 @@ function renderPowerOverview() {
       <div class="diplo-row" style="${f.isMe ? 'border-color:var(--gold);background:rgba(212,169,78,0.08);' : ''}">
         <div class="diplo-faction" style="min-width:120px;">
           <span class="diplo-name" style="color:${f.color};">
-            ${f.isMe ? '👑 ' : ''}${f.name}
+            ${f.isMe ? '👑 ' : ''}${escapeHtml(f.name)}
           </span>
           <span class="diplo-cities">${f.cities} 城 · ${f.troops.toLocaleString()} 兵</span>
         </div>
@@ -4179,7 +4220,7 @@ function renderPowerOverview() {
             `<span style="color:${f.relSt.color};font-weight:700;font-size:11px;">${f.relSt.name}</span>`}
         </div>
       </div>`).join('')}
-    ${eventsHtml}
+    ${achHtml}${eventsHtml}
   `;
 }
 function checkAchievements() {
