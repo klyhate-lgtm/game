@@ -1,0 +1,3089 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>列車求生：冰封鐵道（車廂走動與沿途乘客版）</title>
+<style>
+  :root{
+    --bg:#0b1119;--panel:#141e2b;--panel2:#1a2738;--border:#2c3e54;
+    --gold:#f4c97a;--blue:#2f6fde;--text:#e6eef8;--muted:#8fa3bc;
+    --red:#e05a5a;--green:#4cd17d;
+  }
+  *{box-sizing:border-box;margin:0;padding:0;font-family:"Microsoft JhengHei","PingFang TC",sans-serif;user-select:none;}
+  body{background:var(--bg);color:var(--text);height:100vh;overflow:hidden;display:flex;flex-direction:column;}
+  .topbar{background:#101925;border-bottom:1px solid var(--border);padding:6px 10px;display:flex;align-items:center;gap:6px;flex-wrap:wrap;z-index:20;}
+  .badge-time{background:var(--panel2);border:1px solid var(--border);border-radius:20px;padding:4px 10px;font-size:12px;display:flex;align-items:center;gap:6px;}
+  .speed-pill{background:#1b3347;color:#62b6ff;padding:4px 10px;border-radius:16px;font-weight:bold;font-size:12px;}
+  .weather-pill{background:#2a2030;color:#ff9c9c;padding:4px 10px;border-radius:16px;font-size:12px;}
+  .crew-pill{background:#192e42;border:1px solid #355a7d;color:#9fe0ff;padding:4px 10px;border-radius:16px;font-size:12px;font-weight:bold;}
+  .res-bar{display:flex;gap:4px;flex-wrap:wrap;margin-left:auto;}
+  .res-item{background:var(--panel2);border:1px solid var(--border);border-radius:8px;padding:3px 6px;font-size:11px;display:flex;align-items:center;gap:4px;cursor:pointer;}
+  .res-item:hover{border-color:var(--gold);}
+  .res-item b{color:var(--gold);}
+  .res-item small{color:var(--muted);font-size:10px;}
+  .res-item small.pos{color:#7dffb0;}
+  .res-item small.neg{color:#ff8a8a;}
+
+  .main{flex:1;display:grid;grid-template-columns:1.2fr 1fr;gap:10px;padding:10px;overflow:hidden;}
+  @media(max-width:1050px){body{overflow-y:auto;height:auto;}.main{grid-template-columns:1fr;overflow:visible;}}
+  .left-col{display:flex;flex-direction:column;gap:10px;min-height:0;}
+  .map-card{background:var(--panel);border:1px solid var(--border);border-radius:12px;overflow:hidden;position:relative;display:flex;flex-direction:column;flex:1;min-height:390px;}
+  .map-toolbar{display:flex;gap:6px;padding:6px 8px;background:#101925;border-bottom:1px solid var(--border);flex-wrap:wrap;align-items:center;}
+  .map-mode-btn{background:#1a2838;border:1px solid #2d425b;color:#cfe0f2;padding:5px 8px;border-radius:8px;font-size:12px;cursor:pointer;font-weight:bold;}
+  .map-mode-btn:hover{border-color:var(--gold);}
+  .map-mode-btn.active{background:var(--gold);color:#1b1408;border-color:var(--gold);}
+  .map-stage{position:relative;flex:1;background:#1c2b42;overflow:hidden;min-height:350px;}
+  canvas#mapCanvas{display:block;width:100%;height:100%;min-height:350px;background:#29354c;cursor:crosshair;}
+  .alert-banner{position:absolute;top:8px;left:8px;right:8px;background:rgba(168,42,42,0.94);border:1px solid #ff7c7c;color:#fff;padding:5px 10px;border-radius:8px;font-size:12px;text-align:center;z-index:5;cursor:pointer;}
+  .route-panel{position:absolute;left:12px;right:12px;bottom:12px;background:rgba(13,21,32,0.95);border:1px solid #304661;border-radius:10px;padding:8px 10px;z-index:6;display:none;}
+  .route-panel.show{display:block;}
+  .route-title{text-align:center;font-size:12px;color:#cfe0f2;margin-bottom:4px;}
+  .map-pill{display:block;width:fit-content;margin:0 auto 4px;background:#1d2c3f;border:1px solid #375270;border-radius:12px;padding:2px 12px;font-size:11px;}
+  .route-choices{display:grid;grid-template-columns:repeat(3,1fr);gap:6px;margin-top:6px;}
+  .route-btn{background:#1c2d42;border:1px solid #324c6b;border-radius:6px;padding:6px 4px;text-align:center;cursor:pointer;font-size:12px;color:#dce8f7;}
+  .route-btn small{display:block;font-size:11px;color:var(--muted);}
+  .route-btn.active{background:#4d3f21;border:2px solid var(--gold);color:#fff;}
+  .route-btn.active small{color:var(--gold);}
+  .wild-overlay{position:absolute;inset:0;background:rgba(9,14,21,0.97);z-index:15;display:none;flex-direction:column;padding:14px 20px;overflow-y:auto;}
+  .wild-overlay.show{display:flex;}
+  .wild-head{display:flex;justify-content:space-between;align-items:center;margin-bottom:10px;}
+  .wild-head h2{font-size:16px;}
+  .back-pill{background:#1b293b;border:1px solid #324962;color:#d6e4f4;padding:4px 12px;border-radius:16px;font-size:12px;cursor:pointer;}
+  .wild-badge-row{display:flex;justify-content:center;margin-bottom:8px;}
+  .wild-square-badge{width:30px;height:30px;background:#214c85;border:2px solid #6ea8f0;color:#fff;font-weight:bold;display:flex;align-items:center;justify-content:center;}
+  .wild-items-row{display:grid;grid-template-columns:repeat(5,1fr);gap:8px;max-width:480px;width:100%;margin:0 auto 10px;}
+  .wild-item-col{background:#1b2839;border:1px solid #2d425c;border-radius:4px;padding:8px 4px;text-align:center;}
+  .wild-item-col .w-ico{font-size:18px;display:block;}
+  .wild-item-col .w-num{color:var(--green);font-weight:bold;font-size:13px;}
+  .wild-item-col .w-name{font-size:11px;color:#9bb2cb;}
+  .wild-result-text{text-align:center;font-size:13px;margin-bottom:6px;}
+  .wild-blueprint{text-align:center;color:var(--gold);font-size:13px;font-weight:bold;margin-bottom:6px;}
+  .wild-time{text-align:center;color:var(--muted);font-size:12px;margin-bottom:12px;}
+  .wild-survivor-btn{background:#1d4d38;border:1px solid #4cd17d;color:#d6ffe6;padding:9px 12px;border-radius:8px;font-weight:bold;cursor:pointer;margin:8px auto;max-width:360px;width:100%;display:block;}
+  .wild-survivor-btn:hover{background:#27664a;}
+  .wild-return-btn{margin-top:auto;background:var(--gold);color:#1d1407;font-weight:bold;font-size:14px;border:none;border-radius:8px;padding:10px;cursor:pointer;width:100%;}
+  .canvas-overlay-bottom{background:rgba(12,18,26,0.94);padding:7px 9px;border-top:1px solid var(--border);display:flex;gap:8px;align-items:center;justify-content:space-between;flex-wrap:wrap;}
+  .event-log{font-size:12px;color:#ffd28a;flex:1;min-width:160px;}
+  .btn{background:var(--panel2);border:1px solid var(--border);color:var(--text);padding:5px 8px;border-radius:8px;cursor:pointer;font-size:12px;}
+  .btn:hover{background:#25374d;border-color:var(--gold);}
+  .btn.gold{background:var(--gold);color:#1b1408;font-weight:bold;border-color:var(--gold);}
+  .btn.danger{background:#4a1f24;border-color:#b84a4a;color:#ffbaba;}
+  .btn.small{padding:3px 7px;font-size:11px;}
+
+  .train-map-panel{background:var(--panel);border:1px solid var(--border);border-radius:12px;padding:8px;}
+  .panel-subtitle{font-size:13px;font-weight:bold;color:var(--gold);margin-bottom:6px;display:flex;justify-content:space-between;}
+  .train-formation{display:flex;align-items:stretch;gap:6px;overflow-x:auto;padding-bottom:3px;}
+  .locomotive-card{min-width:135px;background:linear-gradient(180deg,#1e3248,#142130);border:1px solid #3c5a78;border-radius:10px;padding:7px;font-size:12px;}
+  .coupler{width:12px;display:flex;align-items:center;justify-content:center;color:#6b829c;font-weight:bold;}
+  .car-map-card{min-width:152px;background:#182536;border:2px solid #2b3f57;border-radius:10px;padding:7px;cursor:pointer;display:flex;flex-direction:column;gap:4px;}
+  .car-map-card:hover{border-color:#5b82ad;}
+  .car-map-card.selected{border-color:var(--gold);background:#24354b;}
+  .car-map-top{display:flex;justify-content:space-between;align-items:center;}
+  .car-icon-big{font-size:19px;}
+  .car-num-badge{background:#0e1722;border:1px solid #466485;color:#9cc7f5;font-size:11px;padding:1px 6px;border-radius:6px;font-weight:bold;}
+  .car-map-name{font-size:12px;font-weight:bold;}
+  .car-map-meta{font-size:11px;color:var(--muted);display:flex;justify-content:space-between;}
+  .car-mini-icons{display:flex;flex-wrap:wrap;gap:3px;min-height:18px;}
+  .mini-icon-chip{background:#101b29;border:1px solid #2d425b;border-radius:4px;font-size:10px;padding:1px 4px;color:#cfe0f2;}
+  .mini-icon-chip.roof{border-color:#b58c46;color:var(--gold);}
+  .mini-icon-chip.crew{border-color:#3c7a9e;color:#9fe0ff;}
+  .car-order-row{display:flex;gap:4px;margin-top:2px;}
+  .car-order-btn{flex:1;background:#101b29;border:1px solid #2d425b;color:#cfe0f2;border-radius:4px;font-size:10px;padding:2px;cursor:pointer;}
+
+  .right-col{background:var(--panel);border:1px solid var(--border);border-radius:12px;display:flex;flex-direction:column;overflow:hidden;min-height:0;}
+  .tabs-top{display:flex;border-bottom:1px solid var(--border);background:#101925;}
+  .tab-btn{flex:1;padding:9px 4px;background:none;border:none;color:var(--muted);cursor:pointer;font-weight:bold;font-size:12px;border-bottom:2px solid transparent;}
+  .tab-btn.active{color:var(--gold);border-bottom-color:var(--gold);background:var(--panel2);}
+  .tab-content{flex:1;overflow-y:auto;padding:10px;display:none;}
+  .tab-content.active{display:block;}
+  .car-selector{display:flex;gap:6px;overflow-x:auto;padding-bottom:7px;margin-bottom:7px;border-bottom:1px solid var(--border);}
+  .car-chip{background:var(--panel2);border:1px solid var(--border);padding:5px 8px;border-radius:8px;white-space:nowrap;cursor:pointer;font-size:12px;}
+  .car-chip.active{border-color:var(--gold);color:var(--gold);background:#263345;}
+  .car-header{display:flex;justify-content:space-between;align-items:center;margin-bottom:6px;gap:6px;flex-wrap:wrap;}
+  .car-title{font-size:13px;font-weight:bold;}
+  .car-title small{color:var(--muted);font-weight:normal;margin-left:6px;font-size:11px;}
+
+  .blueprint-wrap{background:#0d1620;border:1px solid #2c425a;border-radius:10px;padding:8px;margin-bottom:8px;}
+  .blueprint-head{display:flex;justify-content:space-between;font-size:12px;color:#b8cce0;margin-bottom:5px;}
+  .blueprint-grid-outer{background:#0a121c;border:2px solid #3c5a7c;border-radius:6px;padding:5px;position:relative;}
+  .grid-6x20{display:grid;grid-template-columns:repeat(20,1fr);grid-template-rows:repeat(6,21px);gap:2px;width:100%;position:relative;}
+  .bp-cell{background:#162538;border:1px solid #253d5a;border-radius:2px;cursor:pointer;}
+  .bp-cell:hover{border-color:#6aa8f0;}
+  .bp-cell.occupied{background:rgba(59,130,246,0.25);border-color:rgba(96,165,250,0.6);}
+  .bp-cell.preview-ok{background:rgba(76,209,125,0.55)!important;border-color:#7dffb0!important;}
+  .bp-cell.preview-bad{background:rgba(224,90,90,0.55)!important;border-color:#ff8a8a!important;}
+  .furniture-overlay{position:absolute;inset:5px;display:grid;grid-template-columns:repeat(20,1fr);grid-template-rows:repeat(6,21px);gap:2px;pointer-events:none;}
+  .bp-item-block{pointer-events:auto;cursor:grab;background:linear-gradient(180deg,#3c82e8,#245bb5);border:1px solid #9cd0ff;border-radius:4px;display:flex;flex-direction:column;align-items:center;justify-content:center;color:#fff;font-size:10px;line-height:1.02;overflow:hidden;box-shadow:0 2px 5px rgba(0,0,0,0.45);position:relative;}
+  .bp-item-block.prod{background:linear-gradient(180deg,#d69b3e,#a66f1c);border-color:#ffe09a;}
+  .bp-item-block.farm{background:linear-gradient(180deg,#35a35f,#1d6c3c);border-color:#9bf5bd;}
+  .bp-item-block.selected{outline:2px solid #fff;box-shadow:0 0 0 2px var(--gold);z-index:4;}
+  .bp-item-block .bp-size{font-size:8px;opacity:0.85;}
+
+  /* 車廂內走動的小人層 */
+  .crew-layer{position:absolute;inset:5px;pointer-events:none;overflow:hidden;}
+  .crew-avatar-grid{
+    position:absolute;width:20px;height:20px;margin-left:-10px;margin-top:-10px;
+    border-radius:50%;display:flex;align-items:center;justify-content:center;
+    font-size:11px;font-weight:bold;color:#fff;
+    border:1.5px solid #a8e0ff;box-shadow:0 0 6px rgba(100,190,255,0.75);
+    pointer-events:auto;cursor:pointer;z-index:8;
+    transition:left 0.12s linear,top 0.12s linear;
+  }
+  .crew-avatar-grid .crew-tag{
+    position:absolute;bottom:-13px;white-space:nowrap;font-size:9px;
+    background:rgba(8,14,22,0.85);border:1px solid #35506e;color:#d6e9ff;
+    padding:0 3px;border-radius:3px;pointer-events:none;
+  }
+
+  .selection-bar{display:none;align-items:center;justify-content:space-between;background:#1d2d42;border:1px solid #46668b;border-radius:6px;padding:4px 8px;font-size:11px;margin-top:6px;}
+  .selection-bar.show{display:flex;}
+  .sub-tabs{display:grid;grid-template-columns:repeat(3,1fr);gap:6px;margin-bottom:8px;}
+  .sub-tab{padding:7px 2px;text-align:center;background:#203447;border:1px solid #355270;color:#fff;border-radius:4px;cursor:pointer;font-weight:bold;font-size:12px;}
+  .sub-tab.active{background:var(--gold);color:#201607;border-color:var(--gold);}
+  .item-grid{display:grid;grid-template-columns:repeat(3,1fr);gap:7px;}
+  .item-card{background:#182332;border:1px solid #2b3f57;border-radius:10px;padding:7px 4px;text-align:center;cursor:pointer;position:relative;}
+  .item-card:hover{border-color:var(--gold);background:#213045;}
+  .item-card.selected{border-color:#4cd17d;background:#1b352b;box-shadow:0 0 0 1px #4cd17d;}
+  .item-card.locked{opacity:0.42;filter:grayscale(0.75);}
+  .item-card.locked:hover{border-color:#6a5038;background:#17141e;}
+  .item-card.locked .item-name{color:#8a7a6a;}
+  .item-info-btn{position:absolute;top:3px;right:3px;background:#101b29;border:1px solid #35506e;color:#9fc4ec;border-radius:50%;width:16px;height:16px;font-size:10px;display:flex;align-items:center;justify-content:center;cursor:pointer;}
+  .item-info-btn:hover{border-color:var(--gold);color:var(--gold);}
+  .item-top{display:flex;align-items:center;justify-content:center;gap:4px;margin-bottom:3px;}
+  .char-tag{width:20px;height:20px;border-radius:50%;background:var(--blue);color:#fff;font-size:10px;display:inline-flex;align-items:center;justify-content:center;font-weight:bold;}
+  .item-count{color:var(--gold);font-weight:bold;font-size:11px;}
+  .item-name{font-size:11px;font-weight:bold;}
+  .item-desc{font-size:9px;color:var(--muted);margin-top:2px;}
+
+  .roof-box{background:#172230;border:1px solid var(--border);border-radius:10px;padding:10px;margin-bottom:8px;}
+  .roof-grid{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:8px;}
+  .roof-slot{border:1px dashed #445c78;border-radius:10px;padding:10px 6px;text-align:center;cursor:pointer;background:#141e2b;}
+  .roof-slot:hover{border-color:var(--gold);}
+  .crew-card{background:#182332;border:1px solid var(--border);border-radius:8px;padding:8px 9px;margin-bottom:7px;font-size:12px;}
+  .crew-top{display:flex;justify-content:space-between;align-items:center;margin-bottom:4px;}
+  .crew-bars{display:grid;grid-template-columns:repeat(4,1fr);gap:4px;margin:4px 0;}
+  .stat-pill{background:#101a27;border:1px solid #253a52;border-radius:4px;padding:2px 4px;font-size:10px;text-align:center;}
+  .stat-pill b{display:block;font-size:11px;}
+  .stat-pill.hp b{color:#ff7b7b;}.stat-pill.temp b{color:#6cc0ff;}
+  .stat-pill.hunger b{color:#ffc46b;}.stat-pill.mood b{color:#7dffb0;}
+  .crew-job-row{display:flex;gap:4px;align-items:center;margin-top:4px;}
+  select.job-select{flex:1;background:#101b29;color:#e6eef8;border:1px solid #35506e;border-radius:6px;padding:3px 6px;font-size:11px;}
+  .prod-overview{display:grid;grid-template-columns:repeat(3,1fr);gap:6px;margin-top:6px;}
+  .prod-cell{background:#101b29;border:1px solid #29405a;border-radius:6px;padding:5px;font-size:11px;text-align:center;}
+
+  .modal-mask{position:fixed;inset:0;background:rgba(0,0,0,0.75);display:none;align-items:center;justify-content:center;z-index:100;}
+  .modal-mask.show{display:flex;}
+  .modal{background:var(--panel);border:1px solid var(--gold);border-radius:12px;max-width:540px;width:92%;max-height:82vh;overflow-y:auto;padding:15px;}
+  .modal h3{color:var(--gold);margin-bottom:8px;}
+  .modal p,.modal li{font-size:12px;color:#cbd8e8;line-height:1.6;}
+  .modal ul{padding-left:18px;margin-bottom:10px;}
+  .modal-actions{display:flex;gap:8px;justify-content:flex-end;flex-wrap:wrap;margin-top:12px;}
+  .toast{position:fixed;bottom:18px;left:50%;transform:translateX(-50%);background:#23364d;border:1px solid var(--gold);color:#fff;padding:7px 15px;border-radius:20px;font-size:12px;z-index:200;opacity:0;pointer-events:none;transition:opacity 0.25s;}
+  .toast.show{opacity:1;}
+</style>
+</head>
+<body>
+
+<div class="topbar">
+  <div class="badge-time"><span>🚂 第 <b id="dayTxt">1</b> 天</span><span id="timeTxt">16:27</span></div>
+  <div class="speed-pill"><span id="speedTxt">32 km/h</span> · <span id="distTxt">34 km</span></div>
+  <div class="weather-pill" id="weatherTxt">❄ -20°C 暴風雪</div>
+  <div class="crew-pill">👥 乘員 <span id="crewCountTxt">1</span> 人（車廂走動中）</div>
+  <button class="btn small" onclick="saveGame(true)">💾 存檔</button>
+  <button class="btn small" onclick="loadGame(true)">📂 讀檔</button>
+  <button class="btn small danger" onclick="if(confirm('確定刪除存檔？')) deleteSave()">🗑 刪檔</button>
+  <div class="res-bar" id="resBar"></div>
+</div>
+
+<div class="main">
+  <div class="left-col">
+    <div class="map-card">
+      <div class="map-toolbar">
+        <button class="map-mode-btn active" id="modeDrive" onclick="setMapMode('drive')">🛤 行駛戰鬥（點怪物集火／點🆘營救）</button>
+        <button class="map-mode-btn" id="modeHex" onclick="setMapMode('hex')">🗺 六角岔路地圖</button>
+        <button class="map-mode-btn" id="modeCabin" onclick="setMapMode('cabin')">🛠 斜向車廂走動與擺放</button>
+        <button class="map-mode-btn" onclick="openWildSearch()">🔍 出外搜尋</button>
+      </div>
+      <div class="map-stage" id="mapStage">
+        <div class="alert-banner" id="alertBanner" onclick="shovelCoal()">車頭結冰了！點此鏟煤燒旺鍋爐，或建供暖設備</div>
+        <canvas id="mapCanvas" width="760" height="380"></canvas>
+        <div class="route-panel" id="routePanel">
+          <div class="route-title">路線規劃 · 下個岔路口走哪條線</div>
+          <div class="map-pill">地圖：冰封平原</div>
+          <div style="text-align:center;font-size:11px;color:#9bb2cb;" id="routeStatusTxt"></div>
+          <div class="route-choices">
+            <div class="route-btn" id="routeWest" onclick="chooseRoute('west')">西線 <small>奇物／藍圖</small></div>
+            <div class="route-btn active" id="routeMid" onclick="chooseRoute('mid')">中線 <small>危／怪物多</small></div>
+            <div class="route-btn" id="routeEast" onclick="chooseRoute('east')">東線 <small>物／材料多</small></div>
+          </div>
+        </div>
+        <div class="wild-overlay" id="wildOverlay">
+          <div class="wild-head"><h2>附近的荒野</h2><button class="back-pill" onclick="closeWildSearch()">← 返回</button></div>
+          <div class="wild-badge-row"><div class="wild-square-badge">野</div></div>
+          <div class="wild-items-row" id="wildItemsRow"></div>
+          <div class="wild-result-text" id="wildResultText"></div>
+          <div class="wild-blueprint" id="wildBlueprintText"></div>
+          <div id="wildSurvivorWrap"></div>
+          <div class="wild-time" id="wildTimeText"></div>
+          <button class="wild-return-btn" onclick="closeWildSearch()">回到車上</button>
+        </div>
+      </div>
+      <div class="canvas-overlay-bottom">
+        <div class="event-log" id="eventLog">列車已啟動，注意軌道上的怪物與🆘倖存者！</div>
+        <div style="display:flex;gap:5px;flex-wrap:wrap;">
+          <button class="btn small" id="btnPause">⏸ 暫停</button>
+          <button class="btn small" id="btnSpeed">▶ 速度 x1</button>
+		  <button class="btn small" id="btnPark">🅿 停車</button> 
+          <button class="btn small gold" id="btnScavenge">🔍 沿途搜刮</button>
+          <button class="btn small" id="btnBoost">⚡ 加速衝刺</button>
+          <button class="btn small" onclick="shovelCoal()">🔥 鏟煤供暖(-3燃料)</button>
+        </div>
+      </div>
+    </div>
+
+    <div class="train-map-panel">
+      <div class="panel-subtitle"><span>🗺 列車編組地圖（點擊車廂切換編輯，可調順序）</span><span style="font-size:11px;color:var(--muted);font-weight:normal;">🚂 車頭帶動 <span id="carCountTxt">3</span> 節車廂</span></div>
+      <div class="train-formation" id="trainFormation"></div>
+    </div>
+  </div>
+
+  <div class="right-col">
+    <div class="tabs-top">
+      <button class="tab-btn active" data-tab="carTab">🚃 車廂走動與擺放</button>
+      <button class="tab-btn" data-tab="roofTab">🛠 車頂武裝</button>
+      <button class="tab-btn" data-tab="crewTab">👥 乘員與沿途乘客</button>
+      <button class="tab-btn" data-tab="upgradeTab">⬆ 車頭升級與生產</button>
+    </div>
+
+    <div class="tab-content active" id="carTab">
+      <div class="car-selector" id="carSelector"></div>
+      <div class="car-header">
+        <div class="car-title">家具 / 生產設備 <small id="carStats">已佔0/120格</small></div>
+        <button class="btn small" onclick="clearPlacing()">取消選取</button>
+      </div>
+      <div class="blueprint-wrap">
+        <div class="blueprint-head"><span>📐 6×20 自由擺放平面圖（👤小人會走動；選卡片後點格放置）</span><span id="carTypeTxt">空車廂 Lv.1</span></div>
+        <div class="blueprint-grid-outer">
+          <div class="grid-6x20" id="grid6x20"></div>
+          <div class="furniture-overlay" id="furnitureOverlay"></div>
+          <div class="crew-layer" id="crewLayer"></div>
+        </div>
+        <div class="selection-bar" id="selectionBar">
+		  <span id="selectionText">已選取設備</span>
+		  <div style="display:flex;gap:5px;flex-wrap:wrap;">
+			<button class="btn small gold" onclick="startMoveSelected()">原地移動</button>
+			<button class="btn small" onclick="moveToOtherCar()">移到別車廂</button>
+			<button class="btn small danger" onclick="removeSelectedPlaced()">拆除回收</button>
+			<button class="btn small" onclick="clearPlacedSelection()">取消</button>
+		  </div>
+		</div>
+      </div>
+      <div class="sub-tabs">
+        <div class="sub-tab active" id="subProd" onclick="setSubTab('prod')">生產設備</div>
+        <div class="sub-tab" id="subLife" onclick="setSubTab('life')">生活家具</div>
+        <div class="sub-tab" id="subFarm" onclick="setSubTab('farm')">🌱 種植養殖</div>
+      </div>
+      <div style="font-size:11px;color:var(--muted);margin-bottom:6px;padding:4px 8px;background:#0e1620;border:1px solid #24384d;border-radius:6px;">
+  📜 圖紙庫存：<b id="bpCount" style="color:var(--gold);">0</b> 張（每張只能建造 1 件｜🔒 用完請停車外出搜刮或擊殺怪物掉落）
+</div>
+	  <div class="item-grid" id="itemGrid"></div>
+    </div>
+
+    <div class="tab-content" id="roofTab">
+      <div class="roof-box">
+        <div style="font-weight:bold;margin-bottom:4px;">車外掛載 · <span id="roofCount">0/4</span></div>
+        <div style="font-size:12px;color:var(--muted);">前車頂偏向武器／撞角，後車頂偏向發電／鍋爐；安裝後會自動攻擊怪物。點裝備可看效果。</div>
+        <div class="roof-grid">
+          <div class="roof-slot" onclick="openRoofPicker('front')">
+            <div>前車頂</div><div style="color:var(--gold);font-weight:bold;margin:4px 0;" id="frontRoofTxt">+ 安裝</div><div style="font-size:11px;color:var(--muted);">武器 / 撞擊裝甲</div>
+          </div>
+          <div class="roof-slot" onclick="openRoofPicker('rear')">
+            <div>後車頂</div><div style="color:var(--gold);font-weight:bold;margin:4px 0;" id="rearRoofTxt">+ 安裝</div><div style="font-size:11px;color:var(--muted);">發電 / 受電弓 / 鍋爐</div>
+          </div>
+        </div>
+      </div>
+      <div class="roof-box">
+        <div style="font-weight:bold;margin-bottom:4px;">公共車頂裝備庫（點擊查看詳情）</div>
+        <div id="roofInvList" style="font-size:12px;color:#cfe0f2;"></div>
+      </div>
+    </div>
+
+    <div class="tab-content" id="crewTab">
+      <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px;">
+        <span style="font-size:13px;font-weight:bold;">車上乘員與沿途發現</span>
+        <button class="btn small gold" onclick="radioSearchSurvivor()">📻 無線電搜尋倖存者 (耗10食物)</button>
+      </div>
+      <div style="font-size:12px;color:var(--muted);margin-bottom:8px;">
+        💡 乘客主要靠沿途在行駛地圖點擊 <b>🆘 倖存者</b> 或出外搜尋發現並營救上車。
+      </div>
+      <div id="crewList"></div>
+    </div>
+
+    <div class="tab-content" id="upgradeTab">
+      <div class="roof-box">
+        <div style="font-weight:bold;margin-bottom:4px;">🚂 列車頭牽引系統 Lv.<span id="headLvTxt">1</span></div>
+        <div style="font-size:12px;color:var(--muted);margin-bottom:6px;" id="tractionDesc"></div>
+        <div style="display:flex;gap:6px;flex-wrap:wrap;margin-bottom:8px;" id="tractionModeBtns"></div>
+        <button class="btn gold small" onclick="upgradeHead()">升級車頭（零件30 / 廢料40）</button>
+      </div>
+      <div class="roof-box">
+        <div style="font-weight:bold;margin-bottom:4px;">📊 生產鏈總覽（每分鐘淨產出）</div>
+        <div class="prod-overview" id="prodOverview"></div>
+      </div>
+      <div class="roof-box">
+        <div style="font-weight:bold;margin-bottom:6px;">🚃 當前車廂升級</div>
+        <button class="btn gold small" onclick="upgradeSelectedCar()">升級當前車廂（零件20 / 廢料25）</button>
+      </div>
+      <div class="roof-box">
+        <div style="font-weight:bold;margin-bottom:6px;">➕ 建造新車廂（零件20 / 廢料30）</div>
+        <div style="display:grid;grid-template-columns:1fr 1fr;gap:6px;margin-top:6px;" id="buildCarBtns"></div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<div class="modal-mask" id="modalMask">
+  <div class="modal">
+    <h3 id="modalTitle">事件</h3>
+    <div id="modalBody" style="font-size:13px;color:#cbd8e8;line-height:1.6;"></div>
+    <div class="modal-actions" id="modalActions"></div>
+  </div>
+</div>
+<div class="toast" id="toast"></div>
+
+<script>
+/* ===== 全局错误兜底：任何未捕获异常都自动关弹窗，避免遮罩卡死 ===== */
+window.addEventListener('error', function(ev){
+  console.error('[GLOBAL ERROR]', ev.error || ev.message);
+  try{ document.getElementById('modalMask').classList.remove('show'); }catch(e){}
+  try{ document.getElementById('wildOverlay').classList.remove('show'); }catch(e){}
+});
+window.addEventListener('unhandledrejection', function(ev){
+  console.error('[UNHANDLED REJECTION]', ev.reason);
+  try{ document.getElementById('modalMask').classList.remove('show'); }catch(e){}
+  try{ document.getElementById('wildOverlay').classList.remove('show'); }catch(e){}
+});
+
+const COLS=20, ROWS=6;
+
+const CAR_TYPES={
+  empty:{name:'空車廂',icon:'🚃',bonus:'通用'},
+  sleeper:{name:'臥鋪車廂',icon:'🛏️',bonus:'住宿保暖+'},
+  farm:{name:'種植車廂',icon:'🌱',bonus:'種植+50%'},
+  water:{name:'淨水車廂',icon:'💧',bonus:'淨水+40%'},
+  workshop:{name:'工坊車廂',icon:'⚙️',bonus:'工程+'},
+  medical:{name:'醫療車廂',icon:'🏥',bonus:'醫療+'},
+  storage:{name:'倉儲車廂',icon:'📦',bonus:'容量+'},
+  ranch:{name:'養殖車廂',icon:'🐄',bonus:'養殖+50%'},
+  suite:{name:'套房車廂',icon:'🛋️',bonus:'心情供暖+'}
+};
+
+const FURNITURE={
+  sorter:{id:'sorter',cat:'prod',name:'廢料分揀機',tag:'分',icon:'⚙️',w:2,h:2,cost:{scrap:10,parts:5},job:'sorter',desc:'2×2 產廢料',detail:'每分鐘產出廢料。需分配【操作分揀機】乘員才能發揮最大效率。'},
+  workbenchProd:{id:'workbenchProd',cat:'prod',name:'零件加工台',tag:'件',icon:'🔩',w:3,h:2,cost:{scrap:15,parts:8},job:'workbench',desc:'3×2 產零件',detail:'每分鐘產出零件。需【零件加工】崗位；工坊車廂效率更佳。'},
+  smelter:{id:'smelter',cat:'prod',name:'小型冶煉爐',tag:'鋼',icon:'🔥',w:3,h:3,cost:{scrap:25,parts:12},job:'smelter',desc:'3×3 耗燃料產鋼',detail:'消耗燃料，產出鋼材。需【冶煉鋼材】崗位。也是「怕火」怪物的剋制來源。'},
+  generator:{id:'generator',cat:'prod',name:'燃煤發電機',tag:'能',icon:'⚡',w:3,h:3,cost:{parts:15,scrap:20},job:'generator',desc:'3×3 耗燃料產電力',detail:'燃燒燃料轉換為電力。需【發電機】崗位。是中期穩定電力的核心。'},
+  chipbench:{id:'chipbench',cat:'prod',name:'芯片裝配台',tag:'芯',icon:'🔋',w:3,h:2,cost:{parts:20,power:10},job:'generator',desc:'3×2 耗電產芯片',detail:'消耗電力，產出芯片。需【發電機／工程】類崗位。'},
+
+  purifier:{id:'purifier',cat:'life',name:'淨水器',tag:'淨',icon:'💧',w:2,h:2,cost:{scrap:12,parts:6},job:'purifier',desc:'2×2 產飲水',detail:'產出乾淨飲水。需【操作淨水器】崗位；淨水車廂有額外加成。'},
+  stove:{id:'stove',cat:'life',name:'小火爐',tag:'炉',icon:'♨️',w:2,h:2,cost:{scrap:10,parts:4},job:'rest',desc:'2×2 供暖防凍傷',detail:'提供全車保暖，避免乘員體溫過低掉血；微耗燃料。'},
+  bed:{id:'bed',cat:'life',name:'床鋪',tag:'床',icon:'🛏️',w:2,h:3,cost:{scrap:10,parts:5},job:'rest',desc:'2×3 休息保暖',detail:'讓乘員休息時快速恢復體溫與心情；臥鋪車廂加成。'},
+  pot:{id:'pot',cat:'life',name:'花盆',tag:'盆',icon:'🪴',w:1,h:2,cost:{scrap:6},job:'farm',desc:'1×2 心情+微量食物',detail:'提升全車乘員心情，並提供極少量食物。'},
+  table:{id:'table',cat:'life',name:'工作台',tag:'台',icon:'🛠️',w:2,h:2,cost:{scrap:12,parts:5},job:'workbench',desc:'2×2 提升工程效率',detail:'輔助提升零件產出與工程類工作效率。'},
+  locker:{id:'locker',cat:'life',name:'儲物櫃',tag:'柜',icon:'🗄️',w:2,h:2,cost:{scrap:12,parts:4},job:'rest',desc:'2×2 增加容量',detail:'增加物資容量上限並改善車廂舒適度。'},
+  lamp:{id:'lamp',cat:'life',name:'暖燈',tag:'灯',icon:'💡',w:1,h:2,cost:{parts:8,power:5},job:'rest',desc:'1×2 耗電保暖照明',detail:'消耗電力提供供暖與照明，提升乘員心情。電力不足時會失效。'},
+  ammoRack:{id:'ammoRack',cat:'life',name:'彈藥架',tag:'弹',icon:'💣',w:2,h:2,cost:{scrap:15,parts:10},job:'turret',desc:'2×2 提升砲塔傷害',detail:'為車頂武器補充彈藥，每個彈藥架提供砲塔傷害 +6。'},
+  sickbed:{id:'sickbed',cat:'life',name:'病床',tag:'病',icon:'🏥',w:2,h:3,cost:{scrap:15,parts:10},job:'medical',desc:'2×3 治療乘員',detail:'讓受傷乘員恢復生命，需【醫療照護】崗位；醫療車廂加成。'},
+
+  hydroponics:{id:'hydroponics',cat:'farm',name:'水培種植架',tag:'栽',icon:'🌿',w:2,h:2,cost:{scrap:12,parts:6,water:4},job:'farm',desc:'2×2 種植產食物',detail:'產出食物。需【種植照料】；種植車廂內產量 ×1.5。'},
+  greenhouse:{id:'greenhouse',cat:'farm',name:'溫室育苗箱',tag:'苗',icon:'🌱',w:2,h:3,cost:{scrap:18,parts:10},job:'farm',desc:'2×3 高效產食物',detail:'高效產出食物。需【種植照料】；種植車廂內產量 ×1.5。'},
+  compost:{id:'compost',cat:'farm',name:'堆肥箱',tag:'肥',icon:'🍂',w:1,h:2,cost:{scrap:8},job:'farm',desc:'1×2 增產＋心情',detail:'少量產出食物並提升乘員心情，成本低。'},
+  rabbitHutch:{id:'rabbitHutch',cat:'farm',name:'兔籠',tag:'兔',icon:'🐇',w:2,h:2,cost:{scrap:14,parts:6},job:'ranch',desc:'2×2 養殖產食物',detail:'產出食物。需【養殖照料】；養殖車廂內產量 ×1.5。'},
+  chickenCoop:{id:'chickenCoop',cat:'farm',name:'禽舍',tag:'禽',icon:'🐔',w:2,h:3,cost:{scrap:18,parts:10},job:'ranch',desc:'2×3 高效養殖食物',detail:'高效產出食物。需【養殖照料】；養殖車廂內產量 ×1.5。'},
+  feedTrough:{id:'feedTrough',cat:'farm',name:'保溫飼料槽',tag:'飼',icon:'🌾',w:2,h:1,cost:{scrap:8,parts:4},job:'ranch',desc:'2×1 養殖效率+',detail:'穩定養殖產出，額外提供少量食物並提升養殖效率。'}
+};
+
+const ROOF_EQUIP={
+  mg:{id:'mg',name:'車頂機槍塔',icon:'🔫',type:'weapon',atk:14,desc:'自動射擊怪物（不耗電）',detail:'攻擊 +14，自動射擊靠近的怪物，不消耗電力，前期主力防禦。'},
+  railgun:{id:'railgun',name:'電磁軌道炮',icon:'⚡',type:'weapon',atk:32,powerCost:1.2,desc:'高傷，剋怕電怪物，耗電',detail:'攻擊 +32，剋制「裝甲掠奪者」等怕電怪物；戰鬥時消耗電力，電力不足會降火力。'},
+  armor:{id:'armor',name:'撞擊裝甲板',icon:'🛡️',type:'weapon',atk:8,def:20,desc:'增防並撞擊怪物',detail:'攻擊 +8，防禦 +20，減少怪物撞擊列車造成的乘員傷害。'},
+  solar:{id:'solar',name:'太陽能板',icon:'☀️',type:'power',power:5,desc:'白天產電+5，夜晚0',detail:'白天產電力；夜裡或極端暗天不發電。'},
+  wind:{id:'wind',name:'風力發電機',icon:'🌬️',type:'power',power:7,desc:'常駐發電，暴風雪+50%',detail:'常駐產電；暴風雪天氣時額外 +50%。'},
+  boiler:{id:'boiler',name:'輔助鍋爐',icon:'🔥',type:'power',power:4,heat:10,desc:'供暖+10並發電+4',detail:'同時提供供暖與少量電力，是多功能過渡裝備。'},
+  pantograph:{id:'pantograph',name:'受電弓（接觸網）',icon:'🔌',type:'power',power:9,desc:'吸取殘餘接觸網電力',detail:'在部分未完全斷電的鐵道段，吸取接觸網電力。暴風雪時效率降低。'}
+};
+
+const MONSTER_TYPES={
+  raider:{name:'雪原掠奪者',icon:'👾',hp:60,dmg:8,weakness:'gun',color:'#ff5c6c'},
+  armor:{name:'裝甲掠奪者',icon:'🛡️',hp:110,dmg:13,weakness:'electric',color:'#ffb34d'},
+  yeti:{name:'冰原雪怪',icon:'🦍',hp:140,dmg:16,weakness:'fire',color:'#8ad4ff'},
+  worm:{name:'冰蟲群',icon:'🐛',hp:45,dmg:6,weakness:'gun',color:'#b58cff'}
+};
+/* ★ 名字池（姓＋名隨機組合） */
+const NPC_SURNAMES = ['王','李','張','劉','陳','楊','黃','趙','吳','周','徐','孫','馬','朱','胡','郭','何','高','林','羅','鄭','梁','謝','宋','唐','許','韓','馮','鄧','曹','彭','曾','肖','田','董','袁','潘','于','蔣','蔡','余','杜','葉','程','蘇','魏','呂','丁','任','沈','姚','盧','姜','崔','鍾','譚','陸','汪','范','金','石','廖','賈','夏','韋','付','方','白','鄒','孟','熊','秦','邱','江','尹','薛','閻','段','雷','侯','龍','史','陶','黎','賀','顧','毛','郝','龔','邵','萬','錢','嚴','武','戴','莫','孔','向','湯'];
+const NPC_GIVEN_M = ['強','偉','軍','明','勇','傑','浩','宇','鑫','磊','洋','帆','健','豪','峰','濤','寧','斌','博','亮','剛','鵬','輝','凱','俊','帥','超','翔','波','彪','飛','航','程','國','平','建','旭','力','堅','祥'];
+const NPC_GIVEN_F = ['芳','娜','敏','靜','麗','娟','燕','霞','秀','玲','桂','蘭','玉','萍','紅','梅','英','華','慧','巧','美','婷','雪','穎','薇','琳','思','雅','寧','茜','姍','莉','潔','雯','婕','媛','倩','蓮','露','蕾','瑤','璇','嫣','妍','妙','姝','婉','芷','荷','蕊'];
+
+function genNpcName(){
+  const surname = NPC_SURNAMES[Math.floor(Math.random()*NPC_SURNAMES.length)];
+  const given = Math.random()<0.5
+    ? NPC_GIVEN_M[Math.floor(Math.random()*NPC_GIVEN_M.length)]
+    : NPC_GIVEN_F[Math.floor(Math.random()*NPC_GIVEN_F.length)];
+  return surname + given;
+}
+
+/* ★ 人物特性（好/壞）與實際效果說明 */
+const NPC_TRAITS = {
+  // 特殊身分（原本的）
+  elder:    { name:'長者',   good:false, desc:'效率 -20%，初始體溫偏低' },
+  youth:    { name:'少年',   good:false, desc:'效率 -25%，但飢餓消耗較低' },
+  sick:     { name:'傷者',   good:false, desc:'初始生命偏低，效率 -30%' },
+  heavy:    { name:'壯漢',   good:true,  desc:'生命上限 100，飽食度高，戰鬥效率 +15%' },
+
+  // 好特性
+  diligent: { name:'勤快',   good:true,  desc:'幹活效率 +15%' },
+  coldRes:  { name:'抗凍',   good:true,  desc:'凍傷/低溫掉血減半，體溫維持較好' },
+  learner:  { name:'學得快', good:true,  desc:'工作效率 +10%（上手快）' },
+  lucky:    { name:'福星',   good:true,  desc:'荒野搜刮/撿物資收益 +20%' },
+  nightOwl: { name:'夜貓子', good:true,  desc:'夜間(18:00~06:00)工作效率 +20%' },
+  optimist: { name:'樂觀',   good:true,  desc:'心情每天自動上升，不易低落' },
+  hardy:    { name:'耐寒',   good:true,  desc:'低溫下體溫下降減緩' },
+  strong:   { name:'力大',   good:true,  desc:'砲塔傷害 +10%，搬運/工程類 +10%' },
+
+  // 壞特性
+  lazy:     { name:'懶散',   good:false, desc:'幹活效率 -15%' },
+  bigEater: { name:'大胃王', good:false, desc:'飢餓速度加倍，吃飯消耗食物變多' },
+  frail:    { name:'體弱',   good:false, desc:'受傷/凍傷/挨餓掉血加快 50%' },
+  pessimist:{ name:'悲觀',   good:false, desc:'心情每天自動下降' },
+  clumsy:   { name:'手腳慢', good:false, desc:'工作效率 -10%' }
+};
+
+function getTraitName(t){
+  const def = NPC_TRAITS[t];
+  return def ? def.name : (t || '');
+}
+function getTraitList(c){
+  if(!c) return [];
+  if(Array.isArray(c.traits) && c.traits.length) return c.traits;
+  if(c.trait) return [c.trait];
+  return [];
+}
+
+const SURVIVOR_POOL=[
+  {role:'園藝師',   skill:'種植', job:'farm',       icon:'🌿', color:'#2f9b57', costFood:4, costWater:3},
+  {role:'重裝衛兵', skill:'戰鬥', job:'turret',     icon:'🛡️', color:'#c95b4c', costFood:5, costWater:3},
+  {role:'機械師',   skill:'工程', job:'workbench',  icon:'🔧', color:'#d69b3e', costFood:4, costWater:4},
+  {role:'護理師',   skill:'醫療', job:'medical',    icon:'⚕️', color:'#4c9bd1', costFood:3, costWater:5},
+  {role:'牧場管理', skill:'養殖', job:'ranch',      icon:'🐇', color:'#7da64c', costFood:4, costWater:4},
+  {role:'鍋爐工',   skill:'工程', job:'generator',  icon:'⚡', color:'#e0b84c', costFood:4, costWater:3},
+  {role:'冶煉工',   skill:'工程', job:'smelter',    icon:'🔥', color:'#d6743e', costFood:4, costWater:4},
+  {role:'淨水師',   skill:'淨水', job:'purifier',   icon:'💧', color:'#3c96c9', costFood:4, costWater:5},
+  {role:'廚師',     skill:'醫療', job:'rest',       icon:'🍲', color:'#c97a3c', costFood:3, costWater:3},
+  {role:'分類工',   skill:'工程', job:'sorter',     icon:'⚙️', color:'#7a8b9c', costFood:3, costWater:3},
+];
+
+/* ★ 三條路線的站點定義（dist 是從起點累積的公里數） */
+/* ★ 站點名稱池（按類型分類，避免名稱跟類型對不上） */
+const NODE_NAME_POOL = {
+  station: ['廢鎮站','礦坑站','雪原小站','前哨站','河谷站','原野站','白樺站','冰河站','關口站','旅店站','山口客棧','補給倉','中繼站','小旅社','柴火站','山屋','老加油站','檢查站'],
+  loot:    ['貨運調度場','煤礦區','廢料場','冰河橋下','冰封倉庫','坍塌貨倉','舊補給庫','廢車站','破冰船殘骸','貨櫃堆場','散落貨車','煤堆營地'],
+  danger:  ['斷橋','風雪隘口','檢查哨','冰原裂縫','廢鎮外圍','狼群出沒地','斷軌處','隧道口','孤立小屋','血腥之地','陰影轉角','廢橋南端'],
+  survivor:['極光觀測站','信號塔','廢棄小屋','冰屋','被困車輛','避難小屋','求救站','無線電塔','破冰船','野營地','冰洞','棄車殘骸']
+};
+
+/* ★ 站點描述池 */
+const NODE_DESC_POOL = {
+  station: ['普通站點，稍作補給','可短暫整備','看起來還算安全','補給點，物資有限','前哨站的殘骸','這裡還留有些補給','站體破損但能用'],
+  loot:    ['大量廢棄貨櫃','不少物資散布','被人搜刮過但還有剩','似乎有可回收物資','有不少散落貨物','倉庫門還半掩著'],
+  danger:  ['掠奪者盤據','常有人埋伏','氣氛不對勁','這裡不安全','聽見了奇怪的聲音','視線被風雪遮蔽','遠處有人影晃動'],
+  survivor:['有人留下求救訊號','聽見有人在呼救','發現了求救標記','這裡有人受困','傳來微弱的無線電訊號','有微弱的火光']
+};
+
+/* ★ 前綴池（避免站名重複） */
+const NODE_PREFIX_POOL = ['北','南','東','西','上','下','舊','新','老','殘','冰','雪','荒','偏','孤','深','外','內','前','後'];
+
+/* ★ 抽一個不重複的站名（前綴 + 原站名，重複則重抽） */
+function pickNodeName(kind, existingNames){
+  const basePool = NODE_NAME_POOL[kind] || ['未知站點'];
+  for(let tries = 0; tries < 30; tries++){
+    const prefix = NODE_PREFIX_POOL[Math.floor(Math.random()*NODE_PREFIX_POOL.length)];
+    const base = basePool[Math.floor(Math.random()*basePool.length)];
+    const full = prefix + base;
+    if(!existingNames.has(full)) return full;
+  }
+  // 30 次還是重複 → 加編號（幾乎不會走到這）
+  const base = basePool[Math.floor(Math.random()*basePool.length)];
+  return (existingNames.size + 1) + '號' + base;
+}
+
+/* ★ 動態生成（每次開局一次） */
+let ROUTE_NODES = [];    // 全局單線，每個元素 { dist, name, kind, desc, visited }
+
+function pickKind(weights){
+  const keys = Object.keys(weights);
+  let acc = 0, r = Math.random();
+  for(const k of keys){ acc += weights[k]; if(r < acc) return k; }
+  return keys[keys.length-1];
+}
+
+/* ★ 路線權重（依路線調整各類型站點機率） */
+const ROUTE_WEIGHTS = {
+  west: { station: 0.35, loot: 0.30, danger: 0.15, survivor: 0.20 },
+  mid:  { station: 0.20, loot: 0.15, danger: 0.45, survivor: 0.20 },
+  east: { station: 0.35, loot: 0.35, danger: 0.15, survivor: 0.15 }
+};
+const ROUTE_NAMES = { west:'西線', mid:'中線', east:'東線' };
+
+/* ★ 初始化路線 */
+function initRouteNodes(){
+  ROUTE_NODES = [];
+  if(typeof state !== 'undefined' && state){ state.route = 'mid'; }
+  generateMoreNodes(6);
+}
+
+/* ★ 確保每節車廂都有 4 個屋頂槽位 */
+const ROOF_SLOT_KEYS = ['front','rear','left','right'];
+const ROOF_SLOT_NAMES = { front:'前車頂', rear:'後車頂', left:'左車頂', right:'右車頂' };
+
+function ensureRoofSlots(car){
+  if(!car) return;
+  if(!car.roof || typeof car.roof !== 'object' || Array.isArray(car.roof)){
+    car.roof = { front:null, rear:null, left:null, right:null };
+  } else {
+    ROOF_SLOT_KEYS.forEach(k => { if(!(k in car.roof)) car.roof[k] = null; });
+  }
+}
+function getRoofEquippedList(car){
+  ensureRoofSlots(car);
+  return ROOF_SLOT_KEYS
+    .map(slot => ({ slot, eqId: car.roof[slot] }))
+    .filter(o => !!o.eqId);
+}
+
+/* ★ 生成更多站點（無限延伸） */
+function generateMoreNodes(count){
+  const w = ROUTE_WEIGHTS[state.route] || ROUTE_WEIGHTS.mid;
+
+  // 已存在的名字集合（避免重複）
+  const existingNames = new Set(ROUTE_NODES.map(n => n.name));
+
+  for(let i = 0; i < count; i++){
+    const lastDist = ROUTE_NODES.length > 0 ? ROUTE_NODES[ROUTE_NODES.length-1].dist : 34;
+    const gap = 55 + Math.floor(Math.random()*30);
+    const dist = lastDist + gap;
+
+    const isJunction = ROUTE_NODES.length > 0 && ROUTE_NODES.length % 4 === 0;
+    let kind, name, desc;
+    if(isJunction){
+      kind = 'junction';
+      name = '岔路口';
+      desc = '這裡有岔路，可以選擇下一段方向';
+    } else {
+      kind = pickKind(w);
+      name = pickNodeName(kind, existingNames);
+      existingNames.add(name);
+      const dPool = NODE_DESC_POOL[kind] || ['…'];
+      desc = dPool[Math.floor(Math.random()*dPool.length)];
+    }
+    ROUTE_NODES.push({ dist, name, kind, desc, visited: false });
+  }
+}
+
+/* ★ 切路線時，重抽未訪問站點的類型與名字 */
+function regenerateUpcomingNames(){
+  const w = ROUTE_WEIGHTS[state.route] || ROUTE_WEIGHTS.mid;
+
+  // 已訪問的站名字保留，未訪問的重新抽
+  const existingNames = new Set(ROUTE_NODES.filter(n => n.visited).map(n => n.name));
+
+  for(const n of ROUTE_NODES){
+    if(n.visited) continue;               // 已過的站不動
+    if(n.kind === 'junction') continue;   // 岔路口不動
+    if(state.distance >= n.dist) continue; // 已超過距離（理論上不會）不動
+
+    // 重抽類型（用新路線權重）
+    n.kind = pickKind(w);
+
+    // 重抽名字（前綴 + 基礎名，Set 防重複）
+    n.name = pickNodeName(n.kind, existingNames);
+    existingNames.add(n.name);
+
+    // 重抽描述
+    const dPool = NODE_DESC_POOL[n.kind] || ['…'];
+    n.desc = dPool[Math.floor(Math.random()*dPool.length)];
+  }
+}
+
+/* ★ 路線總長度 */
+function getRouteTotalDist(){
+  if(ROUTE_NODES.length === 0) return 450;
+  return ROUTE_NODES[ROUTE_NODES.length-1].dist + 60;
+}
+
+const ROUTE_TYPE_LABEL = { station:'補給站', loot:'物資點', danger:'危險點', survivor:'求救點', junction:'岔路口' };
+const ROUTE_TYPE_COLOR = { station:'#4cd17d', loot:'#f4c97a', danger:'#e05a5a', survivor:'#6ee6ff', junction:'#ffb46b' };
+/* ★ 各車廂允許放的物品 id（null = 全部） */
+const CAR_ALLOW = {
+  empty:    null,   // 空車廂：通用，什麼都能放
+  sleeper:  ['bed', 'stove', 'lamp', 'locker', 'pot', 'sickbed'],
+  farm:     ['hydroponics', 'greenhouse', 'compost', 'pot'],
+  water:    ['purifier'],
+  workshop: ['sorter', 'workbenchProd', 'smelter', 'generator', 'chipbench', 'table', 'ammoRack', 'lamp'],
+  medical:  ['sickbed', 'bed', 'lamp', 'table', 'purifier'],
+  storage:  ['locker', 'ammoRack'],
+  ranch:    ['rabbitHutch', 'chickenCoop', 'feedTrough'],
+  suite:    ['bed', 'stove', 'lamp', 'locker', 'pot']
+};
+
+/* ★ 圖紙掉落權重（越大越常掉） */
+/* ★ 統一的圖紙掉落權重（含家具 + 車頂裝備） */
+const BP_DROP_WEIGHTS = {
+  // 家具
+  sorter: 100, pot: 100, compost: 100, feedTrough: 100,
+  bed: 60, stove: 60, workbenchProd: 60, purifier: 60, table: 60, locker: 60,
+  smelter: 25, generator: 25, hydroponics: 25, rabbitHutch: 25, chickenCoop: 25,
+  chipbench: 10, lamp: 10, sickbed: 10, ammoRack: 10, greenhouse: 10,
+  // ★ 車頂裝備（與家具同池加權）
+  mg: 45, armor: 35, solar: 30, wind: 25, boiler: 20, pantograph: 18, railgun: 10
+};
+
+function pickBlueprintByWeight(){
+  const ids = [...Object.keys(FURNITURE), ...Object.keys(ROOF_EQUIP)];
+  let total = 0;
+  ids.forEach(id => total += (BP_DROP_WEIGHTS[id] || 10));
+  let r = Math.random() * total;
+  for(const id of ids){
+    r -= (BP_DROP_WEIGHTS[id] || 10);
+    if(r <= 0) return id;
+  }
+  return ids[ids.length - 1];
+}
+
+function isRoofBlueprint(id){ return !!ROOF_EQUIP[id]; }
+
+/* ★ 各車廂人數上限 */
+const CAR_CREW_CAP = {
+  empty: 120, sleeper: 30, suite: 15,
+  medical: 20, workshop: 20, farm: 20,
+  water: 15, storage: 30, ranch: 20
+};
+function getCarCrewCap(carType){ return CAR_CREW_CAP[carType] || 20; }
+function getCarCrewCount(carId){ return state.crew.filter(c => c.carId === carId).length; }
+function canPutInCar(carType, itemId){
+  const allow = CAR_ALLOW[carType];
+  if(allow === null || allow === undefined) return true;
+  return allow.includes(itemId);
+}
+const JOBS=[
+  ['auto','自動分配'],['sorter','操作分揀機'],['workbench','零件加工'],
+  ['purifier','操作淨水器'],['smelter','冶煉鋼材'],['generator','發電機'],
+  ['turret','砲塔射手'],['farm','種植照料'],['ranch','養殖照料'],
+  ['medical','醫療照護'],['rest','休息／保暖']
+];
+
+const TRACTION_MODES={
+  steam:{ name:'燃煤蒸汽', minLv:1, fuelPerMin:0.6, powerPerMin:0, speedMult:1.0, desc:'燒燃料驅動蒸汽鍋爐並供暖，速度較慢。' },
+  hybrid:{ name:'柴電混合', minLv:2, fuelPerMin:0.3, powerPerMin:0.8, speedMult:1.25, desc:'燃料與電力混合驅動，較省燃料且速度提升。' },
+  electric:{ name:'純電牽引', minLv:3, fuelPerMin:0, powerPerMin:2.0, speedMult:1.5, desc:'完全靠電力馬達驅動；電力為0時速度暴跌。' }
+};
+
+const state={
+  paused:false, parked:false,stayMinutes:0,visitedNodes:{}, timeScale:1, mapMode:'drive',
+  gameMinutes:16*60+27, day:1, distance:34, speed:32,
+  temp:-20, weather:'暴風雪', route:'mid', furnaceHeat:50,
+  resources:{ fuel:70, food:50, water:48, scrap:65, parts:40, steel:12, power:30, chip:3, med:6 },
+  head:{ level:1, maxCars:6, traction:'steam' },
+  selectedCarId:1, currentSubTab:'prod',
+  placingItemId:null, selectedPlacedUid:null, movingPlacedUid:null,
+  lastSearch:{ day:1, distanceKey:0, count:0 },   // ★ 新增：搜刮記錄
+  cars:[
+    { id:1, type:'empty', level:1, items:[
+      { uid:101, id:'sorter', x:1, y:2 },
+      { uid:102, id:'workbenchProd', x:4, y:2 }
+    ], roof:{ front:null, rear:null } },
+    { id:2, type:'sleeper', level:1, items:[
+      { uid:201, id:'bed', x:1, y:1 },
+      { uid:202, id:'bed', x:4, y:1 },
+      { uid:203, id:'stove', x:8, y:2 }
+    ], roof:{ front:null, rear:null } },
+    { id:3, type:'workshop', level:1, items:[
+      { uid:301, id:'smelter', x:1, y:1 },
+      { uid:302, id:'generator', x:5, y:1 },
+      { uid:303, id:'purifier', x:9, y:2 },
+      { uid:304, id:'hydroponics', x:12, y:2 }
+    ], roof:{ front:'mg', rear:'solar' } }
+  ],
+  // 初始只有列車長（你），其他乘客要靠沿途發現！
+  crew:[
+    { id:1, name:'列車長', role:'列車長(你)', skill:'全能', icon:'🧑‍✈️', color:'#f4c97a',
+      hp:100, temp:80, hunger:85, mood:85, job:'auto', carId:1,
+      gx:3.5, gy:3.5, targetGx:5.5, targetGy:3.5, walkTimer:2, animPhase:0 }
+  ],
+   blueprints:{
+    sorter:2, workbenchProd:2, bed:2, stove:2, smelter:2, generator:2, purifier:2, hydroponics:2,
+    // ★ 車頂裝備也當圖紙存
+    mg:1, wind:1, pantograph:1, solar:1
+  },
+  roofInventory:[],
+  entities:[], projectiles:[], floatingTexts:[], turretCooldowns:{},
+  eventsTimer:10, boostTimer:0, survivorTimer:8
+};
+
+// ★ 開局即生成隨機路線站點（重新整理頁面就換一組）
+initRouteNodes();
+state.cars.forEach(ensureRoofSlots);
+let _uidSeq = 0;
+function uid(){
+  _uidSeq = (_uidSeq + 1) % 1000000;
+  // ★ 用秒級時間戳：Math.floor(Date.now()/1000) ≈ 1.7e9，乘 1e6 後 ≈ 1.7e15 < 2^53
+  return Math.floor(Date.now() / 1000) * 1000000 + _uidSeq;
+}
+function showToast(msg){
+  const el=document.getElementById('toast'); if(!el) return;
+  el.textContent=msg; el.classList.add('show');
+  clearTimeout(el._t); el._t=setTimeout(()=>el.classList.remove('show'),2200);
+}
+function logEvent(msg){ const el=document.getElementById('eventLog'); if(el) el.textContent=msg; }
+function getSelectedCar(){ return state.cars.find(c=>c.id===state.selectedCarId)||state.cars[0]; }
+function canPlace(car,itemDef,col,row,ignoreUid=null){
+  if(col<0||row<0||col+itemDef.w>COLS||row+itemDef.h>ROWS) return false;
+  for(const it of car.items){
+    if(it.uid===ignoreUid) continue;
+    const d=FURNITURE[it.id]; if(!d) continue;
+    if(col<it.x+d.w&&col+itemDef.w>it.x&&row<it.y+d.h&&row+itemDef.h>it.y) return false;
+  }
+  return true;
+}
+function getCarOccupiedCount(car){
+  let n=0; car.items.forEach(it=>{ const d=FURNITURE[it.id]; if(d) n+=d.w*d.h; }); return n;
+}
+function getCrewEfficiency(c){
+  if(!c) return 0.3;
+  if((c.hp ?? 100) <= 10) return 0.1;
+  const skill = String(c.skill || '');
+  const tList = getTraitList(c);
+  let e = 1;
+
+  if((c.hunger ?? 100) < 25) e *= 0.55;
+  if((c.temp   ?? 100) < 25) e *= 0.5;
+  if((c.mood   ?? 100) < 30) e *= 0.7;
+
+  // NPC 類型基礎倍率
+  if(c.npcKind === 'basic')          e *= 0.65;
+  else if(c.npcKind === 'versatile') e *= 0.85;
+  else if(c.npcKind === 'special')   e *= 0.75;
+
+  // 專長加成
+  if(skill.includes('工程') && ['workbench','generator','smelter','sorter'].includes(c.job)) e *= 1.25;
+  if(skill.includes('醫療') && c.job === 'medical') e *= 1.3;
+  if(skill.includes('戰鬥') && c.job === 'turret')  e *= 1.35;
+  if(skill.includes('種植') && c.job === 'farm')    e *= 1.35;
+  if(skill.includes('養殖') && c.job === 'ranch')   e *= 1.35;
+  if(skill.includes('淨水') && c.job === 'purifier') e *= 1.35;
+  if(skill.includes('全能')) e *= 1.15;
+
+  // ★ 特性效果
+  const hour = Math.floor(state.gameMinutes/60) % 24;
+  const isNight = (hour >= 18 || hour < 6);
+
+  if(tList.includes('diligent'))  e *= 1.15;
+  if(tList.includes('lazy'))      e *= 0.85;
+  if(tList.includes('learner'))   e *= 1.10;
+  if(tList.includes('clumsy'))    e *= 0.90;
+  if(tList.includes('nightOwl') && isNight) e *= 1.20;
+  if(tList.includes('elder'))     e *= 0.80;
+  if(tList.includes('youth'))     e *= 0.75;
+  if(tList.includes('sick'))      e *= 0.70;
+  if(tList.includes('strong') && (c.job === 'turret' || c.job === 'workbench' || c.job === 'sorter')) e *= 1.10;
+
+  return e;
+}
+
+/* =========================================================
+   沿途發現乘客系統
+========================================================= */
+function genNpcEntry(){
+  const roll = Math.random();
+  let entry;
+
+  if(roll < 0.35){
+    entry = {
+      npcKind:'basic', role:'一般民眾', skill:'', job:'auto',
+      icon:'🧍', color:'#8fa3bc',
+      costFood: 2 + Math.floor(Math.random()*2),
+      costWater: 2 + Math.floor(Math.random()*2)
+    };
+  } else if(roll < 0.75){
+    const tpl = SURVIVOR_POOL[Math.floor(Math.random()*SURVIVOR_POOL.length)];
+    entry = {
+      npcKind:'specialist', role:tpl.role, skill:tpl.skill, job:tpl.job,
+      icon:tpl.icon, color:tpl.color,
+      costFood:tpl.costFood, costWater:tpl.costWater
+    };
+  } else if(roll < 0.92){
+    const tpl1 = SURVIVOR_POOL[Math.floor(Math.random()*SURVIVOR_POOL.length)];
+    let tpl2 = SURVIVOR_POOL[Math.floor(Math.random()*SURVIVOR_POOL.length)];
+    let tries = 0;
+    while(tpl2.skill === tpl1.skill && tries++ < 10){
+      tpl2 = SURVIVOR_POOL[Math.floor(Math.random()*SURVIVOR_POOL.length)];
+    }
+    const skills = tpl1.skill === tpl2.skill ? tpl1.skill : (tpl1.skill + ',' + tpl2.skill);
+    entry = {
+      npcKind:'versatile', role:tpl1.role + '/' + tpl2.role,
+      skill:skills, job:tpl1.job, icon:tpl1.icon, color:tpl1.color,
+      costFood:3, costWater:3
+    };
+  } else {
+    const specials = [
+      {npcKind:'special', trait:'elder', role:'長者', skill:'',     job:'rest',   icon:'👴', color:'#a89984', costFood:3, costWater:2},
+      {npcKind:'special', trait:'sick',  role:'傷者', skill:'',     job:'rest',   icon:'🤕', color:'#c97a7a', costFood:3, costWater:3},
+      {npcKind:'special', trait:'youth', role:'少年', skill:'',     job:'auto',   icon:'🧒', color:'#8eb8d6', costFood:2, costWater:2},
+      {npcKind:'special', trait:'heavy', role:'壯漢', skill:'戰鬥', job:'turret', icon:'💪', color:'#c9873c', costFood:5, costWater:3}
+    ];
+    entry = {...specials[Math.floor(Math.random()*specials.length)]};
+  }
+
+  // ★ 抽 1~2 個性格特性（特殊身分至少保留原 trait）
+  const pool = Object.keys(NPC_TRAITS).filter(k => !['elder','youth','sick','heavy'].includes(k));
+  const traits = [];
+  if(entry.trait) traits.push(entry.trait);
+
+  const wantCount = traits.length ? 1 : (Math.random()<0.45 ? 2 : 1);
+  for(let i=0;i<wantCount;i++){
+    const pick = pool[Math.floor(Math.random()*pool.length)];
+    if(!traits.includes(pick)) traits.push(pick);
+  }
+
+  entry.traits = traits;
+  entry.trait = traits[0] || '';   // 兼容舊欄位
+  entry.name = genNpcName();
+  return entry;
+}
+function spawnSurvivor(){
+  const entry = genNpcEntry();
+  state.entities.push({
+    id: uid(),
+    kind: 'survivor',
+    name: entry.name,
+    role: entry.role,
+    skill: entry.skill,
+    job: entry.job,
+    icon: entry.icon,
+    color: entry.color,
+    costFood: entry.costFood,
+    costWater: entry.costWater,
+    npcKind: entry.npcKind,
+    trait: entry.trait || '',
+    traits: entry.traits || [],
+    t: 0.12 + Math.random()*0.72,
+    pulse: 0
+  });
+  const traitStr = (entry.traits && entry.traits.length)
+    ? '（' + entry.traits.map(t => getTraitName(t)).join('、') + '）'
+    : '';
+  logEvent(`🆘 軌道旁發現倖存者：${entry.name}（${entry.role}${traitStr}）`);
+}
+
+function findBestCarForNewCrew(){
+  if(!state.cars || state.cars.length === 0) return null;
+  const pref=['sleeper','suite','empty','storage','medical','workshop','farm','ranch','water'];
+  for(const p of pref){
+    const c = state.cars.find(car =>
+      car.type === p && getCarCrewCount(car.id) < getCarCrewCap(car.type)
+    );
+    if(c) return c.id;
+  }
+  return null;   // 全部滿了
+}
+
+function addRescuedCrew(tpl){
+  tpl = tpl || {};
+  const carId = findBestCarForNewCrew();
+  if(carId == null) throw new Error('沒有可用車廂，無法安置新乘員');
+
+  const c = {
+    id: uid(),
+    name: tpl.name || genNpcName(),
+    role: tpl.role || '乘客',
+    skill: tpl.skill || '',
+    icon: tpl.icon || '🧍',
+    color: tpl.color || '#6cc0ff',
+    npcKind: tpl.npcKind || 'basic',
+    trait: (tpl.traits && tpl.traits[0]) || tpl.trait || '',
+    traits: tpl.traits || (tpl.trait ? [tpl.trait] : []),
+    hp: 82 + Math.floor(Math.random()*18),
+    temp: 65 + Math.floor(Math.random()*15),
+    hunger: 65 + Math.floor(Math.random()*15),
+    mood: 72 + Math.floor(Math.random()*15),
+    job: tpl.job || 'auto',
+    carId,
+    gx: 2 + Math.random()*16,
+    gy: 1 + Math.random()*4,
+    targetGx: 2 + Math.random()*16,
+    targetGy: 1 + Math.random()*4,
+    walkTimer: 1 + Math.random()*3,
+    animPhase: 0
+  };
+
+  // ★ 依特性調整初始狀態
+  const tList = getTraitList(c);
+  if(tList.includes('sick') || tList.includes('frail')){
+    c.hp = 55 + Math.floor(Math.random()*15);
+  }
+  if(tList.includes('elder')){
+    c.temp = 45 + Math.floor(Math.random()*10);
+  }
+  if(tList.includes('heavy') || tList.includes('strong')){
+    c.hp = 100; c.hunger = 95;
+  }
+
+  state.crew.push(c);
+  try{ renderCrew();            }catch(e){ console.warn('renderCrew', e); }
+  try{ renderCrewCount();       }catch(e){}
+  try{ renderTrainFormationMap();}catch(e){}
+  try{ renderCrewOverlayDOM();  }catch(e){}
+  try{ renderResources();       }catch(e){}
+  return c;
+}
+
+function openRescueModal(ent){
+  openModal(
+    `🆘 發現倖存者：${ent.name}`,
+    `
+      <p>在軌道旁發現受困倖存者：</p>
+      <p><b>稱呼：</b>${ent.name}｜<b>專長：</b>${ent.role}（${ent.skill}）</p>
+      <p><b>營救需求：</b>🍖 食物 ${ent.costFood}、💧 水 ${ent.costWater}</p>
+      <p>營救後會加入車上，並在車廂內走動、可分配工作崗位。</p>
+	        <p><b>特性：</b>${(ent.traits && ent.traits.length)
+        ? ent.traits.map(t => {
+            const def = NPC_TRAITS[t];
+            return def ? `${def.name}（${def.desc}）` : t;
+          }).join('、')
+        : '無'}</p>
+    `,
+    `
+      <button class="btn gold" data-rescue-id="${ent.id}">營救並帶上車</button>
+      <button class="btn" onclick="closeModal()">略過</button>
+    `
+  );
+  // 用事件委派，避免字符串拼 id 的隱患
+  const actions = document.getElementById('modalActions');
+  if(actions){
+    const btn = actions.querySelector('[data-rescue-id]');
+    if(btn){
+      btn.addEventListener('click', function(){
+        const id = Number(this.getAttribute('data-rescue-id'));
+        rescueSurvivor(id);
+      });
+    }
+  }
+}
+
+function rescueSurvivor(entId){
+  const ent = state.entities.find(e => e.id === entId && e.kind === 'survivor');
+  if(!ent){ closeModal(); return; }
+
+  // 资源不足：保持弹窗打开，让玩家点「略过」
+  if(state.resources.food < ent.costFood || state.resources.water < ent.costWater){
+    showToast(`資源不足：需要 食物${ent.costFood}、水${ent.costWater}`);
+    return;
+  }
+  // ★ 檢查有沒有空位車廂
+  if(findBestCarForNewCrew() === null){
+    showToast('🚫 所有車廂都滿了！請建造新車廂或升級車頭');
+    return;
+  }
+  try{
+    state.resources.food  -= ent.costFood;
+    state.resources.water -= ent.costWater;
+    const c = addRescuedCrew(ent);
+    state.entities = state.entities.filter(e => e.id !== entId);
+    showToast(`🎉 ${c.name}（${c.role}）已獲救並加入列車！`);
+    logEvent(`🎉 ${c.name} 加入列車`);
+  }catch(err){
+    console.error('rescueSurvivor error:', err);
+    showToast('營救過程發生錯誤，已恢復畫面');
+  }finally{
+    closeModal();                       // ★ 必执行，遮罩永不卡死
+    try{ renderResources();         }catch(e){}
+    try{ renderHUD();               }catch(e){}
+    try{ renderTrainFormationMap(); }catch(e){}
+    try{ renderCrewOverlayDOM();    }catch(e){}
+    try{ renderCrew();              }catch(e){}
+  }
+}
+
+function radioSearchSurvivor(){
+  if(state.resources.food<10){ showToast('食物不足（需要10）'); return; }
+  state.resources.food-=10;
+  // 直接生成一位無線電聯絡到的倖存者在軌道上等待營救，或直接加入？
+  // 讓它生成在軌道上更有沿途發現感；同時廣播搜尋到的倖存者會自帶較高初始狀態
+  spawnSurvivor();
+  const last=state.entities[state.entities.length-1];
+  if(last&&last.kind==='survivor'){
+    last.t=0.45;
+    last.costFood=0; last.costWater=0; // 已用無線電定位，營救免額外食物水
+  }
+  showToast('📻 無線電搜尋到倖存者訊號！請在地圖點擊🆘營救');
+  renderResources();
+}
+
+function calcRates(){
+  const r={scrap:0,parts:0,water:0,powerProd:0,powerUse:0,fuelUse:0,steel:0,chip:0,food:0,med:0,steelUse:0};
+  const tr=TRACTION_MODES[state.head.traction]||TRACTION_MODES.steam;
+  if(!state.parked){                           // ★ 停車不燒牽引燃料
+    r.fuelUse+=tr.fuelPerMin;
+    r.powerUse+=tr.powerPerMin;
+  }
+
+  let hasStove=false;
+  state.cars.forEach(car=>{
+    car.items.forEach(it=>{
+      const d=FURNITURE[it.id]; if(!d) return;
+      if(it.id==='stove') hasStove=true;
+      if(it.id==='lamp') r.powerUse+=0.6;
+      const workers=state.crew.filter(c=>c.carId===car.id&&(c.job===d.job||c.job==='auto'));
+      const eff=workers.length>0?Math.min(2.2,0.6+workers.reduce((s,w)=>s+getCrewEfficiency(w),0)):0.35;
+      const carTypeBonus=(car.type==='farm'&&['hydroponics','greenhouse','compost','pot'].includes(d.id))?1.5
+                        :(car.type==='ranch'&&['rabbitHutch','chickenCoop','feedTrough'].includes(d.id))?1.5:1;
+      if(d.id==='sorter') r.scrap+=2.4*eff;
+      if(d.id==='workbenchProd'||d.id==='table') r.parts+=1.8*eff;
+      if(d.id==='smelter'){ r.steel+=1.0*eff; r.fuelUse+=1.2; }
+      if(d.id==='generator'){ r.powerProd+=2.2*eff; r.fuelUse+=1.5; }
+      if(d.id==='chipbench'){
+		  // ★ 需要鋼材才能產芯片
+		  if(state.resources.steel > 0.5){
+			r.chip += 0.35 * eff;
+			r.powerUse += 1.0;
+			r.steelUse += 0.5 * eff;
+		  }
+		}
+      if(d.id==='purifier') r.water+=2.8*eff*(car.type==='water'?1.4:1);
+      if(d.id==='pot') r.food+=0.7*eff*carTypeBonus;
+      if(d.id==='hydroponics') r.food+=1.8*eff*carTypeBonus;
+      if(d.id==='greenhouse') r.food+=2.6*eff*carTypeBonus;
+      if(d.id==='compost') r.food+=0.8*eff*carTypeBonus;
+      if(d.id==='rabbitHutch') r.food+=1.6*eff*carTypeBonus;
+      if(d.id==='chickenCoop') r.food+=2.4*eff*carTypeBonus;
+      if(d.id==='feedTrough') r.food+=1.0*eff*carTypeBonus;
+      if(d.id==='sickbed') r.med+=0.4*eff;
+    });
+        ROOF_SLOT_KEYS.forEach(slot => {
+      const eqId = car.roof[slot];
+      if(!eqId) return;
+      const eq = ROOF_EQUIP[eqId];
+      if(!eq) return;
+      if(eq.power) r.powerProd += eq.power * (slot === 'rear' || slot === 'left' || slot === 'right' ? (state.weather==='暴風雪'?1.5:1) : 1);
+      if(eq.powerCost) r.powerUse += eq.powerCost;
+    });
+  });
+  if(hasStove) r.fuelUse+=0.5;
+  if(state.furnaceHeat>0) r.fuelUse+=0.5;
+  const hour=Math.floor(state.gameMinutes/60)%24;
+  const isDay=hour>=6&&hour<18;
+  if(!isDay) r.powerProd*=0.6;
+  r.power=r.powerProd-r.powerUse;
+  r.fuel=-r.fuelUse;
+  r.food-=0.15; r.water-=0.15;
+  return r;
+}
+
+function openHelpModal(){
+  openModal('❓ 玩法與資源說明', `
+    <p><b style="color:#f4c97a;">👥 沿途發現乘客：</b></p>
+    <ul>
+      <li>初始只有列車長一人；其他乘客在行駛地圖隨機以 <b>🆘 倖存者</b> 出現。</li>
+      <li>點擊 🆘 標記可消耗少量食物與水營救，加入後會在車廂內走動並可分配崗位。</li>
+      <li>出外搜尋荒野也有機率發現受困倖存者；「無線電搜尋」可花 10 食物定位一位免資源營救的倖存者。</li>
+    </ul>
+    <p><b style="color:#f4c97a;">🚂 火車燃料與電力：</b></p>
+    <ul>
+      <li>初期為燃煤蒸汽車頭；升級到 Lv.2 解鎖柴電混合，Lv.3 解鎖純電牽引。</li>
+      <li>燃料（煤）：用於蒸汽牽引、供暖、小火爐、冶煉爐、燃煤發電機。</li>
+      <li>電力：由發電機、太陽能、風力、受電弓產生；用於純電牽引、暖燈、芯片台、電磁炮。</li>
+    </ul>
+    <p><b style="color:#f4c97a;">ℹ️ 物品作用：</b>每張設備卡右上角有 <b>ℹ</b>，點擊可看佔格、成本、產出、消耗與需要崗位。</p>
+	    <p><b style="color:#f4c97a;">📜 圖紙系統：</b></p>
+    <ul>
+      <li>每張圖紙只能建造 <b>1 件</b>對應物品，用完就沒了。</li>
+      <li>初始每種基礎設備各有 <b>2 張</b>圖紙（共 16 張）。</li>
+      <li>建造時消耗 1 張；拆除時<b>不返還</b>圖紙（謹慎拆除）。</li>
+      <li>停車後到荒野搜刮，<b>保底獲得 1 張</b>圖紙（10% 機率再多 1 張）。</li>
+      <li>擊殺怪物有 10% 機率掉落 1 張圖紙。</li>
+    </ul>
+  `, `<button class="btn gold" onclick="closeModal()">知道了</button>`);
+}
+
+function showItemDetail(itemId,isRoof=false){
+  if(isRoof){
+    const eq=ROOF_EQUIP[itemId]; if(!eq) return;
+    openModal(`ℹ️ ${eq.icon} ${eq.name}`, `
+      <p><b>類型：</b>${eq.type==='weapon'?'車頂武器／裝甲':'車頂發電設備'}</p>
+      <p><b>效果：</b>${eq.detail}</p>
+      ${eq.atk?`<p><b>攻擊：</b>+${eq.atk}</p>`:''}
+      ${eq.power?`<p><b>發電：</b>+${eq.power}/分</p>`:''}
+      ${eq.powerCost?`<p><b>耗電：</b>-${eq.powerCost}/分</p>`:''}
+    `, `<button class="btn gold" onclick="closeModal()">關閉</button>`);
+    return;
+  }
+  const d=FURNITURE[itemId]; if(!d) return;
+  const costStr=Object.entries(d.cost||{}).map(([k,v])=>`${k}:${v}`).join('、');
+  const jobLabel=JOBS.find(j=>j[0]===d.job)?.[1]||d.job;
+  openModal(`ℹ️ ${d.icon} ${d.name}`, `
+    <p><b>分類：</b>${d.cat==='prod'?'生產設備':(d.cat==='life'?'生活家具':'種植養殖')}</p>
+    <p><b>佔用空間：</b>${d.w} × ${d.h} 格（共 ${d.w*d.h} 格）</p>
+    <p><b>建造消耗：</b>${costStr}</p>
+    <p><b>圖紙庫存：</b>${(state.blueprints[itemId]||0)>0 ? `📜 ${state.blueprints[itemId]} 張（安裝消耗 1 張，卸下返還）` : '🔒 無圖紙（需外出搜刮或擊殺怪物取得）'}</p>
+    <p><b>作用說明：</b>${d.detail}</p>
+  `, `<button class="btn gold" onclick="closeModal()">關閉</button>`);
+}
+
+function renderCrewCount(){
+  const el=document.getElementById('crewCountTxt');
+  if(el) el.textContent=state.crew.length;
+}
+
+function renderResources(){
+  const r=state.resources, rates=calcRates();
+  const items=[
+    ['⛽ 燃料',Math.floor(r.fuel),rates.fuel],
+    ['🍖 食物',Math.floor(r.food),rates.food],
+    ['💧 水',Math.floor(r.water),rates.water],
+    ['⚙ 廢料',Math.floor(r.scrap),rates.scrap],
+    ['🔩 零件',Math.floor(r.parts),rates.parts],
+    ['🪙 鋼材',Math.floor(r.steel), (rates.steel - (rates.steelUse||0))],
+    ['⚡ 電力',Math.floor(r.power),rates.power],
+    ['🔋 芯片',Math.floor(r.chip),rates.chip]
+  ];
+  const bar=document.getElementById('resBar');
+  if(bar) bar.innerHTML=items.map(([k,v,rate])=>`
+    <div class="res-item" onclick="openHelpModal()" title="點擊看資源說明">${k} <b>${v}</b> <small class="${rate>=0?'pos':'neg'}">${rate>=0?'+':''}${rate.toFixed(1)}</small></div>
+  `).join('');
+}
+
+function renderHUD(){
+  document.getElementById('dayTxt').textContent=state.day;
+  const hh=String(Math.floor(state.gameMinutes/60)%24).padStart(2,'0');
+  const mm=String(Math.floor(state.gameMinutes%60)).padStart(2,'0');
+  document.getElementById('timeTxt').textContent=`${hh}:${mm}`;
+  document.getElementById('speedTxt').textContent=`${Math.round(state.speed)} km/h`;
+  document.getElementById('distTxt').textContent=`${Math.floor(state.distance)} km`;
+  const tr=TRACTION_MODES[state.head.traction];
+  document.getElementById('weatherTxt').textContent=`❄ ${Math.round(state.temp)}°C ${state.weather}｜${tr.name}`;
+  renderCrewCount();
+  const alertEl=document.getElementById('alertBanner');
+  const hasHeat=state.furnaceHeat>0||state.cars.some(c=>c.items.some(it=>['stove','lamp','bed'].includes(it.id)));
+  if(state.resources.fuel<=1&&state.head.traction!=='electric') alertEl.textContent='⚠ 燃料耗盡！點此或去荒野搜刮燃料，或升級純電牽引';
+  else if(state.resources.power<=1) alertEl.textContent='⚠ 電力不足！純電牽引/暖燈/電磁炮將停擺，請增加發電設備';
+  else alertEl.textContent='車頭結冰了！點此鏟煤燒旺鍋爐，或建供暖設備';
+  alertEl.style.display=(state.temp<-10&&!hasHeat)||state.resources.fuel<=1||state.resources.power<=1?'block':'none';
+  const routeNames={west:'西線',mid:'中線',east:'東線'};
+  let nextInfo = `${routeNames[state.route]}`;
+  for(let i = 0; i < ROUTE_NODES.length; i++){
+    const n = ROUTE_NODES[i];
+    if(!n.visited && state.distance < n.dist){
+      const remain = Math.round(n.dist - state.distance);
+      const kindLabel = ROUTE_TYPE_LABEL[n.kind] || '站點';
+      nextInfo += `｜下一站：${n.name}（${kindLabel}，還有 ${remain} km）`;
+      break;
+    }
+  }
+  document.getElementById('routeStatusTxt').textContent = nextInfo;
+  document.getElementById('routeWest').classList.toggle('active',state.route==='west');
+  document.getElementById('routeMid').classList.toggle('active',state.route==='mid');
+    document.getElementById('routeEast').classList.toggle('active',state.route==='east');
+
+  // ★ 同步停車按鈕文字與顏色
+  const parkBtn = document.getElementById('btnPark');
+  if(parkBtn){
+    parkBtn.textContent = state.parked ? '▶ 開車' : '🅿 停車';
+    parkBtn.classList.toggle('gold', state.parked);
+  }
+}
+
+function shovelCoal(){
+  if(state.resources.fuel<3){ showToast('燃料不足！'); return; }
+  state.resources.fuel-=3; state.furnaceHeat=90;
+  showToast('🔥 鍋爐升火！供暖恢復'); renderResources(); renderHUD();
+}
+
+function setMapMode(mode){
+  state.mapMode=mode;
+  document.getElementById('modeDrive').classList.toggle('active',mode==='drive');
+  document.getElementById('modeHex').classList.toggle('active',mode==='hex');
+  document.getElementById('modeCabin').classList.toggle('active',mode==='cabin');
+  document.getElementById('routePanel').classList.toggle('show',mode==='hex');
+  closeWildSearch(); renderMapCanvas();
+}
+/* ★ 檢查列車是否進入站點範圍 */
+function checkNodeArrival(){
+  for(let i = 0; i < ROUTE_NODES.length; i++){
+    const n = ROUTE_NODES[i];
+    if(!n.visited && state.distance >= n.dist){
+      n.visited = true;
+      triggerNodeArrival(n, i);
+      refillRouteNodes();     // ★ 無限延伸
+      return;
+    }
+  }
+}
+
+function refillRouteNodes(){
+  // 找下一個未訪問的節點 index
+  let nextIdx = ROUTE_NODES.length;
+  for(let i = 0; i < ROUTE_NODES.length; i++){
+    if(!ROUTE_NODES[i].visited){ nextIdx = i; break; }
+  }
+  const remain = ROUTE_NODES.length - nextIdx;
+  if(remain < 6){
+    generateMoreNodes(6 - remain);   // 補到後面永遠有 6 站
+  }
+}
+
+/* ★ 進站事件 */
+function triggerNodeArrival(node, idx){
+  state.parked = true;
+  const parkBtn = document.getElementById('btnPark');
+  if(parkBtn){
+    parkBtn.textContent = '▶ 開車';
+    parkBtn.classList.add('gold');
+  }
+  closeWildSearch();
+
+  // ★ 岔路口：彈窗讓玩家選方向
+  if(node.kind === 'junction'){
+    openModal(
+      '🚧 岔路口',
+      `
+        <p>列車來到一個岔路口。</p>
+        <p>目前方向：<b>${ROUTE_NAMES[state.route]}</b></p>
+        <p>請選擇<b>下一段</b>要走的鐵道：</p>
+        <ul>
+          <li><b>西線</b>：藍圖與車頂裝備掉落增加，氣溫更低</li>
+          <li><b>中線</b>：怪物較多較強，但戰利品翻倍</li>
+          <li><b>東線</b>：煤炭、廢料、零件產出 +30%，怪物較少</li>
+        </ul>
+        <p style="color:#9bb2cb;font-size:11px;">選完後列車會自動開車繼續前進。</p>
+      `,
+      `
+        <button class="btn gold" onclick="junctionChoose('west')">走西線</button>
+        <button class="btn gold" onclick="junctionChoose('mid')">走中線</button>
+        <button class="btn gold" onclick="junctionChoose('east')">走東線</button>
+      `
+    );
+    return;
+  }
+
+  // 一般站點處理
+  const typeLabel = ROUTE_TYPE_LABEL[node.kind] || '站點';
+  let resultHtml = '';
+
+  if(node.kind === 'station'){
+    const s = 8 + Math.floor(Math.random()*8);
+    const p = 5 + Math.floor(Math.random()*6);
+    const f = 3 + Math.floor(Math.random()*4);
+    const w = 3 + Math.floor(Math.random()*4);
+    state.resources.scrap += s; state.resources.parts += p;
+    state.resources.food  += f; state.resources.water += w;
+    resultHtml = `📦 補給物資：廢料+${s}、零件+${p}、食物+${f}、水+${w}`;
+  } else if(node.kind === 'loot'){
+    const s  = 15 + Math.floor(Math.random()*10);
+    const p  = 10 + Math.floor(Math.random()*8);
+    const st = 2  + Math.floor(Math.random()*3);
+    state.resources.scrap += s; state.resources.parts += p; state.resources.steel += st;
+    resultHtml = `📦 大量物資：廢料+${s}、零件+${p}、鋼材+${st}`;
+  } else if(node.kind === 'danger'){
+    const count = 1 + Math.floor(Math.random()*2);
+    for(let i = 0; i < count; i++) spawnMonster();
+    resultHtml = `⚠ 發現 ${count} 隻怪物埋伏！`;
+    logEvent(`⚠ 列車進站 ${node.name}，發現怪物！`);
+  } else if(node.kind === 'survivor'){
+    spawnSurvivor();
+    const sv = state.entities[state.entities.length-1];
+    if(sv && sv.kind === 'survivor') sv.t = 0.55;
+    resultHtml = `🆘 這裡有人受困！點擊地圖上的 🆘 標記即可營救`;
+    logEvent(`🆘 ${node.name} 發現倖存者！`);
+  }
+
+  openModal(
+    `🚉 進站：${node.name}（${typeLabel}）`,
+    `
+      <p><b>位置：</b>距起點 ${node.dist} km｜方向：${ROUTE_NAMES[state.route]}</p>
+      <p><b>站點描述：</b>${node.desc}</p>
+      <p><b>進站事件：</b>${resultHtml}</p>
+      <p style="color:#9bb2cb;font-size:11px;">列車已自動停靠。</p>
+    `,
+    `
+      <button class="btn gold" onclick="leaveStation(true)">繼續前進</button>
+      <button class="btn" onclick="leaveStation(false)">在此停留</button>
+    `
+  );
+
+  renderResources();
+  renderHUD();
+}
+
+/* ★ 離開站點 */
+function leaveStation(go){
+  closeModal();
+  if(go){
+    const noPower = state.head.traction === 'electric'
+      ? state.resources.power <= 0
+      : state.resources.fuel <= 0;
+    if(noPower){
+      showToast('🚫 燃料/電力不足，無法開車！請先補充');
+      state.parked = true;
+      renderHUD();
+      return;
+    }
+    state.parked = false;
+    const parkBtn = document.getElementById('btnPark');
+    if(parkBtn){
+      parkBtn.textContent = '🅿 停車';
+      parkBtn.classList.remove('gold');
+    }
+    showToast('▶ 列車啟動');
+  } else {
+    showToast('🅿 在此停靠，可外出搜刮或整備');
+  }
+  renderHUD();
+}
+
+function junctionChoose(newRoute){
+  state.route = newRoute;
+  regenerateUpcomingNames();   // ★ 切路線 → 重抽後面未訪問的站
+  closeModal();
+  const noPower = state.head.traction === 'electric'
+    ? state.resources.power <= 0
+    : state.resources.fuel <= 0;
+  if(!noPower){
+    state.parked = false;
+    const parkBtn = document.getElementById('btnPark');
+    if(parkBtn){ parkBtn.textContent = '🅿 停車'; parkBtn.classList.remove('gold'); }
+    showToast(`已選擇 ${ROUTE_NAMES[newRoute]}，列車啟動`);
+  } else {
+    showToast(`已選擇 ${ROUTE_NAMES[newRoute]}（請補燃料後再開車）`);
+  }
+  renderResources();
+  renderHUD();
+}
+
+/* ★ 找下一站 */
+function nextNodeKey(){
+  for(let i = 0; i < ROUTE_NODES.length; i++){
+    if(!ROUTE_NODES[i].visited) return i;
+  }
+  return null;
+}
+function chooseRoute(r){
+  if(r === state.route) return;
+  state.route = r;
+  regenerateUpcomingNames();   // ★ 手動切路線 → 也重抽
+  renderHUD();
+  if(state.mapMode === 'hex') renderMapCanvas();
+  showToast(`已手動切換方向：${ROUTE_NAMES[r]}`);
+}
+
+function openWildSearch(){
+  if(!state.parked){
+    showToast('🚫 請先按 🅿 停車，再外出搜尋');
+    return;
+  }
+
+  // ★ 同位置同天次數限制
+  const SEARCH_LIMIT = 2;
+  const distKey = Math.floor(state.distance / 10);   // 每 10 公里為一個搜刮點
+  if(state.lastSearch.day !== state.day || state.lastSearch.distanceKey !== distKey){
+    state.lastSearch = { day: state.day, distanceKey: distKey, count: 0 };
+  }
+  if(state.lastSearch.count >= SEARCH_LIMIT){
+    showToast(`📭 此位置今天已搜尋 ${SEARCH_LIMIT} 次，請開車到別處或隔天再來`);
+    return;
+  }
+  state.lastSearch.count++;
+   const luckyCount = state.crew.filter(c => getTraitList(c).includes('lucky')).length;
+  const wildMult = 1 + Math.min(0.8, luckyCount * 0.2);   // 每位福星 +20%，最多 +80%
+  const overlay=document.getElementById('wildOverlay'); if(!overlay) return;
+  let coal=6+Math.floor(Math.random()*6), water=5+Math.floor(Math.random()*6);
+  let scrap=5+Math.floor(Math.random()*6), parts=12+Math.floor(Math.random()*12);
+  let steel=3+Math.floor(Math.random()*4);
+  coal  = Math.round(coal  * wildMult);
+  water = Math.round(water * wildMult);
+  scrap = Math.round(scrap * wildMult);
+  parts = Math.round(parts * wildMult);
+  steel = Math.round(steel * wildMult);
+  if(state.route==='east'){ coal+=4; scrap+=5; parts+=5; }
+  state.resources.fuel+=coal; state.resources.water+=water;
+  state.resources.scrap+=scrap; state.resources.parts+=parts; state.resources.steel+=steel;
+  const items=[
+    {ico:'🪨',num:`+${coal}`,name:'煤/燃料'},
+    {ico:'💧',num:`+${water}`,name:'水'},
+    {ico:'⚙️',num:`+${scrap}`,name:'廢料'},
+    {ico:'🔩',num:`+${parts}`,name:'零件'},
+    {ico:'🪙',num:`+${steel}`,name:'鋼材'}
+  ];
+  document.getElementById('wildItemsRow').innerHTML=items.map(it=>`
+    <div class="wild-item-col"><span class="w-ico">${it.ico}</span><span class="w-num">${it.num}</span><span class="w-name">${it.name}</span></div>
+  `).join('');
+  const hurt=Math.random()<0.35;
+  if(hurt){ const c=state.crew[Math.floor(Math.random()*state.crew.length)]; if(c) c.hp=Math.max(10,c.hp-14); }
+  document.getElementById('wildResultText').textContent=`找到了煤${coal}、水${water}、廢料${scrap}、零件${parts}、鋼材${steel}。${hurt?'你受了傷。':'平安返回。'}`;
+  // ★ 圖紙掉落：保底 1 張 + 10% 多 1 張（含車頂裝備）
+  const dropIds = [];
+  dropIds.push(pickBlueprintByWeight());
+  if(Math.random() < 0.1){
+    dropIds.push(pickBlueprintByWeight());
+  }
+  const dropNames = [];
+  dropIds.forEach(id => {
+    state.blueprints[id] = (state.blueprints[id]||0) + 1;
+    const def = FURNITURE[id] || ROOF_EQUIP[id];
+    dropNames.push(def ? def.name : id);
+  });
+  const bpText = `📜 獲得圖紙：${dropNames.join('、')}（各 +1 張）`;
+  document.getElementById('wildBlueprintText').textContent = bpText;
+  showToast(`📜 獲得圖紙：${dropNames.join('、')}`);
+  renderFurnitureCardsOnly();
+  renderRoofPanel();
+
+  // 荒野發現倖存者機率
+    const sw=document.getElementById('wildSurvivorWrap');
+  if(sw) sw.innerHTML='';
+  state._pendingWildNpc = null;
+  if(Math.random()<0.15){
+    const npc = genNpcEntry();
+    state._pendingWildNpc = npc;
+    const traitStr = npc.trait ? `（${getTraitName(npc.trait)}）` : '';
+    if(sw){
+      sw.innerHTML=`<button class="wild-survivor-btn" onclick="rescueFromWild()">
+        🧍 發現受困倖存者：${npc.name}（${npc.role}${traitStr}）— 點此營救上車（耗食物3/水3）
+      </button>`;
+    }
+  }
+
+  const hh=String(Math.floor(state.gameMinutes/60)%24).padStart(2,'0');
+  const mm=String(Math.floor(state.gameMinutes%60)).padStart(2,'0');
+  const night=state.gameMinutes<360||state.gameMinutes>1080;
+  const remain = SEARCH_LIMIT - state.lastSearch.count;
+  document.getElementById('wildTimeText').textContent = `現在是第${state.day}天 ${hh}:${mm}（${night?'夜裡':'白天'}）｜此位置今天還可搜尋 ${remain} 次`;
+  overlay.classList.add('show'); renderResources(); renderHUD(); renderCrew();
+}
+
+document.getElementById('btnBoost')?.addEventListener('click',()=>{
+  if(state.parked){ showToast('停車中無法加速衝刺，請先開車'); return; }   // ★ 加這行
+  if(state.resources.fuel<5){ showToast('燃料不足'); return; }
+  state.resources.fuel-=5; state.boostTimer=20; showToast('⚡ 加速衝刺啟動！'); renderResources();
+});
+
+function rescueFromWild(){
+  const npc = state._pendingWildNpc;
+  if(!npc){ showToast('沒有待營救的倖存者'); return; }
+  if(state.resources.food < 3 || state.resources.water < 3){
+    showToast('食物或水不足（需要各3）');
+    return;
+  }
+  if(findBestCarForNewCrew() === null){
+    showToast('🚫 所有車廂都滿了！請建造新車廂或升級車頭');
+    return;
+  }
+  try{
+    state.resources.food  -= 3;
+    state.resources.water -= 3;
+    const c = addRescuedCrew(npc);
+    state._pendingWildNpc = null;
+    const wrap = document.getElementById('wildSurvivorWrap');
+    if(wrap) wrap.innerHTML = `<div style="text-align:center;color:#7dffb0;font-weight:bold;margin:8px 0;">✅ 已營救 ${c.name}，正在車廂內走動！</div>`;
+    showToast(`✅ 已將 ${c.name} 帶回車上！`);
+  }catch(err){
+    console.error('rescueFromWild error:', err);
+    showToast('營救失敗，已恢復畫面');
+  }finally{
+    try{ renderResources(); }catch(e){}
+    try{ renderHUD();       }catch(e){}
+    try{ renderCrew();      }catch(e){}
+  }
+}
+
+function closeWildSearch(){
+  document.getElementById('wildOverlay').classList.remove('show');
+  try{ renderFurnitureCardsOnly(); }catch(e){}   // ★ 關掉時刷新卡片（圖紙可能變了）
+}
+
+/* =========================================================
+   乘員走動邏輯與 DOM 更新
+========================================================= */
+function updateCrewMovement(dt){
+  dt = Math.min(Math.max(dt, 0), 0.3);   // ★ 防切分頁回來的超大 dt
+
+  state.crew.forEach(c=>{
+    const car = state.cars.find(x => x.id === c.carId);
+    if(!car){ c.carId = state.cars[0].id; return; }
+
+    if(c.walkTimer <= 0){
+      c.walkTimer = 1.5 + Math.random()*3.5;
+      const jobFurniture = car.items.filter(it=>{
+        const d = FURNITURE[it.id];
+        return d && (d.job === c.job || c.job === 'auto');
+      });
+      if(jobFurniture.length > 0 && Math.random() < 0.75){
+        const pick = jobFurniture[Math.floor(Math.random()*jobFurniture.length)];
+        const d = FURNITURE[pick.id];
+        c.targetGx = Math.min(COLS-0.6, Math.max(0.6, pick.x + Math.random()*d.w));
+        c.targetGy = Math.min(ROWS-0.6, Math.max(0.6, pick.y + Math.random()*d.h));
+      } else {
+        c.targetGx = 0.8 + Math.random()*(COLS-1.6);
+        c.targetGy = 0.8 + Math.random()*(ROWS-1.6);
+      }
+    }
+    c.walkTimer -= dt;
+
+    const dx = c.targetGx - c.gx, dy = c.targetGy - c.gy;
+    const dist = Math.hypot(dx, dy);
+    const eff  = getCrewEfficiency(c);
+    const speed = (0.9 + eff*0.9) * (c.job === 'rest' ? 0.55 : 1);
+    if(dist > 0.15 && dist > 0){
+      const step = Math.min(dist, speed*dt);
+      c.gx += (dx/dist) * step;
+      c.gy += (dy/dist) * step;
+      c.animPhase += dt*10;
+    } else {
+      c.animPhase += dt*2;
+    }
+  });
+
+  // 只更新節點位置，不再重建 DOM；找不到節點直接跳過
+  const layer = document.getElementById('crewLayer');
+  const selCar = getSelectedCar();
+  if(!layer || !selCar) return;
+  state.crew.forEach(c=>{
+    if(c.carId !== selCar.id) return;
+    const el = layer.querySelector(`[data-crew-uid="${c.id}"]`);
+    if(!el) return;                       // ★ 缺節點就跳過
+    el.style.left = `${(c.gx/COLS)*100}%`;
+    el.style.top  = `${(c.gy/ROWS)*100}%`;
+  });
+}
+
+function renderCrewOverlayDOM(){
+  const layer=document.getElementById('crewLayer');
+  const car=getSelectedCar();
+  if(!layer||!car) return;
+  layer.innerHTML='';
+  state.crew.filter(c=>c.carId===car.id).forEach(c=>{
+    const el=document.createElement('div');
+    el.className='crew-avatar-grid';
+    el.dataset.crewUid=c.id;
+    el.style.left=`${(c.gx/COLS)*100}%`;
+    el.style.top=`${(c.gy/ROWS)*100}%`;
+    el.style.background=c.color||'#2f6fde';
+    el.title=`${c.name} [${c.role}]｜崗位：${JOBS.find(j=>j[0]===c.job)?.[1]||c.job}｜生命${Math.round(c.hp)} 體溫${Math.round(c.temp)}`;
+    el.innerHTML=`${c.icon||'🧍'}<span class="crew-tag">${c.name}</span>`;
+    el.onclick=()=>{
+      showToast(`${c.name}（${c.role}）目前在 ${CAR_TYPES[car.type].name} 內走動`);
+    };
+    layer.appendChild(el);
+  });
+}
+
+/* =========================================================
+   列車編組、車廂選擇、6×20 平面圖
+========================================================= */
+function renderTrainFormationMap(){
+  const container=document.getElementById('trainFormation'); if(!container) return;
+  document.getElementById('carCountTxt').textContent=state.cars.length;
+  const tr=TRACTION_MODES[state.head.traction];
+  let html=`
+    <div class="locomotive-card">
+      <div style="font-size:21px;">🚂</div>
+      <div style="font-weight:bold;margin-top:2px;">列車頭 Lv.${state.head.level}</div>
+      <div style="font-size:11px;color:#9cc7f5;">牽引：${tr.name}</div>
+      <div style="font-size:11px;color:var(--muted);">牽引上限 ${state.head.maxCars} 節</div>
+      <div style="font-size:11px;color:#62b6ff;margin-top:2px;">速度 ${Math.round(state.speed)} km/h</div>
+    </div>`;
+  state.cars.forEach((car,idx)=>{
+    const info=CAR_TYPES[car.type], occ=getCarOccupiedCount(car), isSel=car.id===state.selectedCarId;
+    const crewInCar=state.crew.filter(c=>c.carId===car.id).length;
+    let miniIcons=''; const counts={};
+    car.items.forEach(it=>{ counts[it.id]=(counts[it.id]||0)+1; });
+    Object.entries(counts).forEach(([fid,cnt])=>{ const def=FURNITURE[fid]; if(def) miniIcons+=`<span class="mini-icon-chip">${def.icon}${def.tag}×${cnt}</span>`; });
+        ensureRoofSlots(car);
+    ROOF_SLOT_KEYS.forEach(slot=>{
+      const eqId = car.roof[slot];
+      if(eqId && ROOF_EQUIP[eqId]){
+        miniIcons += `<span class="mini-icon-chip roof">${ROOF_EQUIP[eqId].icon}${ROOF_SLOT_NAMES[slot][0]}</span>`;
+      }
+    });
+    if(crewInCar>0) miniIcons+=`<span class="mini-icon-chip crew">👤×${crewInCar}</span>`;
+    if(!miniIcons) miniIcons=`<span style="font-size:10px;color:#5c7088;">（空置）</span>`;
+    html+=`
+      <div class="coupler">—</div>
+      <div class="car-map-card ${isSel?'selected':''}" onclick="selectCar(${car.id})">
+        <div class="car-map-top"><span class="car-icon-big">${info.icon}</span><span class="car-num-badge">#${idx+1} Lv.${car.level}</span></div>
+        <div class="car-map-name">${info.name}</div>
+        <div class="car-map-meta"><span>佔格 ${occ}/120</span><span>${info.bonus}</span></div>
+        <div class="car-mini-icons">${miniIcons}</div>
+        <div class="car-order-row">
+          <button class="car-order-btn" onclick="event.stopPropagation(); moveCar(${idx},-1)">◀ 前移</button>
+          <button class="car-order-btn" onclick="event.stopPropagation(); moveCar(${idx},1)">後移 ▶</button>
+        </div>
+      </div>`;
+  });
+  container.innerHTML=html;
+}
+function moveCar(idx,dir){
+  const j=idx+dir; if(j<0||j>=state.cars.length) return;
+  const tmp=state.cars[idx]; state.cars[idx]=state.cars[j]; state.cars[j]=tmp;
+  renderTrainFormationMap(); renderCarSelector();
+  if(state.mapMode==='cabin') renderMapCanvas();
+  showToast(`已將車廂${dir<0?'前移':'後移'}`);
+}
+function renderCarSelector(){
+  const box=document.getElementById('carSelector'); if(!box) return;
+  box.innerHTML=state.cars.map((car,idx)=>{
+    const info=CAR_TYPES[car.type], active=car.id===state.selectedCarId?'active':'';
+    const cc=state.crew.filter(c=>c.carId===car.id).length;
+    return `<div class="car-chip ${active}" onclick="selectCar(${car.id})">${info.icon} #${idx+1} ${info.name} Lv.${car.level}${cc>0?` 👤${cc}`:''}</div>`;
+  }).join('');
+}
+function selectCar(id){
+  state.selectedCarId=id; clearPlacing(); clearPlacedSelection();
+  renderCarSelector(); renderCarInterior(); renderRoofPanel(); renderTrainFormationMap();
+  renderCrewOverlayDOM();
+  if(state.mapMode==='cabin') renderMapCanvas();
+}
+function setSubTab(tab){
+  state.currentSubTab=tab;
+  document.getElementById('subProd').classList.toggle('active',tab==='prod');
+  document.getElementById('subLife').classList.toggle('active',tab==='life');
+  document.getElementById('subFarm').classList.toggle('active',tab==='farm');
+  renderFurnitureCardsOnly();
+}
+function clearPlacing(){
+  state.placingItemId=null; state.movingPlacedUid=null;
+  clearGridPreview(); renderCarInterior(); renderFurnitureCardsOnly();
+}
+function clearPlacedSelection(){
+  state.selectedPlacedUid=null;
+  document.getElementById('selectionBar').classList.remove('show');
+  renderCarInterior();
+}
+function clearGridPreview(){
+  document.querySelectorAll('.bp-cell.preview-ok,.bp-cell.preview-bad').forEach(el=>el.classList.remove('preview-ok','preview-bad'));
+}
+function previewGridPlacement(col,row){
+  clearGridPreview();
+  const car=getSelectedCar(); let def=null, ignoreUid=null;
+  if(state.placingItemId) def=FURNITURE[state.placingItemId];
+  else if(state.movingPlacedUid){
+    const found=car.items.find(it=>it.uid===state.movingPlacedUid);
+    if(found){ def=FURNITURE[found.id]; ignoreUid=found.uid; }
+  }
+  if(!def) return;
+  const ok=canPlace(car,def,col,row,ignoreUid);
+  for(let dy=0;dy<def.h;dy++) for(let dx=0;dx<def.w;dx++){
+    const c=col+dx,r=row+dy; if(c<0||c>=COLS||r<0||r>=ROWS) continue;
+    const cell=document.getElementById(`bpCell-${r*COLS+c}`);
+    if(cell) cell.classList.add(ok?'preview-ok':'preview-bad');
+  }
+}
+function handleGridClick(col,row){
+  const car=getSelectedCar(); if(!car) return;
+  if(state.placingItemId){  
+    const def=FURNITURE[state.placingItemId];
+	// ★ 二次檢查車廂是否允許
+    if(!canPutInCar(car.type, state.placingItemId)){
+      showToast(`🚫 ${CAR_TYPES[car.type].name} 不能放 ${def.name}`);
+      state.placingItemId=null;
+      renderFurnitureCardsOnly();
+      return;
+    }
+    const bpCount=state.blueprints[state.placingItemId]||0;
+    if(bpCount<=0){
+      showToast(`🔒 沒有【${def.name}】圖紙了`);
+      state.placingItemId=null;
+      renderFurnitureCardsOnly();
+      return;
+    }
+    if(!canPlace(car,def,col,row)){ showToast('這裡放不下（超出邊界或重疊）'); return; }
+    for(const [k,v] of Object.entries(def.cost||{})) if((state.resources[k]||0)<v){ showToast(`資源不足：需要 ${k} x${v}`); return; }
+    for(const [k,v] of Object.entries(def.cost||{})) state.resources[k]-=v;
+
+    // ★ 消耗一張圖紙
+    state.blueprints[state.placingItemId] = bpCount - 1;
+
+    car.items.push({ uid:uid(), id:state.placingItemId, x:col, y:row });
+    const remain = state.blueprints[state.placingItemId];
+    showToast(`已放置 ${def.icon} ${def.name}（圖紙剩 ${remain} 張）`);
+    renderResources(); renderCarInterior(); renderTrainFormationMap();
+    if(state.mapMode==='cabin') renderMapCanvas();
+    return;
+  }
+  if(state.movingPlacedUid){
+    const found=car.items.find(it=>it.uid===state.movingPlacedUid);
+    if(!found){ state.movingPlacedUid=null; return; }
+    const def=FURNITURE[found.id];
+    if(!canPlace(car,def,col,row,found.uid)){ showToast('目標位置無法放下'); return; }
+    found.x=col; found.y=row; state.movingPlacedUid=null; clearGridPreview();
+    showToast(`已移動 ${def.name}`);
+    renderCarInterior(); renderTrainFormationMap();
+    if(state.mapMode==='cabin') renderMapCanvas();
+    return;
+  }
+  const hit=car.items.find(it=>{ const d=FURNITURE[it.id]; return d&&col>=it.x&&col<it.x+d.w&&row>=it.y&&row<it.y+d.h; });
+  if(hit){
+    state.selectedPlacedUid=hit.uid;
+    const def=FURNITURE[hit.id];
+    document.getElementById('selectionText').textContent=`已選：${def.icon} ${def.name}（${def.w}×${def.h}）`;
+    document.getElementById('selectionBar').classList.add('show');
+    renderCarInterior();
+  } else clearPlacedSelection();
+}
+function startMoveSelected(){
+  if(!state.selectedPlacedUid) return;
+  state.movingPlacedUid=state.selectedPlacedUid; state.selectedPlacedUid=null; state.placingItemId=null;
+  document.getElementById('selectionBar').classList.remove('show');
+  showToast('移動模式：點擊平面圖或斜向車廂中的空白位置放置');
+  renderCarInterior();
+}
+/* ★ 移到別車廂 */
+function moveToOtherCar(){
+  if(!state.selectedPlacedUid) return;
+  const srcCar = getSelectedCar();
+  const item = srcCar.items.find(it => it.uid === state.selectedPlacedUid);
+  if(!item) return;
+  const def = FURNITURE[item.id];
+
+  let html = '';
+  state.cars.forEach((car, idx) => {
+    if(car.id === srcCar.id) return;                      // 跳過自己
+    if(!canPutInCar(car.type, item.id)) return;           // 不允許放
+    const free = 120 - getCarOccupiedCount(car);
+    const ok = free >= def.w * def.h;
+    html += `<button class="btn small ${ok?'gold':''}" ${ok?'':'disabled style="opacity:0.4;"'}
+      onclick="doMoveToCar(${car.id})" style="margin:3px;">
+      #${idx+1} ${CAR_TYPES[car.type].icon} ${CAR_TYPES[car.type].name}（空 ${free} 格）${ok?'':' [不足]'}
+    </button>`;
+  });
+
+  if(!html){
+    showToast('沒有其他可放的車廂（可能不允許此物品或都滿了）');
+    return;
+  }
+
+  openModal(
+    `移到其他車廂：${def.icon} ${def.name}`,
+    `<p>需要 ${def.w}×${def.h} 格連續空間：</p>`,
+    html + `<button class="btn" onclick="closeModal()">取消</button>`
+  );
+}
+
+/* ★ 執行移動 */
+function doMoveToCar(targetCarId){
+  const srcCar = getSelectedCar();
+  const item = srcCar.items.find(it => it.uid === state.selectedPlacedUid);
+  if(!item){ closeModal(); return; }
+  const def = FURNITURE[item.id];
+  const targetCar = state.cars.find(c => c.id === targetCarId);
+  if(!targetCar){ closeModal(); return; }
+
+  // 目標車廂找到第一個能放的位置
+  let placed = false;
+  for(let r = 0; r <= ROWS - def.h && !placed; r++){
+    for(let c = 0; c <= COLS - def.w && !placed; c++){
+      if(canPlace(targetCar, def, c, r)){
+        item.x = c; item.y = r;
+        targetCar.items.push(item);
+        srcCar.items = srcCar.items.filter(it => it.uid !== item.uid);
+        placed = true;
+      }
+    }
+  }
+
+  if(!placed){
+    showToast('目標車廂空間不足（可能太碎片化）');
+    closeModal();
+    return;
+  }
+
+  state.selectedPlacedUid = null;
+  document.getElementById('selectionBar').classList.remove('show');
+  closeModal();
+  renderCarInterior();
+  renderTrainFormationMap();
+  showToast(`已移動 ${def.name} → ${CAR_TYPES[targetCar.type].name}`);
+}
+function removeSelectedPlaced(){
+  const car=getSelectedCar();
+  const idx=car.items.findIndex(it=>it.uid===state.selectedPlacedUid);
+  if(idx===-1) return;
+  const it=car.items[idx], def=FURNITURE[it.id];
+  for(const [k,v] of Object.entries(def.cost||{})) state.resources[k]=(state.resources[k]||0)+Math.floor(v/2);
+  car.items.splice(idx,1); state.selectedPlacedUid=null;
+  document.getElementById('selectionBar').classList.remove('show');
+  showToast(`已拆除 ${def.name} 並回收一半資源（圖紙不返還）`);
+  renderResources(); renderCarInterior(); renderTrainFormationMap();
+  if(state.mapMode==='cabin') renderMapCanvas();
+}
+function renderFurnitureCardsOnly(){
+  const car=getSelectedCar(), grid=document.getElementById('itemGrid'); if(!car||!grid) return;
+  const list=Object.values(FURNITURE).filter(f=>f.cat===state.currentSubTab);
+  grid.innerHTML=list.map(item=>{
+    const count=car.items.filter(it=>it.id===item.id).length;
+    const selected=state.placingItemId===item.id?'selected':'';
+    const bpCount=state.blueprints[item.id]||0;
+    const hasBp=bpCount>0;
+    return `
+      <div class="item-card ${selected} ${hasBp?'':'locked'}" onclick="selectPlacingItem('${item.id}')">
+        ${hasBp
+          ? `<span style="position:absolute;top:3px;left:3px;font-size:10px;color:#ffd28a;">📜×${bpCount}</span>`
+          : `<span style="position:absolute;top:3px;left:3px;font-size:13px;color:#ff6b6b;">🔒</span>`}
+        <span class="item-info-btn" onclick="event.stopPropagation(); showItemDetail('${item.id}')" title="查看物品詳情">ℹ</span>
+        <div class="item-top">
+          <span style="font-size:15px;">${item.icon}</span>
+          <span class="char-tag">${item.tag}</span>
+          <span class="item-count">×${count}</span>
+        </div>
+        <div class="item-name">${item.name}</div>
+        <div class="item-desc">${hasBp?item.desc:'🔒 無圖紙'}</div>
+      </div>`;
+  }).join('');
+
+  // ★ 更新圖紙庫存總張數
+  const bpEl=document.getElementById('bpCount');
+  if(bpEl){
+    const total=Object.values(state.blueprints).reduce((s,v)=>s+(v||0),0);
+    bpEl.textContent=total;
+  }
+}
+function selectPlacingItem(itemId){
+  const bpCount=state.blueprints[itemId]||0;
+  if(bpCount<=0){
+    const def=FURNITURE[itemId];
+    showToast(`🔒 沒有【${def.name}】圖紙了，請外出搜刮取得`);
+    return;
+  }
+  // ★ 檢查車廂是否允許放
+  const car = getSelectedCar();
+  if(car && !canPutInCar(car.type, itemId)){
+    const def = FURNITURE[itemId];
+    showToast(`🚫 ${CAR_TYPES[car.type].name} 不能放 ${def.icon} ${def.name}`);
+    return;
+  }
+  state.movingPlacedUid=null; state.selectedPlacedUid=null;
+  document.getElementById('selectionBar').classList.remove('show');
+  state.placingItemId=state.placingItemId===itemId?null:itemId;
+  if(state.placingItemId){
+    const def=FURNITURE[itemId];
+    showToast(`已選取 ${def.icon} ${def.name}（圖紙剩 ${bpCount} 張），請點擊平面圖放置`);
+  }
+  renderFurnitureCardsOnly();
+}
+function renderCarInterior(){
+  const car=getSelectedCar(); if(!car) return;
+  const info=CAR_TYPES[car.type], occ=getCarOccupiedCount(car), free=120-occ;
+  document.getElementById('carStats').textContent=`已佔 ${occ}/120 格 · 空格 ${free}`;
+  document.getElementById('carTypeTxt').textContent=`${info.icon} ${info.name} Lv.${car.level}（${info.bonus}）`;
+  const gridEl=document.getElementById('grid6x20');
+  if(gridEl){
+    let cellHtml='';
+    for(let r=0;r<ROWS;r++) for(let c=0;c<COLS;c++){
+      cellHtml+=`<div class="bp-cell" id="bpCell-${r*COLS+c}"
+        onmouseenter="previewGridPlacement(${c},${r})"
+        onmouseleave="clearGridPreview()"
+        onclick="handleGridClick(${c},${r})"></div>`;
+    }
+    gridEl.innerHTML=cellHtml;
+  }
+  const overlay=document.getElementById('furnitureOverlay');
+  if(overlay){
+    overlay.innerHTML='';
+    car.items.forEach(it=>{
+      const def=FURNITURE[it.id]; if(!def) return;
+      const block=document.createElement('div');
+      const catCls=def.cat==='prod'?'prod':(def.cat==='farm'?'farm':'');
+      block.className=`bp-item-block ${catCls} ${it.uid===state.selectedPlacedUid?'selected':''}`;
+      block.style.gridColumn=`${it.x+1} / span ${def.w}`;
+      block.style.gridRow=`${it.y+1} / span ${def.h}`;
+      block.title=`${def.name}（${def.w}×${def.h}）點擊選取`;
+      block.innerHTML=`<span style="font-size:12px;">${def.icon}</span><span>${def.tag}</span><span class="bp-size">${def.w}×${def.h}</span>`;
+      block.onclick=(e)=>{
+        e.stopPropagation();
+        if(state.placingItemId||state.movingPlacedUid) handleGridClick(it.x,it.y);
+        else {
+          state.selectedPlacedUid=it.uid;
+          document.getElementById('selectionText').textContent=`已選：${def.icon} ${def.name}（${def.w}×${def.h}）`;
+          document.getElementById('selectionBar').classList.add('show');
+          renderCarInterior();
+        }
+      };
+      overlay.appendChild(block);
+    });
+  }
+  renderFurnitureCardsOnly();
+  renderCrewOverlayDOM();
+}
+function renderRoofPanel(){
+  const car=getSelectedCar(); if(!car) return;
+  ensureRoofSlots(car);
+
+  const mounted = ROOF_SLOT_KEYS.filter(s => !!car.roof[s]).length;
+  document.getElementById('roofCount').textContent = `${mounted}/4`;
+
+  // 動態把 .roof-grid 畫成 4 個槽位
+  const grid = document.querySelector('#roofTab .roof-grid');
+  if(grid){
+    grid.style.gridTemplateColumns = '1fr 1fr';
+    grid.innerHTML = ROOF_SLOT_KEYS.map(slot => {
+      const eqId = car.roof[slot];
+      const eq = eqId ? ROOF_EQUIP[eqId] : null;
+      return `
+        <div class="roof-slot" onclick="openRoofPicker('${slot}')" title="點擊安裝或卸下">
+          <div>${ROOF_SLOT_NAMES[slot]}</div>
+          <div style="color:${eq?'#7dffb0':'var(--gold)'};font-weight:bold;margin:4px 0;">
+            ${eq ? `${eq.icon} ${eq.name}` : '+ 安裝'}
+          </div>
+          <div style="font-size:11px;color:var(--muted);">
+            ${slot==='front'||slot==='rear' ? '武器 / 發電 / 鍋爐' : '任意車頂裝備'}
+          </div>
+        </div>`;
+    }).join('');
+  }
+
+  // 顯示車頂圖紙庫存（放進公共裝備庫列表）
+  const invEl=document.getElementById('roofInvList');
+  if(invEl){
+    const roofIds = Object.keys(ROOF_EQUIP).filter(id => (state.blueprints[id]||0) > 0);
+    if(roofIds.length === 0){
+      invEl.innerHTML='<span style="color:var(--muted);">目前沒有車頂裝備圖紙，可透過荒野搜刮或擊殺怪物取得。</span>';
+    } else {
+      invEl.innerHTML = roofIds.map(eqId => {
+        const eq = ROOF_EQUIP[eqId];
+        const cnt = state.blueprints[eqId] || 0;
+        return `<span class="mini-icon-chip" style="margin:2px;display:inline-block;padding:3px 6px;cursor:pointer;"
+          onclick="showItemDetail('${eqId}', true)">${eq.icon} ${eq.name} ×${cnt} ℹ</span>`;
+      }).join('');
+    }
+  }
+}
+function openRoofPicker(slot){
+  const car=getSelectedCar(); if(!car) return;
+  ensureRoofSlots(car);
+  const current = car.roof[slot];
+  let html = '';
+
+  if(current && ROOF_EQUIP[current]){
+    const eq = ROOF_EQUIP[current];
+    html += `<div style="margin-bottom:8px;">
+      <b>目前已安裝：</b>${eq.icon} ${eq.name}（${eq.desc}）
+      <button class="btn danger small" style="margin-left:8px;" onclick="unmountRoof('${slot}')">卸下（返還圖紙）</button>
+    </div>`;
+  } else {
+    html += `<div style="margin-bottom:8px;color:var(--muted);">${ROOF_SLOT_NAMES[slot]}：空</div>`;
+  }
+
+  const available = Object.keys(ROOF_EQUIP).filter(eqId => (state.blueprints[eqId]||0) > 0);
+  if(available.length === 0){
+    html += `<p style="color:#ffb46b;">目前沒有可用的車頂裝備圖紙。請停車外出搜刮或擊殺怪物。</p>`;
+  } else {
+    html += `<div style="font-size:12px;color:#b8cce0;margin-bottom:4px;">可用圖紙（安裝消耗 1 張）：</div>`;
+    available.forEach(eqId => {
+      const eq = ROOF_EQUIP[eqId];
+      const cnt = state.blueprints[eqId] || 0;
+      const fit = (slot==='front' && eq.type==='weapon') || (slot!=='front' && eq.type==='power');
+      html += `<button class="btn small ${fit?'gold':''}" style="margin:3px;"
+        onclick="mountRoof('${slot}','${eqId}')">
+        ${eq.icon} ${eq.name} ×${cnt}（${eq.type==='weapon'?'武':'發'}｜${eq.desc}）
+      </button>`;
+    });
+  }
+
+  html += `<div style="margin-top:10px;text-align:right;"><button class="btn" onclick="closeModal()">取消 / 關閉</button></div>`;
+
+  openModal(`車頂掛載：${ROOF_SLOT_NAMES[slot]}`, html, '');
+}
+
+function mountRoof(slot, eqId){
+  const car=getSelectedCar(); if(!car) return;
+  ensureRoofSlots(car);
+  const eq = ROOF_EQUIP[eqId];
+  if(!eq){ showToast('無效的車頂裝備'); return; }
+  if((state.blueprints[eqId]||0) <= 0){
+    showToast(`🔒 沒有【${eq.name}】圖紙了`);
+    return;
+  }
+  // 若槽位已有裝備，先卸下返還圖紙
+  if(car.roof[slot]){
+    const old = car.roof[slot];
+    state.blueprints[old] = (state.blueprints[old]||0) + 1;
+  }
+  // 消耗 1 張圖紙
+  state.blueprints[eqId] = (state.blueprints[eqId]||0) - 1;
+  car.roof[slot] = eqId;
+  closeModal();
+  renderRoofPanel();
+  renderTrainFormationMap();
+  renderResources();
+  showToast(`已安裝 ${eq.icon} ${eq.name}（消耗 1 張圖紙）`);
+}
+
+function unmountRoof(slot){
+  const car=getSelectedCar(); if(!car) return;
+  ensureRoofSlots(car);
+  const old = car.roof[slot];
+  if(!old) return;
+  car.roof[slot] = null;
+  state.blueprints[old] = (state.blueprints[old]||0) + 1;  // 卸下返還圖紙
+  closeModal();
+  renderRoofPanel();
+  renderTrainFormationMap();
+  renderResources();
+  showToast(`已卸下 ${ROOF_EQUIP[old] ? ROOF_EQUIP[old].name : old}，返還 1 張圖紙`);
+}
+function renderCrew(){
+  const el=document.getElementById('crewList'); if(!el) return;
+  el.innerHTML=state.crew.map(c=>{
+    const car=state.cars.find(x=>x.id===c.carId);
+    const carName=car?CAR_TYPES[car.type].name:'未分配';
+    const eff=Math.round(getCrewEfficiency(c)*100);
+    const jobOptions=JOBS.map(([j,label])=>`<option value="${j}" ${c.job===j?'selected':''}>${label}</option>`).join('');
+    return `
+      <div class="crew-card">
+        <div>
+		  ${c.icon||'🧍'} <b>${c.name}</b>
+		  <span style="color:var(--gold);">[${c.role}]</span>
+		  ${getTraitList(c).map(t=>{
+			const def = NPC_TRAITS[t];
+			const color = def ? (def.good ? '#7dffb0' : '#ff8a8a') : '#ffb46b';
+			const title = def ? `${def.name}：${def.desc}` : getTraitName(t);
+			return `<span title="${title}" style="color:${color};font-size:10px;margin-left:4px;">[${getTraitName(t)}]</span>`;
+		  }).join('')}
+		  ${c.feedingUntil && state.gameMinutes < c.feedingUntil ? '<span style="color:#7dffb0;font-size:10px;margin-left:4px;">🍖 進食中</span>' : ''}
+		  ${c.drinkingUntil && state.gameMinutes < c.drinkingUntil ? '<span style="color:#6cc0ff;font-size:10px;margin-left:4px;">💧 喝水中</span>' : ''}
+		</div>
+        <div class="crew-bars">
+          <div class="stat-pill hp">生命<b>${Math.round(c.hp)}</b></div>
+          <div class="stat-pill temp">體溫<b>${Math.round(c.temp)}</b></div>
+          <div class="stat-pill hunger">飽食<b>${Math.round(c.hunger)}</b></div>
+          <div class="stat-pill mood">心情<b>${Math.round(c.mood)}</b></div>
+        </div>
+        <div style="font-size:11px;color:var(--muted);">所在：${carName}（${getCarCrewCount(c.carId)}/${car ? getCarCrewCap(car.type) : 0} 人，車廂內走動中）</div>
+        <div class="crew-job-row">
+          <select class="job-select" onchange="changeCrewJob(${c.id},this.value)">${jobOptions}</select>
+          <button class="btn small" onclick="cycleCrewCar(${c.id})">換車廂</button>
+        </div>
+      </div>`;
+  }).join('');
+  renderCrewCount();
+  renderCrewOverlayDOM();
+}
+function changeCrewJob(crewId,job){
+  const c=state.crew.find(x=>x.id===crewId); if(!c) return;
+  c.job=job; showToast(`${c.name} 崗位變更為：${JOBS.find(j=>j[0]===job)?.[1]||job}`);
+  renderCrew(); renderResources();
+}
+function cycleCrewCar(crewId){
+  const c=state.crew.find(x=>x.id===crewId); if(!c) return;
+  const idx=state.cars.findIndex(car=>car.id===c.carId);
+  // ★ 找下一個有位置的車廂（不只一個，掃一輪）
+  for(let i = 1; i <= state.cars.length; i++){
+    const target = state.cars[(idx+i) % state.cars.length];
+    if(getCarCrewCount(target.id) < getCarCrewCap(target.type)){
+      c.carId = target.id;
+      c.gx=2+Math.random()*16; c.gy=1+Math.random()*4;
+      renderCrew(); renderResources(); renderTrainFormationMap(); renderCarSelector();
+      renderCrewOverlayDOM();
+      showToast(`${c.name} 已調度至 ${CAR_TYPES[target.type].name}，正在走動`);
+      return;
+    }
+  }
+  showToast('沒有其他有空位的車廂');
+}
+function tryRecruit(){ radioSearchSurvivor(); }
+
+function renderTractionButtons(){
+  const box=document.getElementById('tractionModeBtns'); if(!box) return;
+  const lv=state.head.level;
+  const cur=state.head.traction;
+  box.innerHTML=Object.entries(TRACTION_MODES).map(([key,m])=>{
+    const unlocked=lv>=m.minLv;
+    const active=cur===key;
+    return `<button class="btn small ${active?'gold':''}" ${unlocked?'':'disabled style="opacity:0.4;cursor:not-allowed;"'}
+      onclick="setTraction('${key}')">${m.name}${unlocked?'':' (Lv.'+m.minLv+'解鎖)'}</button>`;
+  }).join('');
+  const tr=TRACTION_MODES[cur];
+  const descEl=document.getElementById('tractionDesc');
+  if(descEl){
+    descEl.innerHTML=`目前模式：<b style="color:#f4c97a;">${tr.name}</b>｜${tr.desc}<br>
+      消耗：燃料 ${tr.fuelPerMin}/分、電力 ${tr.powerPerMin}/分；速度倍率 ×${tr.speedMult}`;
+  }
+}
+function setTraction(mode){
+  const m=TRACTION_MODES[mode];
+  if(!m||state.head.level<m.minLv){ showToast('車頭等級不足，請先升級車頭解鎖'); return; }
+  state.head.traction=mode;
+  showToast(`已切換牽引模式：${m.name}`);
+  renderTractionButtons(); renderTrainFormationMap(); renderResources(); renderHUD();
+}
+function upgradeHead(){
+  const p=30*state.head.level, s=40*state.head.level;
+  if(state.resources.parts<p||state.resources.scrap<s){ showToast(`需要 零件${p}、廢料${s}`); return; }
+  state.resources.parts-=p; state.resources.scrap-=s;
+  state.head.level++; state.head.maxCars++;
+  if(state.head.level===2 && state.head.traction==='steam') state.head.traction='hybrid';
+  if(state.head.level>=3 && state.head.traction==='hybrid') state.head.traction='electric';
+  renderResources(); renderUpgradeTab(); renderTractionButtons(); renderHUD(); renderTrainFormationMap();
+  showToast(`列車頭升至 Lv.${state.head.level}！牽引上限+1，解鎖新牽引模式`);
+}
+
+function renderUpgradeTab(){
+  document.getElementById('headLvTxt').textContent=state.head.level;
+  renderTractionButtons();
+  const box=document.getElementById('buildCarBtns');
+  if(box) box.innerHTML=Object.entries(CAR_TYPES).map(([key,info])=>`<button class="btn small" onclick="buildCar('${key}')">${info.icon} + ${info.name}</button>`).join('');
+  const rates=calcRates(), prodEl=document.getElementById('prodOverview');
+  if(prodEl){
+    const hasHeat=state.furnaceHeat>0||state.cars.some(c=>c.items.some(it=>['stove','lamp','bed'].includes(it.id)));
+    prodEl.innerHTML=`
+      <div class="prod-cell">燃料淨耗<br><b style="color:#ff9c9c">${rates.fuel.toFixed(1)}/分</b></div>
+      <div class="prod-cell">電力淨值<br><b style="color:${rates.power>=0?'#6cc0ff':'#ff7b7b'}">${rates.power>=0?'+':''}${rates.power.toFixed(1)}/分</b></div>
+      <div class="prod-cell">供暖<br><b style="color:${hasHeat?'#7dffb0':'#ff7b7b'}">${hasHeat?'正常':'不足'}</b></div>
+      <div class="prod-cell">食物<br><b style="color:#7dffb0">+${rates.food.toFixed(1)}/分</b></div>
+      <div class="prod-cell">水<br><b style="color:#6cc0ff">+${rates.water.toFixed(1)}/分</b></div>
+      <div class="prod-cell">廢料<br><b style="color:#f4c97a">+${rates.scrap.toFixed(1)}/分</b></div>
+      <div class="prod-cell">零件<br><b style="color:#f4c97a">+${rates.parts.toFixed(1)}/分</b></div>
+      <div class="prod-cell">鋼材<br><b style="color:#f4c97a">+${rates.steel.toFixed(1)}/分</b></div>
+      <div class="prod-cell">芯片<br><b style="color:#f4c97a">+${rates.chip.toFixed(1)}/分</b></div>`;
+  }
+}
+function upgradeSelectedCar(){
+  const car=getSelectedCar(), p=20*car.level, s=25*car.level;
+  if(state.resources.parts<p||state.resources.scrap<s){ showToast(`需要 零件${p}、廢料${s}`); return; }
+  state.resources.parts-=p; state.resources.scrap-=s; car.level++;
+  renderResources(); renderCarInterior(); renderTrainFormationMap(); renderUpgradeTab();
+  showToast(`${CAR_TYPES[car.type].name} 升至 Lv.${car.level}`);
+}
+function buildCar(type){
+  if(state.cars.length>=state.head.maxCars){ showToast('已達牽引上限！請升級車頭'); return; }
+  if(state.resources.parts<20||state.resources.scrap<30){ showToast('需要 零件20、廢料30'); return; }
+  state.resources.parts-=20; state.resources.scrap-=30;
+  const newCar={ id:uid(), type, level:1, items:[], roof:{ front:null, rear:null } };
+  state.cars.push(newCar); state.selectedCarId=newCar.id;
+  renderResources(); renderCarSelector(); renderCarInterior(); renderTrainFormationMap(); renderUpgradeTab();
+  showToast(`建造新車廂：${CAR_TYPES[type].name}`);
+}
+
+function spawnMonster(forceType){
+  const keys=Object.keys(MONSTER_TYPES);
+  const type=forceType||keys[Math.floor(Math.random()*keys.length)];
+  const def=MONSTER_TYPES[type];
+  const routeMult=state.route==='mid'?1.35:(state.route==='east'?0.75:1.0);
+  state.entities.push({
+    id:uid(), kind:'monster', type, name:def.name, icon:def.icon, color:def.color,
+    weakness:def.weakness, hp:Math.round(def.hp*routeMult), maxHp:Math.round(def.hp*routeMult),
+    dmg:Math.round(def.dmg*routeMult), t:0.02, speedT:0.008+Math.random()*0.006, hitFlash:0
+  });
+}
+function spawnLootChest(){
+  state.entities.push({ id:uid(), kind:'loot', icon:'📦', name:'物資箱', t:0.15+Math.random()*0.7, hp:1, maxHp:1 });
+}
+function addFloatingText(x,y,text,color='#fff'){ state.floatingTexts.push({ x,y,text,color,life:1.1 }); }
+function calcTurretPower(){
+  let atk=0, ammoBonus=0;
+  state.cars.forEach(car=>{
+    ensureRoofSlots(car);
+    car.items.forEach(it=>{ if(it.id==='ammoRack') ammoBonus+=6; });
+    ROOF_SLOT_KEYS.forEach(slot=>{
+      const eqId = car.roof[slot];
+      if(!eqId) return;
+      const eq = ROOF_EQUIP[eqId];
+      if(eq && eq.atk) atk += eq.atk;
+    });
+  });
+  state.crew.filter(c=>c.job==='turret').forEach(g=>{ atk+=8*getCrewEfficiency(g); });
+  return Math.round((atk+ammoBonus)*(atk>0?1:0));
+}
+function fireAtEntity(ent,manual=false){
+  if(!ent||ent.hp<=0) return;
+  const now=performance.now()/1000;
+  const cdKey=manual?'manual':'auto', cd=manual?0.28:0.65;
+  if(state.turretCooldowns[cdKey]&&now-state.turretCooldowns[cdKey]<cd) return;
+  state.turretCooldowns[cdKey]=now;
+  let base=calcTurretPower();
+  if(manual) base+=14;
+  if(base<=0) base=6;
+  if(state.resources.power<=0) base=Math.max(4,Math.round(base*0.5));
+  let mult=1;
+  if(ent.weakness==='fire'&&state.cars.some(c=>c.items.some(it=>['stove','smelter'].includes(it.id)))) mult=1.45;
+  if(ent.weakness==='electric'&&state.cars.some(c=>ROOF_SLOT_KEYS.some(s=>c.roof[s]==='railgun')||c.items.some(it=>it.id==='generator'))) mult=1.5;
+  const dmg=Math.round(base*mult+Math.random()*5);
+  ent.hp-=dmg; ent.hitFlash=0.2;
+  const pos=getDriveEntityPos(ent), trainPos=getDriveEntityPos({ t:0.56 });
+  state.projectiles.push({ x1:trainPos.x,y1:trainPos.y,x2:pos.x,y2:pos.y,life:0.18,color:manual?'#ffe08a':'#6cc0ff' });
+  addFloatingText(pos.x,pos.y-20,`-${dmg}`,mult>1?'#ff9d5c':'#fff');
+  if(ent.hp<=0) killEntity(ent);
+}
+function killEntity(ent){
+  if(ent.kind==='monster'){
+    const routeMult=state.route==='mid'?2:1;
+    const parts=(8+Math.floor(Math.random()*10))*routeMult;
+    const scrap=(10+Math.floor(Math.random()*12))*routeMult;
+    const steel=(2+Math.floor(Math.random()*4))*routeMult;
+    state.resources.parts+=parts; state.resources.scrap+=scrap; state.resources.steel+=steel;
+    logEvent(`💥 擊殺 ${ent.name}：零件+${parts}、廢料+${scrap}、鋼材+${steel}`);
+    if(state.route==='west' || Math.random()<0.1){
+      const bpId = pickBlueprintByWeight();
+      state.blueprints[bpId] = (state.blueprints[bpId]||0) + 1;
+      const def = FURNITURE[bpId] || ROOF_EQUIP[bpId];
+      showToast(`📜 擊殺掉落圖紙：${def ? def.icon + ' ' + def.name : bpId}（+1 張）`);
+      renderFurnitureCardsOnly();
+      renderRoofPanel();
+    } else {
+      showToast(`擊殺 ${ent.name}！資源入帳`);
+    }
+  }
+  state.entities=state.entities.filter(e=>e.id!==ent.id);
+}
+function getDriveEntityPos(ent){
+  const W=canvas.width,H=canvas.height;
+  const x1=40,y1=24,x2=W-130,y2=H-20;
+  return { x:x1+(x2-x1)*ent.t, y:y1+(y2-y1)*ent.t };
+}
+
+const canvas=document.getElementById('mapCanvas');
+const ctx=canvas?canvas.getContext('2d'):null;
+let snow=Array.from({length:90},()=>({ x:Math.random()*760,y:Math.random()*380,r:Math.random()*1.8+0.8,vx:-0.7-Math.random(),vy:0.5+Math.random() }));
+
+function drawPine(c,x,y,s){
+  c.fillStyle='#16283a'; c.beginPath(); c.moveTo(x,y-26*s); c.lineTo(x-13*s,y); c.lineTo(x+13*s,y); c.closePath(); c.fill();
+  c.fillStyle='#3a506b'; c.fillRect(x-2*s,y,4*s,7*s);
+}
+function drawFlag(c,x,y,txt){
+  c.fillStyle='#101c2b'; c.fillRect(x,y,22,20);
+  c.strokeStyle='#6d8fb5'; c.lineWidth=1.5; c.strokeRect(x,y,22,20);
+  c.fillStyle='#fff'; c.font='bold 13px sans-serif'; c.fillText(txt,x+8,y+14);
+}
+function drawDriveMode(){
+  const W=canvas.width,H=canvas.height;
+  const now=performance.now();
+  const moving=(state.speed>0 && !state.parked);
+
+  // ★ 依行駛距離產生滾動偏移
+  const scroll = state.distance * 16;
+
+  ctx.fillStyle='#29354c'; ctx.fillRect(0,0,W,H);
+
+  // 遠景雪丘（慢速視差）
+  ctx.fillStyle='#344461';
+  for(let i=0;i<10;i++){
+    const bx = ((i*113 + 50 - scroll*0.25) % (W+160) + (W+160)) % (W+160) - 80;
+    const by = (i*89+40)%H;
+    ctx.beginPath(); ctx.ellipse(bx,by,48,22,-0.4,0,Math.PI*2); ctx.fill();
+  }
+
+  const x1=40,y1=24,x2=W-130,y2=H-20;
+  const angle=Math.atan2(y2-y1,x2-x1), perp=angle+Math.PI/2;
+
+  // 鐵軌底
+  ctx.strokeStyle='#1f2b3e'; ctx.lineWidth=32;
+  ctx.beginPath(); ctx.moveTo(x1,y1); ctx.lineTo(x2,y2); ctx.stroke();
+  ctx.strokeStyle='#101826'; ctx.lineWidth=4;
+  ctx.beginPath(); ctx.moveTo(x1-9,y1+3); ctx.lineTo(x2-9,y2+3); ctx.stroke();
+  ctx.beginPath(); ctx.moveTo(x1+9,y1-3); ctx.lineTo(x2+9,y2-3); ctx.stroke();
+
+  // ★ 枕木：用 scroll 做向後移動的視差
+  const tieStep = 26;
+  const tieOffset = moving ? (scroll % tieStep) : 0;
+  for(let t=0.03;t<0.97;t+=0.04){
+    let px=x1+(x2-x1)*t, py=y1+(y2-y1)*t;
+    // 沿軌道方向往後偏移
+    const shift = tieOffset * 0.9;
+    px -= Math.cos(angle)*shift * 0.15;
+    py -= Math.sin(angle)*shift * 0.15;
+    ctx.strokeStyle= moving ? '#3a506e' : '#334761';
+    ctx.lineWidth= moving ? 3.5 : 3;
+    ctx.beginPath();
+    ctx.moveTo(px-Math.cos(perp)*15, py-Math.sin(perp)*15);
+    ctx.lineTo(px+Math.cos(perp)*15, py+Math.sin(perp)*15);
+    ctx.stroke();
+  }
+
+  // ★ 路旁松樹向後掠過（近景視差）
+  const pines = [[540,80,1.2],[660,170,1.3],[450,280,1.1],[720,60,1.0],[590,250,1.15]];
+  pines.forEach(([px,py,ps],idx)=>{
+    const pShift = moving ? ((scroll*0.8 + idx*120) % 420) : 0;
+    const drawX = px - pShift*0.45;
+    if(drawX > -40) drawPine(ctx, drawX, py, ps);
+  });
+
+  // 火車位置
+  const trainT=0.56, tx=x1+(x2-x1)*trainT, ty=y1+(y2-y1)*trainT;
+
+  // ★ 車身顛簸（行駛中微微上下 + 角度抖動）
+  const shakeY = moving ? Math.sin(now/70)*1.4 : 0;
+  const shakeA = moving ? Math.sin(now/110)*0.008 : 0;
+
+  ctx.save();
+  ctx.translate(tx, ty + shakeY);
+  ctx.rotate(angle + shakeA);
+
+  // 車頭燈光
+  const grad=ctx.createLinearGradient(15,0,190,0);
+  grad.addColorStop(0,'rgba(255,245,180,0.95)');
+  grad.addColorStop(0.45,'rgba(255,220,110,0.5)');
+  grad.addColorStop(1,'rgba(255,200,80,0)');
+  ctx.fillStyle=grad;
+  ctx.beginPath(); ctx.moveTo(15,-10); ctx.lineTo(195,-42); ctx.lineTo(195,42); ctx.lineTo(15,10); ctx.closePath(); ctx.fill();
+
+  // 車廂本體
+  for(let i=1;i>=0;i--){
+    const ox=-i*44;
+    ctx.fillStyle=i===0?'#1a2d45':'#223b59';
+    ctx.fillRect(ox-20,-11,38,22);
+    ctx.strokeStyle=state.head.traction==='electric'?'#62e0ff':'#4f769e';
+    ctx.lineWidth=1.5;
+    ctx.strokeRect(ox-20,-11,38,22);
+    ctx.fillStyle='#6ea6db';
+    ctx.fillRect(ox-14,-5,10,5);
+    ctx.fillRect(ox-1,-5,10,5);
+  }
+  ctx.fillStyle='#fff6c2';
+  ctx.beginPath(); ctx.arc(18,0,5,0,Math.PI*2); ctx.fill();
+
+  // ★ 煙囪與煙霧（行駛時往後上方飄）
+  if(moving){
+    for(let i=0;i<5;i++){
+      const phase = ((now/350 + i*0.22) % 1);
+      const sx = -20 - phase*26;
+      const sy = -14 - phase*20 + Math.sin(now/160+i)*3;
+      ctx.fillStyle = `rgba(220,230,245,${0.55*(1-phase)})`;
+      ctx.beginPath();
+      ctx.arc(sx, sy, 3 + phase*7, 0, Math.PI*2);
+      ctx.fill();
+    }
+  }
+  ctx.restore();
+
+  // 路線牌
+  drawFlag(ctx,tx-52,ty-44,'1');
+  const routeMap={west:'岔路 → 西線',mid:'岔路 → 中線',east:'岔路 → 東線'};
+  ctx.fillStyle='#9b8348'; ctx.fillRect(tx+18,ty+10,136,24);
+  ctx.strokeStyle='#d9bd73'; ctx.strokeRect(tx+18,ty+10,136,24);
+  ctx.fillStyle='#1b1407'; ctx.font='bold 13px sans-serif';
+  ctx.fillText(routeMap[state.route],tx+28,ty+27);
+
+  // 實體：怪物、物資箱、倖存者（位置維持用 getDriveEntityPos，不影響點擊）
+  state.entities.forEach(ent=>{
+    const p=getDriveEntityPos(ent);
+    if(ent.kind==='monster'){
+      ctx.fillStyle=ent.hitFlash>0?'#772233':'#341620';
+      ctx.strokeStyle=ent.color; ctx.lineWidth=2;
+      ctx.fillRect(p.x-32,p.y-50,64,34); ctx.strokeRect(p.x-32,p.y-50,64,34);
+      ctx.fillStyle='#fff'; ctx.font='bold 12px sans-serif';
+      ctx.fillText(`${ent.icon} ${ent.name}`,p.x-28,p.y-30);
+      ctx.fillStyle='#2a1018'; ctx.fillRect(p.x-28,p.y-42,56,6);
+      ctx.fillStyle=ent.color;
+      ctx.fillRect(p.x-28,p.y-42,56*Math.max(0,ent.hp/ent.maxHp),6);
+      ctx.fillStyle='#ffd28a'; ctx.font='10px sans-serif';
+      const wk=ent.weakness==='fire'?'怕火':(ent.weakness==='electric'?'怕電磁':'怕機槍');
+      ctx.fillText(wk+'｜點擊集火',p.x-28,p.y-18);
+    } else if(ent.kind==='loot'){
+      ctx.fillStyle='#143a2b'; ctx.strokeStyle='#4cd17d'; ctx.lineWidth=2;
+      ctx.fillRect(p.x-28,p.y-40,56,26); ctx.strokeRect(p.x-28,p.y-40,56,26);
+      ctx.fillStyle='#9bf5bd'; ctx.font='bold 12px sans-serif';
+      ctx.fillText('📦 物資箱',p.x-24,p.y-23);
+    } else if(ent.kind==='survivor'){
+      const pulse=0.5+0.5*Math.sin((ent.pulse||0)*3);
+      ctx.save();
+      ctx.strokeStyle=`rgba(110,230,255,${0.45+0.45*pulse})`;
+      ctx.lineWidth=2;
+      ctx.beginPath(); ctx.arc(p.x,p.y-16,22+pulse*6,0,Math.PI*2); ctx.stroke();
+      ctx.fillStyle='#123447';
+      ctx.strokeStyle='#6ee6ff'; ctx.lineWidth=2;
+      ctx.fillRect(p.x-34,p.y-44,68,30);
+      ctx.strokeRect(p.x-34,p.y-44,68,30);
+      ctx.fillStyle='#bff4ff'; ctx.font='bold 12px sans-serif';
+      ctx.fillText(`🆘 ${ent.name}`,p.x-30,p.y-26);
+      ctx.fillStyle='#ffe08a'; ctx.font='10px sans-serif';
+      ctx.fillText(`點擊營救（${ent.role}）`,p.x-30,p.y-14);
+      ctx.restore();
+    }
+  });
+
+  state.projectiles.forEach(pr=>{
+    if(pr.life<=0) return;
+    ctx.strokeStyle=pr.color; ctx.lineWidth=2.5;
+    ctx.beginPath(); ctx.moveTo(pr.x1,pr.y1); ctx.lineTo(pr.x2,pr.y2); ctx.stroke();
+  });
+
+  state.floatingTexts.forEach(ft=>{
+    ctx.globalAlpha=Math.max(0,ft.life);
+    ctx.fillStyle=ft.color; ctx.font='bold 13px sans-serif';
+    ctx.fillText(ft.text,ft.x,ft.y);
+    ctx.globalAlpha=1;
+  });
+
+  // ★ 行駛速度線（增加速度感）
+  if(moving && state.speed > 10){
+    ctx.strokeStyle='rgba(220,235,255,0.28)';
+    ctx.lineWidth=1.5;
+    for(let i=0;i<12;i++){
+      const lx = W - ((now*0.35 + i*70) % (W+100));
+      const ly = (i*57 + 20) % H;
+      ctx.beginPath(); ctx.moveTo(lx, ly); ctx.lineTo(lx+28, ly); ctx.stroke();
+    }
+  }
+
+  // 雪花
+  ctx.fillStyle='rgba(220,235,255,0.65)';
+  snow.forEach(p=>{
+    p.x+=p.vx * (moving ? 1.6 : 1);
+    p.y+=p.vy;
+    if(p.x<0)p.x=W;
+    if(p.y>H)p.y=0;
+    ctx.beginPath(); ctx.arc(p.x,p.y,p.r,0,Math.PI*2); ctx.fill();
+  });
+}
+function drawHexMode(){
+  const W=canvas.width, H=canvas.height;
+  ctx.fillStyle='#132338'; ctx.fillRect(0,0,W,H);
+
+  // 背景六角網格（調暗當作底紋）
+  const R=15, dx=R*1.732, dy=R*1.5;
+  ctx.globalAlpha=0.4;
+  for(let row=0; row<22; row++) for(let col=0; col<20; col++){
+    const cx=col*dx+(row%2?dx/2:0)+10, cy=row*dy+10; if(cx>W+20) continue;
+    drawHex(ctx,cx,cy,R-1,'#1a2d43','#29425f');
+  }
+  ctx.globalAlpha=1;
+
+  // 頂部：未探明
+  ctx.fillStyle='rgba(15,25,40,0.85)';
+  ctx.fillRect(0,0,W,30);
+  ctx.fillStyle='#9fb5ce';
+  ctx.font='bold 14px sans-serif';
+  ctx.fillText('↑ 未探明區域',340,20);
+
+  // 底部：起點站
+  ctx.fillStyle='#101c2b';
+  ctx.fillRect(320,H-32,120,26);
+  ctx.strokeStyle='#537aa3';
+  ctx.strokeRect(320,H-32,120,26);
+  ctx.fillStyle='#d6e6f7';
+  ctx.font='bold 12px sans-serif';
+  ctx.fillText('起點站',358,H-14);
+
+  // 路線設定
+  const routeCfgs={
+    west:{startX:380,endX:130,color:'#2b6fd6',label:'西線'},
+    mid: {startX:380,endX:380,color:'#b87c2a',label:'中線'},
+    east:{startX:380,endX:630,color:'#6b3fa0',label:'東線'}
+  };
+  function routePos(rk,t){
+    const cfg=routeCfgs[rk];
+    const y=(H-30)-(H-60)*t;
+    const x=cfg.startX+(cfg.endX-cfg.startX)*t+Math.sin(t*Math.PI*2.5)*15;
+    return {x,y};
+  }
+
+  // 畫三條路線（非當前淡化）
+  ['west','mid','east'].forEach(rk=>{
+    const cfg=routeCfgs[rk];
+    const isActive=rk===state.route;
+    ctx.strokeStyle=cfg.color;
+    ctx.lineWidth=isActive?4:1.5;
+    ctx.globalAlpha=isActive?1.0:0.35;
+    ctx.beginPath();
+    for(let i=0;i<=40;i++){
+      const p=routePos(rk,i/40);
+      if(i===0) ctx.moveTo(p.x,p.y); else ctx.lineTo(p.x,p.y);
+    }
+    ctx.stroke();
+    ctx.globalAlpha=1;
+    const endP=routePos(rk,1);
+    ctx.fillStyle=isActive?cfg.color:'rgba(150,170,190,0.5)';
+    ctx.font=isActive?'bold 12px sans-serif':'10px sans-serif';
+    ctx.fillText(cfg.label,endP.x-14,endP.y-10);
+  });
+
+  // 當前路線的站點（★ 只畫當前位置前後的可見範圍，避免無限延伸後圖越來越擠）
+  const totalDist = getRouteTotalDist();
+  const nodes = ROUTE_NODES;
+  const nextKey = nextNodeKey();
+  // 只畫「已過的最近 3 站 + 未來的 6 站」
+  const visitedIdx = [];
+  const upcomingIdx = [];
+  for(let i = 0; i < nodes.length; i++){
+    if(nodes[i].visited) visitedIdx.push(i);
+    else if(upcomingIdx.length < 6) upcomingIdx.push(i);
+  }
+  const visibleIdx = visitedIdx.slice(-3).concat(upcomingIdx);
+
+  visibleIdx.forEach(i=>{
+    const n = nodes[i];
+    const t = Math.min(1, n.dist / totalDist);
+    const p = routePos(state.route, t);
+    const visited = n.visited;
+    const isNext = i === nextKey;
+
+    ctx.fillStyle = visited ? '#4a5a6a' : (ROUTE_TYPE_COLOR[n.kind] || '#8fa3bc');
+    ctx.strokeStyle = visited ? '#6a7a8a' : '#fff';
+    ctx.lineWidth = 2;
+    ctx.beginPath(); ctx.arc(p.x, p.y, 7, 0, Math.PI*2); ctx.fill(); ctx.stroke();
+
+    if(isNext){
+      const pulse = 0.5 + 0.5*Math.sin(performance.now()/250);
+      ctx.strokeStyle = `rgba(255,224,138,${0.5+0.5*pulse})`;
+      ctx.lineWidth = 2.5;
+      ctx.beginPath(); ctx.arc(p.x, p.y, 11 + pulse*3, 0, Math.PI*2); ctx.stroke();
+    }
+    if(n.kind === 'junction' && !visited){
+      ctx.fillStyle = '#fff';
+      ctx.font = 'bold 14px sans-serif';
+      ctx.fillText('◆', p.x - 5, p.y + 5);
+    }
+    ctx.fillStyle = visited ? '#5a6a7a' : '#e6eef8';
+    ctx.font = '10px sans-serif';
+    ctx.fillText(n.name, p.x - 20, p.y + 20);
+  });
+
+  // 列車位置
+  const tt = Math.min(1, state.distance / totalDist);
+  const tp = routePos(state.route, tt);
+  const moving=(state.speed>0 && !state.parked);
+  const now=performance.now();
+
+  if(moving){
+    for(let i=0;i<6;i++){
+      const phase=(now/420+i*0.35)%1;
+      const puffY=tp.y-14-phase*34;
+      const puffX=tp.x+Math.sin(now/220+i*1.2)*5;
+      ctx.fillStyle=`rgba(220,232,252,${0.6*(1-phase)})`;
+      ctx.beginPath(); ctx.arc(puffX,puffY,4+phase*7,0,Math.PI*2); ctx.fill();
+    }
+  }
+  ctx.save();
+  ctx.translate(tp.x+(moving?Math.sin(now/90)*1.2:0), tp.y);
+  ctx.fillStyle='#1a2d45';
+  ctx.strokeStyle=state.head.traction==='electric'?'#62e0ff':'#f4c97a';
+  ctx.lineWidth=2;
+  ctx.fillRect(-16,-10,32,20); ctx.strokeRect(-16,-10,32,20);
+  ctx.fillStyle='#6ea6db';
+  ctx.fillRect(-10,-5,7,7); ctx.fillRect(3,-5,7,7);
+  ctx.fillStyle='#fff6c2';
+  ctx.beginPath(); ctx.arc(0,-12,2.5,0,Math.PI*2); ctx.fill();
+  ctx.restore();
+  ctx.fillStyle='rgba(15,25,40,0.92)';
+  ctx.fillRect(tp.x-30,tp.y+14,60,16);
+  ctx.strokeStyle='#62b6ff'; ctx.lineWidth=1;
+  ctx.strokeRect(tp.x-30,tp.y+14,60,16);
+  ctx.fillStyle='#f4c97a'; ctx.font='bold 10px sans-serif';
+  ctx.fillText('🚂 列車',tp.x-22,tp.y+26);
+  if(!moving){
+    ctx.fillStyle='rgba(180,60,60,0.92)';
+    ctx.fillRect(tp.x-26,tp.y+32,52,15);
+    ctx.strokeStyle='#ff8a8a';
+    ctx.strokeRect(tp.x-26,tp.y+32,52,15);
+    ctx.fillStyle='#fff'; ctx.font='bold 10px sans-serif';
+    ctx.fillText('停車中',tp.x-16,tp.y+43);
+  }
+
+  // 圖例（左下角）
+  const lx=10, ly=H-80;
+  ctx.fillStyle='rgba(10,18,28,0.88)';
+  ctx.fillRect(lx,ly,110,75);
+  ctx.strokeStyle='#35506e';
+  ctx.strokeRect(lx,ly,110,75);
+  ctx.font='10px sans-serif';
+  [['#4cd17d','補給站'],['#f4c97a','物資點'],['#e05a5a','危險點'],['#6ee6ff','求救點']].forEach((it,i)=>{
+    ctx.fillStyle=it[0];
+    ctx.beginPath(); ctx.arc(lx+14,ly+12+i*16,4,0,Math.PI*2); ctx.fill();
+    ctx.fillStyle='#cfe0f2';
+    ctx.fillText(it[1],lx+26,ly+16+i*16);
+  });
+}
+function drawHex(c,x,y,r,fill,stroke){
+  c.beginPath();
+  for(let i=0;i<6;i++){
+    const a=Math.PI/180*(60*i-30), px=x+r*Math.cos(a), py=y+r*Math.sin(a);
+    if(i===0)c.moveTo(px,py); else c.lineTo(px,py);
+  }
+  c.closePath(); c.fillStyle=fill; c.fill(); c.strokeStyle=stroke; c.lineWidth=1; c.stroke();
+}
+const CABIN_TRANSFORM={ cx:380,cy:195,angle:-0.45,cellW:15,cellH:22 };
+function cabinScreenToCell(mx,my){
+  const t=CABIN_TRANSFORM, dx=mx-t.cx, dy=my-t.cy;
+  const cos=Math.cos(-t.angle), sin=Math.sin(-t.angle);
+  const lx=dx*cos-dy*sin, ly=dx*sin+dy*cos;
+  const totalW=COLS*t.cellW, totalH=ROWS*t.cellH;
+  return { col:Math.floor((lx+totalW/2)/t.cellW), row:Math.floor((ly+totalH/2)/t.cellH) };
+}
+function drawMiniPerson(ctx,x,y,color,phase,icon){
+  // 簡易像素小人：影子、腿、身體、頭
+  ctx.fillStyle='rgba(0,0,0,0.35)';
+  ctx.beginPath(); ctx.ellipse(x,y+7,5,2.5,0,0,Math.PI*2); ctx.fill();
+  const swing=Math.sin(phase)*2.2;
+  ctx.strokeStyle='#d9c6a5'; ctx.lineWidth=2;
+  ctx.beginPath(); ctx.moveTo(x-2,y+4); ctx.lineTo(x-2+swing,y+8); ctx.stroke();
+  ctx.beginPath(); ctx.moveTo(x+2,y+4); ctx.lineTo(x+2-swing,y+8); ctx.stroke();
+  ctx.fillStyle=color||'#3c82e8';
+  ctx.fillRect(x-4,y-2,8,6);
+  ctx.fillStyle='#f4d7b8';
+  ctx.beginPath(); ctx.arc(x,y-5,3.6,0,Math.PI*2); ctx.fill();
+  ctx.strokeStyle='#2b2b2b'; ctx.lineWidth=1;
+  ctx.stroke();
+  if(icon){
+    ctx.font='8px sans-serif';
+    ctx.fillText(icon,x-4,y-9);
+  }
+}
+function drawCabinMode(){
+  const W=canvas.width,H=canvas.height;
+  ctx.fillStyle='#1c2942'; ctx.fillRect(0,0,W,H);
+  ctx.strokeStyle='#111b2c'; ctx.lineWidth=42; ctx.beginPath(); ctx.moveTo(0,140); ctx.lineTo(W,260); ctx.stroke();
+  [[110,110],[210,80],[560,110],[660,160],[130,310],[620,310]].forEach(([x,y])=>drawPine(ctx,x,y,1.3));
+  ctx.fillStyle='rgba(255,110,150,0.85)'; ctx.beginPath(); ctx.arc(95,115,11,0,Math.PI*2); ctx.fill();
+  ctx.fillStyle='rgba(255,110,150,0.25)'; ctx.beginPath(); ctx.arc(95,115,26,0,Math.PI*2); ctx.fill();
+  const car=getSelectedCar(), t=CABIN_TRANSFORM;
+  const totalW=COLS*t.cellW, totalH=ROWS*t.cellH;
+  ctx.save(); ctx.translate(t.cx,t.cy); ctx.rotate(t.angle);
+  ctx.fillStyle='#2b3d59'; ctx.strokeStyle='#b89d55'; ctx.lineWidth=4;
+  ctx.fillRect(-totalW/2-10,-totalH/2-10,totalW+20,totalH+20);
+  ctx.strokeRect(-totalW/2-10,-totalH/2-10,totalW+20,totalH+20);
+  ctx.fillStyle='#3c506e'; ctx.fillRect(-totalW/2,-totalH/2,totalW,totalH);
+  ctx.strokeStyle='rgba(170,200,235,0.28)'; ctx.lineWidth=1;
+  for(let r=0;r<=ROWS;r++){ const y=-totalH/2+r*t.cellH; ctx.beginPath(); ctx.moveTo(-totalW/2,y); ctx.lineTo(totalW/2,y); ctx.stroke(); }
+  for(let c=0;c<=COLS;c++){ const x=-totalW/2+c*t.cellW; ctx.beginPath(); ctx.moveTo(x,-totalH/2); ctx.lineTo(x,totalH/2); ctx.stroke(); }
+  car.items.forEach(it=>{
+    const def=FURNITURE[it.id]; if(!def) return;
+    const x=-totalW/2+it.x*t.cellW, y=-totalH/2+it.y*t.cellH;
+    ctx.fillStyle=def.cat==='prod'?'#c48b32':(def.cat==='farm'?'#2f9b57':'#2f6fde');
+    ctx.fillRect(x+1,y+1,def.w*t.cellW-2,def.h*t.cellH-2);
+    ctx.strokeStyle=it.uid===state.selectedPlacedUid?'#fff':'#9cd0ff';
+    ctx.lineWidth=it.uid===state.selectedPlacedUid?2:1;
+    ctx.strokeRect(x+1,y+1,def.w*t.cellW-2,def.h*t.cellH-2);
+    ctx.fillStyle='#fff'; ctx.font='bold 10px sans-serif'; ctx.fillText(def.tag,x+5,y+15);
+  });
+  // 畫出此車廂內走動的乘員小人
+  state.crew.filter(c=>c.carId===car.id).forEach(c=>{
+    const px=-totalW/2+c.gx*t.cellW;
+    const py=-totalH/2+c.gy*t.cellH;
+    drawMiniPerson(ctx,px,py,c.color,c.animPhase,c.icon);
+    // 名字小標
+    ctx.fillStyle='rgba(8,14,22,0.75)';
+    ctx.fillRect(px-18,py+9,36,10);
+    ctx.fillStyle='#d6e9ff'; ctx.font='8px sans-serif';
+    ctx.fillText(c.name.slice(0,4),px-15,py+17);
+  });
+  ctx.restore();
+  drawFlag(ctx,336,64,'1');
+}
+function renderMapCanvas(){
+  if(!ctx||!canvas) return;
+  if(state.mapMode==='drive') drawDriveMode();
+  else if(state.mapMode==='hex') drawHexMode();
+  else drawCabinMode();
+}
+canvas.addEventListener('mousemove',(e)=>{
+  if(state.mapMode!=='cabin') return;
+  const rect=canvas.getBoundingClientRect();
+  const mx=(e.clientX-rect.left)*(canvas.width/rect.width);
+  const my=(e.clientY-rect.top)*(canvas.height/rect.height);
+  const {col,row}=cabinScreenToCell(mx,my);
+  if(col>=0&&col<COLS&&row>=0&&row<ROWS&&(state.placingItemId||state.movingPlacedUid)) previewGridPlacement(col,row);
+});
+canvas.addEventListener('click',(e)=>{
+  const rect=canvas.getBoundingClientRect();
+  const mx=(e.clientX-rect.left)*(canvas.width/rect.width);
+  const my=(e.clientY-rect.top)*(canvas.height/rect.height);
+  if(state.mapMode==='drive'){
+    for(const ent of state.entities){
+      const p=getDriveEntityPos(ent);
+      if(mx>=p.x-38&&mx<=p.x+38&&my>=p.y-58&&my<=p.y-10){
+        if(ent.kind==='monster') fireAtEntity(ent,true);
+        else if(ent.kind==='loot'){
+          const s=12+Math.floor(Math.random()*10), p2=8+Math.floor(Math.random()*8);
+          state.resources.scrap+=s; state.resources.parts+=p2;
+          showToast(`📦 拾取物資箱：廢料+${s}、零件+${p2}`);
+          logEvent(`📦 拾取物資箱：廢料+${s}、零件+${p2}`);
+          state.entities=state.entities.filter(x=>x.id!==ent.id); renderResources();
+        } else if(ent.kind==='survivor'){
+          openRescueModal(ent);
+        }
+        return;
+      }
+    }
+  } else if(state.mapMode==='cabin'){
+    const {col,row}=cabinScreenToCell(mx,my);
+    if(col>=0&&col<COLS&&row>=0&&row<ROWS) handleGridClick(col,row);
+  }
+});
+
+let lastFrame = performance.now(), simAcc = 0;
+function gameTick(dt){
+  dt = Math.min(Math.max(dt, 0), 0.25);   // ★ 单帧最多推进 0.25 秒
+
+  if(!state.paused){
+    updateCrewMovement(dt * Math.min(state.timeScale, 4));
+
+    state.entities.forEach(ent=>{
+      if(ent.kind === 'monster'){
+        if(!state.parked) ent.t += ent.speedT * dt * 1.6 * Math.min(state.timeScale, 4);
+        if(ent.hitFlash > 0) ent.hitFlash -= dt;
+        if(ent.t >= 0.56){
+          const target = state.crew[Math.floor(Math.random()*state.crew.length)];
+          if(target) target.hp = Math.max(5, target.hp - ent.dmg);
+          logEvent(`💢 ${ent.name} 撞擊列車！${target ? target.name : '乘員'} 受傷`);
+          state.entities = state.entities.filter(x => x.id !== ent.id);
+        } else {
+          fireAtEntity(ent, false);
+        }
+      } else if(ent.kind === 'survivor'){
+        ent.pulse = (ent.pulse || 0) + dt * 3 * state.timeScale;
+      }
+    });
+
+    state.projectiles.forEach(pr => pr.life -= dt);
+    state.projectiles = state.projectiles.filter(pr => pr.life > 0);
+
+    state.floatingTexts.forEach(ft => { ft.life -= dt; ft.y -= 16*dt; });
+    state.floatingTexts = state.floatingTexts.filter(ft => ft.life > 0);
+
+    simAcc += dt * Math.min(state.timeScale, 4);
+    if(simAcc >= 0.25){
+      const steps = Math.min(8, Math.floor(simAcc / 0.25));  // ★ 最多一次补 8 步
+      simAcc %= 0.25;
+      for(let i = 0; i < steps; i++) stepMinute();
+      try{ renderResources(); }catch(e){}
+      try{ renderHUD();       }catch(e){}
+      if(document.getElementById('crewTab')?.classList.contains('active')){
+        try{ renderCrew(); }catch(e){}
+      }
+    }
+  }
+  renderMapCanvas();
+}
+
+function stepMinute(){
+  state.gameMinutes+=1;
+  if(state.gameMinutes>=1440){ state.gameMinutes-=1440; state.day++; }
+  const cyc=Math.sin(state.gameMinutes/140);
+  state.temp=-16+cyc*8;
+  state.weather=state.temp<-18?'暴風雪':(state.temp<-10?'嚴寒':'風雪轉晴');
+  const rates=calcRates();
+  const tr=TRACTION_MODES[state.head.traction];
+
+    let spd=(24+state.head.level*6)*tr.speedMult;
+  if(state.weather==='暴風雪') spd*=0.65;
+  if(state.boostTimer>0){ spd*=1.6; state.boostTimer--; }
+
+  // ★ 燃料/電力耗盡 → 自動停車
+  const noPower = state.head.traction === 'electric'
+    ? state.resources.power <= 0
+    : state.resources.fuel <= 0;
+  if(noPower){
+    if(!state.parked){
+      showToast('🚨 燃料/電力耗盡！列車被迫停車');
+      logEvent('🚨 列車因無動力被迫停車');
+      state.parked = true;
+      closeWildSearch();
+    }
+    spd = 0;
+  }
+    if(state.parked) spd = 0;
+  // ★ 停留時間追蹤（開車歸零，停車累加）
+  if(state.parked) state.stayMinutes++;
+  else state.stayMinutes = 0;
+  state.speed=spd; state.distance+=spd/60;
+
+  // ★ 抵達站點就進站
+  if(!state.parked) checkNodeArrival();
+
+  state.resources.fuel  = Math.max(0, state.resources.fuel  + rates.fuel);
+  state.resources.power = Math.max(0, Math.min(300, state.resources.power + rates.power));
+  state.resources.food=Math.max(0,state.resources.food-0.03);
+  state.resources.water=Math.max(0,state.resources.water-0.03);
+  if(state.furnaceHeat>0) state.furnaceHeat-=0.4;
+
+  const hasWarmth=(state.furnaceHeat>0||state.cars.some(c=>c.items.some(it=>['stove','bed'].includes(it.id)||(it.id==='lamp'&&state.resources.power>0))));
+  const hasSickbed=state.cars.some(c=>c.items.some(it=>it.id==='sickbed'));
+  const hasPot=state.cars.some(c=>c.items.some(it=>['pot','compost'].includes(it.id)));
+    state.crew.forEach(c=>{
+    const isResting = c.job === 'rest';
+    const tList = getTraitList(c);
+
+    // 飢餓
+    let hungerRate = 0.18;
+    if(tList.includes('bigEater')) hungerRate *= 1.8;
+    if(tList.includes('youth'))    hungerRate *= 0.8;
+    if(tList.includes('heavy'))    hungerRate *= 0.85;
+    c.hunger = Math.max(0, c.hunger - hungerRate);
+
+    if(state.resources.food > 1 && c.hunger < 45){
+      const eatCost = tList.includes('bigEater') ? 0.7 : 0.4;   // 大胃王吃更多
+      c.hunger += 6;
+      state.resources.food = Math.max(0, state.resources.food - eatCost);
+      c.feedingUntil = state.gameMinutes + 2;
+    }
+    if(state.resources.water > 1 && c.temp > 30){
+      state.resources.water -= 0.15;
+      c.drinkingUntil = state.gameMinutes + 2;
+    }
+
+    // 體溫
+    let tempUp = isResting ? 0.45 : 0.15;
+    let tempDown = 0.35;
+    if(tList.includes('hardy'))   tempDown *= 0.6;
+    if(tList.includes('coldRes')) tempDown *= 0.5;
+    if(tList.includes('elder'))   tempUp *= 0.7;
+
+    if(hasWarmth || state.temp > -8) c.temp = Math.min(100, c.temp + tempUp);
+    else c.temp = Math.max(0, c.temp - tempDown);
+
+    // 心情
+    if(hasPot || isResting) c.mood = Math.min(100, c.mood + 0.2);
+    else c.mood = Math.max(0, c.mood - 0.06);
+    if(tList.includes('optimist'))  c.mood = Math.min(100, c.mood + 0.15);
+    if(tList.includes('pessimist')) c.mood = Math.max(0,   c.mood - 0.10);
+
+    // 生命
+    let hpDown = 0.25;
+    if(tList.includes('frail'))    hpDown *= 1.5;
+    if(tList.includes('coldRes'))  hpDown *= 0.7;
+    if(c.temp < 18 || c.hunger < 12) c.hp = Math.max(5, c.hp - hpDown);
+    else if(c.hp < 100) c.hp = Math.min(100, c.hp + (hasSickbed ? 0.5 : 0.12));
+  });
+    if(state.gameMinutes%10===0){
+    state.resources.scrap+=rates.scrap*10;
+    state.resources.parts+=rates.parts*10;
+    state.resources.water=Math.min(250,state.resources.water+rates.water*10);
+    state.resources.steel+=rates.steel*10;
+    // ★ 消耗鋼材（芯片裝配台）
+    if(rates.steelUse) state.resources.steel = Math.max(0, state.resources.steel - rates.steelUse * 10);
+    state.resources.chip+=rates.chip*10;
+    state.resources.food+=rates.food*10;
+    state.resources.med+=rates.med*10;
+  }
+  // 怪物與物資箱生成
+    state.eventsTimer--;
+  if(state.eventsTimer<=0){
+    state.eventsTimer=10+Math.floor(Math.random()*10);
+    // ★ 停留時間影響：越久怪物越多、空投越少
+    const stayBonus = Math.min(0.4, state.stayMinutes * 0.02);   // 每分 +2%，最多 +40%
+    const monsterChance = Math.min(0.95, 0.55 + stayBonus);
+    const lootChance = Math.max(0.05, 1 - monsterChance - stayBonus);  // 空投機率下降
+    const roll = Math.random();
+    if(roll < monsterChance){
+      const count = state.route==='mid' ? (Math.random()<0.5?2:1) : 1;
+      for(let k=0;k<count;k++) spawnMonster();
+      logEvent(`⚠ 軌道出現怪物！${state.stayMinutes>15?`（已停留 ${state.stayMinutes} 分，怪物更頻繁）`:''}`);
+    } else if(roll < monsterChance + lootChance){
+      spawnLootChest();
+      logEvent('📦 發現軌道物資箱，點擊可拾取');
+    } else {
+      logEvent(`💤 停留 ${state.stayMinutes} 分，周圍暫時平靜`);
+    }
+  }
+  // 沿途倖存者生成（頻率較高，確保能遇到乘客）
+  state.survivorTimer--;
+  if(state.survivorTimer<=0){
+    state.survivorTimer=9+Math.floor(Math.random()*9);
+    const currentSurvivors=state.entities.filter(e=>e.kind==='survivor').length;
+    if(currentSurvivors<2) spawnSurvivor();
+  }
+  // ★ 每 5 分鐘自動存檔
+  if(state.gameMinutes % 5 === 0){
+    try{ saveGame(false); }catch(e){}
+  }
+}
+
+function openModal(title, body, actionsHtml){
+  const mask = document.getElementById('modalMask');
+  if(!mask) return;
+  const t = document.getElementById('modalTitle');
+  const b = document.getElementById('modalBody');
+  const a = document.getElementById('modalActions');
+  if(t) t.textContent = title || '';
+  if(b) b.innerHTML  = body  || '';
+  if(a) a.innerHTML  = actionsHtml || '';
+  mask.classList.add('show');
+}
+function closeModal(){
+  const mask = document.getElementById('modalMask');
+  if(mask) mask.classList.remove('show');
+}
+document.querySelectorAll('.tab-btn').forEach(btn=>{
+  btn.addEventListener('click',()=>{
+    document.querySelectorAll('.tab-btn').forEach(b=>b.classList.remove('active'));
+    document.querySelectorAll('.tab-content').forEach(c=>c.classList.remove('active'));
+    btn.classList.add('active');
+    const target=document.getElementById(btn.dataset.tab); if(target) target.classList.add('active');
+    if(btn.dataset.tab==='crewTab') renderCrew();
+    if(btn.dataset.tab==='upgradeTab') renderUpgradeTab();
+  });
+});
+document.getElementById('btnPause')?.addEventListener('click',e=>{ state.paused=!state.paused; e.target.textContent=state.paused?'▶ 繼續':'⏸ 暫停'; });
+document.getElementById('btnSpeed')?.addEventListener('click',e=>{ state.timeScale=state.timeScale===1?2:(state.timeScale===2?3:1); e.target.textContent=`▶ 速度 x${state.timeScale}`; });
+document.getElementById('btnScavenge')?.addEventListener('click',()=>{
+  const loots = state.entities.filter(e => e.kind === 'loot');
+  if(loots.length === 0){
+    showToast('🔍 軌道上目前沒有物資箱，等列車遇到 📦 再按');
+    return;
+  }
+  let totalScrap = 0, totalParts = 0;
+  loots.forEach(l => {
+    totalScrap += 12 + Math.floor(Math.random()*10);
+    totalParts += 8 + Math.floor(Math.random()*8);
+  });
+  state.resources.scrap += totalScrap;
+  state.resources.parts += totalParts;
+  state.entities = state.entities.filter(e => e.kind !== 'loot');
+  logEvent(`📦 自動收取 ${loots.length} 個物資箱：廢料+${totalScrap}、零件+${totalParts}`);
+  showToast(`📦 收取 ${loots.length} 個物資箱！廢料+${totalScrap} 零件+${totalParts}`);
+  renderResources();
+});
+document.getElementById('btnPark')?.addEventListener('click', e=>{
+  if(state.parked){
+    // 想開車：先檢查燃料/電力
+    const noPower = state.head.traction === 'electric'
+      ? state.resources.power <= 0
+      : state.resources.fuel <= 0;
+    if(noPower){
+      showToast('🚫 燃料/電力不足，無法開車！請先補充');
+      return;
+    }
+    state.parked = false;
+    showToast('▶ 列車啟動');
+  } else {
+    state.parked = true;
+    closeWildSearch();
+    showToast('🅿 列車已停車，可外出搜尋');
+  }
+  renderResources(); renderHUD();
+});
+function loop(now){
+  const rawDt = (now - lastFrame) / 1000;
+  lastFrame = now;
+  const dt = Math.min(0.1, Math.max(rawDt, 0));   // dt 上下限
+
+  try{
+    gameTick(dt);
+  }catch(err){
+    console.error('[gameTick crashed — recovered]', err);
+    // 不重新拋出，下一幀照樣跑
+  }
+  requestAnimationFrame(loop);   // ★ 一定要在 try 外面
+}
+
+// 初始生成：1隻怪物、1個物資箱、1位可立即測試營救的倖存者
+spawnMonster('raider');
+spawnLootChest();
+spawnSurvivor();
+if(state.entities.length>0){
+  const sv=state.entities.find(e=>e.kind==='survivor');
+  if(sv) sv.t=0.34; // 放在靠近列車處方便點擊
+}
+
+try{ renderResources(); }catch(e){ console.error(e); }
+try{ renderHUD(); }catch(e){ console.error(e); }
+try{ renderTrainFormationMap(); }catch(e){ console.error(e); }
+try{ renderCarSelector(); }catch(e){ console.error(e); }
+try{ renderCarInterior(); }catch(e){ console.error(e); }
+try{ renderRoofPanel(); }catch(e){ console.error(e); }
+try{ renderCrew(); }catch(e){ console.error(e); }
+try{ renderUpgradeTab(); }catch(e){ console.error(e); }
+try{ renderMapCanvas(); }catch(e){ console.error(e); }
+/* ★ 存檔系統 */
+const SAVE_KEY = 'frostTrainSave_v1';
+
+function serializeState(){
+  // 只存需要存的（entities/projectiles/floatingTexts 等是短暫的，讀檔時重建）
+  return {
+    gameMinutes: state.gameMinutes,
+    day: state.day,
+    distance: state.distance,
+    speed: state.speed,
+    temp: state.temp,
+    weather: state.weather,
+    route: state.route,
+    furnaceHeat: state.furnaceHeat,
+    parked: state.parked,
+    resources: state.resources,
+    head: state.head,
+    selectedCarId: state.selectedCarId,
+    cars: state.cars,
+    crew: state.crew,
+    roofInventory: state.roofInventory,
+    blueprints: state.blueprints,
+    lastSearch: state.lastSearch,
+    eventsTimer: state.eventsTimer,
+    survivorTimer: state.survivorTimer
+  };
+}
+
+function saveGame(showMsg){
+  try{
+    const payload = {
+      version: 1,
+      savedAt: Date.now(),
+      state: serializeState(),
+      routeNodes: ROUTE_NODES
+    };
+    localStorage.setItem(SAVE_KEY, JSON.stringify(payload));
+    if(showMsg) showToast('💾 已存檔');
+    return true;
+  }catch(e){
+    console.error('saveGame failed:', e);
+    if(showMsg) showToast('❌ 存檔失敗（可能是 localStorage 空間不足）');
+    return false;
+  }
+}
+
+function loadGame(showMsg){
+  try{
+    const raw = localStorage.getItem(SAVE_KEY);
+    if(!raw){ if(showMsg) showToast('沒有存檔'); return false; }
+    const payload = JSON.parse(raw);
+    if(!payload || !payload.state){ if(showMsg) showToast('存檔格式錯誤'); return false; }
+
+    Object.assign(state, payload.state);
+	state.cars.forEach(ensureRoofSlots);
+    if(payload.routeNodes && Array.isArray(payload.routeNodes)){
+      ROUTE_NODES = payload.routeNodes;
+    } else {
+      initRouteNodes();
+    }
+
+    // 重建 UI
+    try{ renderResources(); }catch(e){}
+    try{ renderHUD(); }catch(e){}
+    try{ renderTrainFormationMap(); }catch(e){}
+    try{ renderCarSelector(); }catch(e){}
+    try{ renderCarInterior(); }catch(e){}
+    try{ renderRoofPanel(); }catch(e){}
+    try{ renderCrew(); }catch(e){}
+    try{ renderUpgradeTab(); }catch(e){}
+    try{ renderMapCanvas(); }catch(e){}
+
+    if(showMsg) showToast('📂 讀檔成功');
+    return true;
+  }catch(e){
+    console.error('loadGame failed:', e);
+    if(showMsg) showToast('❌ 讀檔失敗');
+    return false;
+  }
+}
+
+function deleteSave(){
+  try{ localStorage.removeItem(SAVE_KEY); showToast('🗑 存檔已刪除'); }
+  catch(e){ console.error(e); }
+}
+// ★ 開局自動讀檔（如果有）
+if(localStorage.getItem('frostTrainSave_v1')){
+  // 延遲一下讓初始渲染跑完
+  setTimeout(()=>{ loadGame(false); }, 100);
+}
+requestAnimationFrame(loop);
+</script>
+</body>
+</html>
