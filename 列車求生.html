@@ -192,7 +192,7 @@
   <div class="crew-pill">👥 乘員 <span id="crewCountTxt">1</span> 人（車廂走動中）</div>
   <button class="btn small" onclick="saveGame(true)">💾 存檔</button>
   <button class="btn small" onclick="loadGame(true)">📂 讀檔</button>
-  <button class="btn small danger" onclick="if(confirm('確定刪除存檔？')) deleteSave()">🗑 刪檔</button>
+  <button class="btn small danger" onclick="restartGame()">🔄 重新開始</button>
   <div class="res-bar" id="resBar"></div>
 </div>
 
@@ -378,7 +378,12 @@ const CAR_TYPES={
   ranch:{name:'養殖車廂',icon:'🐄',bonus:'養殖+50%'},
   suite:{name:'套房車廂',icon:'🛋️',bonus:'心情供暖+'}
 };
-
+function restartGame(){
+  if(confirm('確定重新開始？目前進度將不會保留')){
+    localStorage.removeItem('frostTrainSave_v1');
+    location.reload();
+  }
+}
 const FURNITURE={
   sorter:{id:'sorter',cat:'prod',name:'廢料分揀機',tag:'分',icon:'⚙️',w:2,h:2,cost:{scrap:10,parts:5},job:'sorter',desc:'2×2 產廢料',detail:'每分鐘產出廢料。需分配【操作分揀機】乘員才能發揮最大效率。'},
   workbenchProd:{id:'workbenchProd',cat:'prod',name:'零件加工台',tag:'件',icon:'🔩',w:3,h:2,cost:{scrap:15,parts:8},job:'workbench',desc:'3×2 產零件',detail:'每分鐘產出零件。需【零件加工】崗位；工坊車廂效率更佳。'},
@@ -667,7 +672,7 @@ const TRACTION_MODES={
 };
 
 const state={
-  paused:false, parked:false,stayMinutes:0,visitedNodes:{}, timeScale:1, mapMode:'drive',
+  paused:false, parked:false, stayMinutes:0, timeScale:1, mapMode:'drive',
   gameMinutes:16*60+27, day:1, distance:34, speed:32,
   temp:-20, weather:'暴風雪', route:'mid', furnaceHeat:50,
   resources:{ fuel:70, food:50, water:48, scrap:65, parts:40, steel:12, power:30, chip:3, med:6 },
@@ -685,7 +690,7 @@ const state={
       { uid:202, id:'bed', x:4, y:1 },
       { uid:203, id:'stove', x:8, y:2 }
     ], roof:{ front:null, rear:null } },
-    { id:3, type:'workshop', level:1, items:[
+    { id:3, type:'empty', level:1, items:[
       { uid:301, id:'smelter', x:1, y:1 },
       { uid:302, id:'generator', x:5, y:1 },
       { uid:303, id:'purifier', x:9, y:2 },
@@ -703,7 +708,6 @@ const state={
     // ★ 車頂裝備也當圖紙存
     mg:1, wind:1, pantograph:1, solar:1
   },
-  roofInventory:[],
   entities:[], projectiles:[], floatingTexts:[], turretCooldowns:{},
   eventsTimer:10, boostTimer:0, survivorTimer:8
 };
@@ -863,6 +867,7 @@ function spawnSurvivorBatch(){
     });
   }
   logEvent(`🆘 發現 ${count} 位倖存者！點擊地圖上的 🆘 可批次選擇營救`);
+  return batchId;
 }
 
 function openBatchSurvivorModal(batchId){
@@ -1055,12 +1060,14 @@ function radioSearchSurvivor(){
   state.resources.food-=10;
   // 直接生成一位無線電聯絡到的倖存者在軌道上等待營救，或直接加入？
   // 讓它生成在軌道上更有沿途發現感；同時廣播搜尋到的倖存者會自帶較高初始狀態
-  spawnSurvivor();
-  const last=state.entities[state.entities.length-1];
-  if(last&&last.kind==='survivor'){
-    last.t=0.45;
-    last.costFood=0; last.costWater=0; // 已用無線電定位，營救免額外食物水
-  }
+    const batchId = spawnSurvivorBatch();
+  state.entities.forEach(e => {
+    if(e.kind === 'survivor' && e.batchId === batchId){
+      e.t = 0.42;
+      e.costFood = 0;
+      e.costWater = 0;
+    }
+  });
   showToast('📻 無線電搜尋到倖存者訊號！請在地圖點擊🆘營救');
   renderResources();
 }
@@ -1071,6 +1078,8 @@ function updateCarTemperatures(){
 
     let bonus = 0;
     // 車廂等級保溫
+	if(car.type === 'suite')   bonus += 6;
+    if(car.type === 'sleeper') bonus += 4;
     bonus += Math.min(20, (car.level - 1) * 4);
     // Lv.3 以上自帶空調（不佔格）
     if(car.level >= 3){
@@ -1090,7 +1099,9 @@ function updateCarTemperatures(){
     if(state.furnaceHeat > 0) bonus += 5;
 
     ROOF_SLOT_KEYS.forEach(slot=>{
-      if(car.roof[slot] === 'boiler') bonus += 8;
+      const eqId = car.roof[slot];
+      const eq = eqId ? ROOF_EQUIP[eqId] : null;
+      if(eqId === 'boiler' && eq) bonus += (eq.heat || 10);
     });
 
     const target = state.temp + bonus;
@@ -1100,36 +1111,52 @@ function updateCarTemperatures(){
   });
 }
 
+function getResCap(kind){
+  let cap = (kind === 'power' || kind === 'fuel' || kind === 'water') ? 250 : 200;
+  state.cars.forEach(car => {
+    if(car.type === 'storage') cap += 80;
+    car.items.forEach(it => {
+      if(it.id === 'locker') cap += 30;
+    });
+  });
+  return cap;
+}
 function calcRates(){
   const r={scrap:0,parts:0,water:0,powerProd:0,powerUse:0,fuelUse:0,steel:0,chip:0,food:0,med:0,steelUse:0};
   const tr=TRACTION_MODES[state.head.traction]||TRACTION_MODES.steam;
-  if(!state.parked){                           // ★ 停車不燒牽引燃料
+  if(!state.parked){
     r.fuelUse+=tr.fuelPerMin;
     r.powerUse+=tr.powerPerMin;
   }
 
   let hasStove=false;
   state.cars.forEach(car=>{
+    ensureRoofSlots(car);
     car.items.forEach(it=>{
       const d=FURNITURE[it.id]; if(!d) return;
       if(it.id==='stove') hasStove=true;
       if(it.id==='lamp') r.powerUse+=0.6;
+
       const workers=state.crew.filter(c=>c.carId===car.id&&(c.job===d.job||c.job==='auto'));
       const eff=workers.length>0?Math.min(2.2,0.6+workers.reduce((s,w)=>s+getCrewEfficiency(w),0)):0.35;
+
       const carTypeBonus=(car.type==='farm'&&['hydroponics','greenhouse','compost','pot'].includes(d.id))?1.5
                         :(car.type==='ranch'&&['rabbitHutch','chickenCoop','feedTrough'].includes(d.id))?1.5:1;
-      if(d.id==='sorter') r.scrap+=2.4*eff;
-      if(d.id==='workbenchProd'||d.id==='table') r.parts+=1.8*eff;
-      if(d.id==='smelter'){ r.steel+=1.0*eff; r.fuelUse+=1.2; }
-      if(d.id==='generator'){ r.powerProd+=2.2*eff; r.fuelUse+=1.5; }
+
+      const workBonus = (car.type === 'workshop' &&
+        ['workbenchProd','smelter','generator','chipbench','sorter'].includes(d.id)) ? 1.25 : 1;
+
+      if(d.id==='sorter') r.scrap+=2.4*eff*workBonus;
+      if(d.id==='workbenchProd'||d.id==='table') r.parts+=1.8*eff*workBonus;
+      if(d.id==='smelter'){ r.steel+=1.0*eff*workBonus; r.fuelUse+=1.2; }
+      if(d.id==='generator'){ r.powerProd+=2.2*eff*workBonus; r.fuelUse+=1.5; }
       if(d.id==='chipbench'){
-		  // ★ 需要鋼材才能產芯片
-		  if(state.resources.steel > 0.5){
-			r.chip += 0.35 * eff;
-			r.powerUse += 1.0;
-			r.steelUse += 0.5 * eff;
-		  }
-		}
+        if(state.resources.steel > 0.5){
+          r.chip += 0.35 * eff * workBonus;
+          r.powerUse += 1.0;
+          r.steelUse += 0.5 * eff;
+        }
+      }
       if(d.id==='purifier') r.water+=2.8*eff*(car.type==='water'?1.4:1);
       if(d.id==='pot') r.food+=0.7*eff*carTypeBonus;
       if(d.id==='hydroponics') r.food+=1.8*eff*carTypeBonus;
@@ -1138,22 +1165,36 @@ function calcRates(){
       if(d.id==='rabbitHutch') r.food+=1.6*eff*carTypeBonus;
       if(d.id==='chickenCoop') r.food+=2.4*eff*carTypeBonus;
       if(d.id==='feedTrough') r.food+=1.0*eff*carTypeBonus;
-      if(d.id==='sickbed') r.med+=0.4*eff;
+      if(d.id==='sickbed'){
+        const medBonus = (car.type === 'medical') ? 1.5 : 1;
+        r.med += 0.4 * eff * medBonus;
+      }
     });
-        ROOF_SLOT_KEYS.forEach(slot => {
+
+    ROOF_SLOT_KEYS.forEach(slot => {
       const eqId = car.roof[slot];
       if(!eqId) return;
       const eq = ROOF_EQUIP[eqId];
       if(!eq) return;
-      if(eq.power) r.powerProd += eq.power * (slot === 'rear' || slot === 'left' || slot === 'right' ? (state.weather==='暴風雪'?1.5:1) : 1);
+      const hourNow = Math.floor(state.gameMinutes / 60) % 24;
+      const isDayNow = hourNow >= 6 && hourNow < 18;
+      if(eqId === 'solar'){
+        if(isDayNow) r.powerProd += eq.power || 0;
+      } else if(eqId === 'wind'){
+        r.powerProd += (eq.power || 0) * (state.weather === '暴風雪' ? 1.5 : 1);
+      } else if(eqId === 'pantograph'){
+        r.powerProd += (eq.power || 0) * (state.weather === '暴風雪' ? 0.5 : 1);
+      } else if(eqId === 'boiler'){
+        r.powerProd += eq.power || 0;
+      } else if(eq.power){
+        r.powerProd += eq.power;
+      }
       if(eq.powerCost) r.powerUse += eq.powerCost;
     });
   });
+
   if(hasStove) r.fuelUse+=0.5;
   if(state.furnaceHeat>0) r.fuelUse+=0.5;
-  const hour=Math.floor(state.gameMinutes/60)%24;
-  const isDay=hour>=6&&hour<18;
-  if(!isDay) r.powerProd*=0.6;
   r.power=r.powerProd-r.powerUse;
   r.fuel=-r.fuelUse;
   r.food-=0.15; r.water-=0.15;
@@ -1226,7 +1267,8 @@ function renderResources(){
     ['🔩 零件',Math.floor(r.parts),rates.parts],
     ['🪙 鋼材',Math.floor(r.steel), (rates.steel - (rates.steelUse||0))],
     ['⚡ 電力',Math.floor(r.power),rates.power],
-    ['🔋 芯片',Math.floor(r.chip),rates.chip]
+    ['🔋 芯片',Math.floor(r.chip),rates.chip],
+    ['💊 醫療',Math.floor(r.med||0),rates.med||0]
   ];
   const bar=document.getElementById('resBar');
   if(bar) bar.innerHTML=items.map(([k,v,rate])=>`
@@ -1370,12 +1412,10 @@ function triggerNodeArrival(node, idx){
     for(let i = 0; i < count; i++) spawnMonster();
     resultHtml = `⚠ 發現 ${count} 隻怪物埋伏！`;
     logEvent(`⚠ 列車進站 ${node.name}，發現怪物！`);
-  } else if(node.kind === 'survivor'){
-    spawnSurvivor();
-    const sv = state.entities[state.entities.length-1];
-    if(sv && sv.kind === 'survivor') sv.t = 0.55;
-    resultHtml = `🆘 這裡有人受困！點擊地圖上的 🆘 標記即可營救`;
-    logEvent(`🆘 ${node.name} 發現倖存者！`);
+    } else if(node.kind === 'survivor'){
+    spawnSurvivorBatch();
+    resultHtml = `🆘 這裡有倖存者群！點擊地圖上的 🆘 標記可批次營救`;
+    logEvent(`🆘 ${node.name} 發現倖存者群！`);
   }
 
   openModal(
@@ -2557,8 +2597,12 @@ function drawHexMode(){
   ctx.fillStyle='#9fb5ce'; ctx.font='bold 13px sans-serif';
   ctx.fillText('↑ 未探明區域',340,19);
 
-  const bottomDist = state.distance - 40;
-  const topDist = state.distance + 260;
+    const bottomDist = state.distance - 40;
+  let farthest = state.distance + 260;
+  for(const n of ROUTE_NODES){
+    if(!n.visited && n.dist > farthest) farthest = n.dist;
+  }
+  const topDist = farthest + 40;
 
   function nodePos(n){
     const p = (n.dist - bottomDist) / (topDist - bottomDist);
@@ -2819,12 +2863,59 @@ function gameTick(dt){
 
     state.entities.forEach(ent=>{
       if(ent.kind === 'monster'){
-        if(!state.parked) ent.t += ent.speedT * dt * 1.6 * Math.min(state.timeScale, 4);
+        ent.t += ent.speedT * dt * 3.4 * Math.min(state.timeScale, 4);
         if(ent.hitFlash > 0) ent.hitFlash -= dt;
         if(ent.t >= 0.56){
-          const target = state.crew[Math.floor(Math.random()*state.crew.length)];
-          if(target) target.hp = Math.max(5, target.hp - ent.dmg);
-          logEvent(`💢 ${ent.name} 撞擊列車！${target ? target.name : '乘員'} 受傷`);
+          const armorDef = state.cars.reduce((sum, car) => {
+            ensureRoofSlots(car);
+            return sum + ROOF_SLOT_KEYS.reduce((ss, sl) =>
+              ss + (car.roof[sl] === 'armor' ? (ROOF_EQUIP.armor.def || 0) : 0), 0);
+          }, 0);
+          const reduceRatio = Math.min(0.6, armorDef / 100); // 最多減傷 60%
+          const realDmg = Math.max(1, Math.round(ent.dmg * (1 - reduceRatio)));
+                    // ★ 平民優先擋刀；戰鬥/砲塔/壯漢在後方輸出；列車長減傷且低機率
+          let totalWeight = 0;
+          const weights = state.crew.map(c => {
+            const tList = getTraitList(c);
+            let w = 1;
+
+            // 一般民眾最優先被當肉盾
+            if(c.npcKind === 'basic') w *= 6.0;
+            // 特殊弱勢（老弱傷）也偏高
+            if(tList.includes('elder') || tList.includes('youth') || tList.includes('sick') || tList.includes('frail')) w *= 3.5;
+
+            // 戰鬥人員／砲塔手／壯漢留在後方輸出，較少被撞
+            if(c.job === 'turret' || String(c.skill||'').includes('戰鬥') || tList.includes('heavy') || tList.includes('strong')) w *= 0.35;
+
+            // 列車長保護
+            if(c.id === 1) w *= 0.2;
+
+            // 防連續同一人
+            if(c.id === state._lastCrashTarget) w *= 0.2;
+
+            // 休息/醫療稍微後排
+            if(c.job === 'rest' || c.job === 'medical') w *= 0.7;
+
+            totalWeight += w;
+            return w;
+          });
+          let pickR = Math.random() * totalWeight;
+          let target = state.crew[0];
+          for(let i = 0; i < state.crew.length; i++){
+            pickR -= weights[i];
+            if(pickR <= 0){ target = state.crew[i]; break; }
+          }
+          state._lastCrashTarget = target ? target.id : null;
+
+          let finalDmg = realDmg;
+          if(target && target.id === 1){
+            finalDmg = Math.max(1, Math.round(realDmg * 0.5)); // 列車長減傷 50%
+          }
+          if(target) target.hp = Math.max(5, target.hp - finalDmg);
+          state.crew.forEach(c => {
+            if(c !== target) c.hp = Math.max(5, c.hp - Math.max(1, Math.round(realDmg * 0.25)));
+          });
+          logEvent(`💢 ${ent.name} 撞擊列車！${target ? target.name : '乘員'} 受 ${finalDmg} 傷，廢料-${scrapLoss} 燃料-${fuelLoss}`);
           state.entities = state.entities.filter(x => x.id !== ent.id);
         } else {
           fireAtEntity(ent, false);
@@ -2891,7 +2982,8 @@ function stepMinute(){
   if(!state.parked) checkNodeArrival();
 
   state.resources.fuel  = Math.max(0, state.resources.fuel  + rates.fuel);
-  state.resources.power = Math.max(0, Math.min(300, state.resources.power + rates.power));
+  state.resources.power = Math.max(0, Math.min(getResCap('power'), state.resources.power + rates.power));
+  state.resources.fuel  = Math.min(getResCap('fuel'),  state.resources.fuel);
   state.resources.food=Math.max(0,state.resources.food-0.03);
   state.resources.water=Math.max(0,state.resources.water-0.03);
   if(state.furnaceHeat>0) state.furnaceHeat-=0.4;
@@ -2936,8 +3028,10 @@ function stepMinute(){
     else c.temp = Math.max(0, c.temp - tempDown);
 
     // 心情
-    if(hasPot || isResting) c.mood = Math.min(100, c.mood + 0.2);
-    else c.mood = Math.max(0, c.mood - 0.06);
+    const myCar2 = state.cars.find(x => x.id === c.carId);
+    const suiteBonus = (myCar2 && myCar2.type === 'suite') ? 1.5 : 1;
+    if(hasPot || isResting) c.mood = Math.min(100, c.mood + 0.2 * suiteBonus);
+    else c.mood = Math.max(0, c.mood - 0.06 / suiteBonus);
     if(tList.includes('optimist'))  c.mood = Math.min(100, c.mood + 0.15);
     if(tList.includes('pessimist')) c.mood = Math.max(0,   c.mood - 0.10);
 
@@ -2946,18 +3040,32 @@ function stepMinute(){
     if(tList.includes('frail'))    hpDown *= 1.5;
     if(tList.includes('coldRes'))  hpDown *= 0.7;
     if(c.temp < 18 || c.hunger < 12) c.hp = Math.max(5, c.hp - hpDown);
-    else if(c.hp < 100) c.hp = Math.min(100, c.hp + (hasSickbed ? 0.5 : 0.12));
+    else if(c.hp < 100){
+      let heal = 0.12; // 自然恢復
+      const myCar = state.cars.find(x => x.id === c.carId);
+      const carHasSickbed = myCar && myCar.items.some(it => it.id === 'sickbed');
+      const carHasMedWorker = myCar && state.crew.some(w =>
+        w.carId === myCar.id && w.job === 'medical'
+      );
+      if(carHasSickbed){
+        heal = (myCar.type === 'medical' ? 0.8 : 0.5);
+        if(carHasMedWorker && state.resources.med > 0.5){
+          heal += 0.4;
+          state.resources.med = Math.max(0, state.resources.med - 0.08);
+        }
+      }
+      c.hp = Math.min(100, c.hp + heal);
+    }
   });
-    if(state.gameMinutes%10===0){
-    state.resources.scrap+=rates.scrap*10;
-    state.resources.parts+=rates.parts*10;
-    state.resources.water=Math.min(250,state.resources.water+rates.water*10);
-    state.resources.steel+=rates.steel*10;
-    // ★ 消耗鋼材（芯片裝配台）
+  if(state.gameMinutes%10===0){
+    state.resources.scrap = Math.min(getResCap('scrap'), state.resources.scrap + rates.scrap*10);
+    state.resources.parts = Math.min(getResCap('parts'), state.resources.parts + rates.parts*10);
+    state.resources.water = Math.min(getResCap('water'), state.resources.water + rates.water*10);
+    state.resources.steel = Math.min(getResCap('steel'), state.resources.steel + rates.steel*10);
     if(rates.steelUse) state.resources.steel = Math.max(0, state.resources.steel - rates.steelUse * 10);
-    state.resources.chip+=rates.chip*10;
-    state.resources.food+=rates.food*10;
-    state.resources.med+=rates.med*10;
+    state.resources.chip  = Math.min(getResCap('chip'),  state.resources.chip  + rates.chip*10);
+    state.resources.food  = Math.min(getResCap('food'),  state.resources.food  + rates.food*10);
+    state.resources.med   = Math.min(getResCap('med'),   state.resources.med   + rates.med*10);
   }
   // 怪物與物資箱生成
     state.eventsTimer--;
@@ -2979,13 +3087,21 @@ function stepMinute(){
       logEvent(`💤 停留 ${state.stayMinutes} 分，周圍暫時平靜`);
     }
   }
-    // ★ 只有停車時才會遇到倖存者群
+  // ★ 只有停車時才會遇到倖存者群（停留越久，能遇到的機率越低、間隔越長）
   if(state.parked){
     state.survivorTimer--;
     if(state.survivorTimer<=0){
-      state.survivorTimer = 10 + Math.floor(Math.random()*8);
+      // 停留越久，下一批等待時間拉長
+      const extraDelay = Math.floor(state.stayMinutes / 3);
+      state.survivorTimer = 10 + Math.floor(Math.random()*8) + extraDelay;
+
       const currentSurvivors = state.entities.filter(e=>e.kind==='survivor').length;
-      if(currentSurvivors === 0) spawnSurvivorBatch();
+      // 停留越久，出現率越低（剛停車約 70%，停超過 20 分鐘後大幅下降，最低 8%）
+      const survivorChance = Math.max(0.08, 0.70 - state.stayMinutes * 0.025);
+
+      if(currentSurvivors === 0 && Math.random() < survivorChance){
+        spawnSurvivorBatch();
+      }
     }
   }
   // ★ 每 5 分鐘自動存檔
@@ -3027,11 +3143,15 @@ document.getElementById('btnScavenge')?.addEventListener('click',()=>{
     showToast('🔍 軌道上目前沒有物資箱，等列車遇到 📦 再按');
     return;
   }
+  const luckyCount = state.crew.filter(c => getTraitList(c).includes('lucky')).length;
+  const wildMult = 1 + Math.min(0.8, luckyCount * 0.2);
   let totalScrap = 0, totalParts = 0;
   loots.forEach(l => {
     totalScrap += 12 + Math.floor(Math.random()*10);
     totalParts += 8 + Math.floor(Math.random()*8);
   });
+  totalScrap = Math.round(totalScrap * wildMult);
+  totalParts = Math.round(totalParts * wildMult);
   state.resources.scrap += totalScrap;
   state.resources.parts += totalParts;
   state.entities = state.entities.filter(e => e.kind !== 'loot');
@@ -3050,6 +3170,7 @@ document.getElementById('btnPark')?.addEventListener('click', e=>{
       return;
     }
     state.parked = false;
+    state.entities = state.entities.filter(e => e.kind !== 'survivor');
     showToast('▶ 列車啟動');
   } else {
     state.parked = true;
@@ -3101,12 +3222,13 @@ function serializeState(){
     route: state.route,
     furnaceHeat: state.furnaceHeat,
     parked: state.parked,
+    stayMinutes: state.stayMinutes,
+    boostTimer: state.boostTimer,
     resources: state.resources,
     head: state.head,
     selectedCarId: state.selectedCarId,
     cars: state.cars,
     crew: state.crew,
-    roofInventory: state.roofInventory,
     blueprints: state.blueprints,
     lastSearch: state.lastSearch,
     eventsTimer: state.eventsTimer,
